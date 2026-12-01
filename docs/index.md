@@ -7,7 +7,7 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
 ## Plan and decisions
 
 - [Orchestrator plan](plan/orchestrator-plan.md). Where §4–§6 disagree with §0.1 and §7–§14, the later sections win.
-- [Backlog](backlog.md). B-01 through B-44. B-40 through B-44 are GitHub issues [#41](https://github.com/cobeo2004/rakuen/issues/41) through [#45](https://github.com/cobeo2004/rakuen/issues/45).
+- [Backlog](backlog.md). B-01 through B-49. B-40 through B-49 are GitHub issues [#41](https://github.com/cobeo2004/rakuen/issues/41) through [#50](https://github.com/cobeo2004/rakuen/issues/50).
 - ADRs, all accepted:
   - [0001 Build fresh in TypeScript](adr/0001-build-fresh-typescript.md)
   - [0002 Postgres, pgvector, and Compose](adr/0002-postgres-pgvector-docker-compose.md)

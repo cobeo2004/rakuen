@@ -477,6 +477,21 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] All five harnesses pass the conformance cases on the runner, and the result is a check run. A per-run turn and time cap bounds subscription use.
 - [ ] Setup is a script plus a wiki page. No credentials in the repo. Simon approves the merge because this changes CI config.
 
+### B-49 — Task workspace layout (terminal, chat, live desktop)
+
+- **Milestone:** MVP W3: Codex/Gemini/OpenCode
+- **Labels:** `lane:design`
+- **GitHub:** [#50](https://github.com/cobeo2004/rakuen/issues/50)
+- **Dependencies:** none
+
+**Goal.** Design the task workspace before the W4 terminal and chat UI: terminal pane (B-45), chat pane (B-46), and click-through live desktop (B-40) side by side.
+
+**Acceptance criteria**
+
+- [ ] The design spec covers split, resize, and collapse, which pane is primary on a narrow screen, the read-only viewer state for terminal and chat, and the captain-versus-worker target picker in chat.
+- [ ] It includes a recording indicator and a "save snippet as memory" control (B-47), plus a sketch of the TUI (B-48).
+- [ ] Light and dark are both drawn. This lands before B-45 and B-46 UI work.
+
 ---
 
 ## MVP W4: Cursor CLI + auth
@@ -588,6 +603,41 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] When more than one runner exists, the page shows status per runner.
 - [ ] Who can connect is the RBAC table from B-28. Light and dark themes both work.
 - [ ] Evidence is a before/after screenshot and a recording of connecting one harness.
+
+### B-45 — Live terminal pane per task
+
+- **Milestone:** MVP W4: Cursor CLI + auth
+- **Labels:** `lane:platform`, `lane:runtime`
+- **GitHub:** [#46](https://github.com/cobeo2004/rakuen/issues/46)
+- **Dependencies:** B-11, B-28, B-49
+
+**Goal.** Each task gets a live terminal in the web app. Simon can watch the agent's shell and, with the steer role, type into it.
+
+**Acceptance criteria**
+
+- [ ] `WorkspaceProvider` gains `openPty(taskId, { cols, rows })`. Plain Docker implements it first. cua follows.
+- [ ] yardd exposes a websocket PTY per task attached to that worktree, container, or cua sandbox. The same API is what the web app, the TUI (B-48), and a later desktop app use.
+- [ ] `apps/web` renders it with xterm.js: fit, resize, reconnect, and scrollback.
+- [ ] Only a user with steer permission on the task gets a read-write stream. A viewer gets output, and a write is rejected in yardd, not only hidden in the UI. A test covers that rejection. Every write is attributed to a user.
+- [ ] The PTY closes when the task's sandbox stops.
+- [ ] This touches auth, so the merge waits for Simon.
+
+### B-46 — Task-bound chat pane
+
+- **Milestone:** MVP W4: Cursor CLI + auth
+- **Labels:** `lane:platform`, `lane:design`
+- **GitHub:** [#47](https://github.com/cobeo2004/rakuen/issues/47)
+- **Dependencies:** B-09, B-12, B-28, B-45, B-49
+
+**Goal.** A chat pane next to the terminal, bound to the same task, for talking to the Captain or that task's worker.
+
+**Acceptance criteria**
+
+- [ ] Messages are task events on the bus and are stored with the task. The sender picks the Captain or a specific worker.
+- [ ] Delivery to a running harness uses the adapter and resumes by explicit session id.
+- [ ] The steer role can send. A viewer is read-only. yardd rejects a viewer's send. A test covers that.
+- [ ] The web app, the TUI (B-48), and a later desktop app use this same API. The layout comes from B-49.
+- [ ] Sending to a worker mid-task shows the reply in the pane and in the task event log.
 
 ---
 
@@ -719,6 +769,42 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] The session ends when the workspace stops. No stray ports stay open.
 - [ ] Evidence is a recording of a human taking control in the dashboard.
 
+### B-47 — Record terminal sessions and save a snippet as a memory note
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:platform`, `lane:runtime`
+- **GitHub:** [#48](https://github.com/cobeo2004/rakuen/issues/48)
+- **Dependencies:** B-17, B-33, B-45
+
+**Goal.** Hand-typed shell commands bypass yard-mcp, so the session itself is recorded and a selected snippet can become a memory note.
+
+**Acceptance criteria**
+
+- [ ] Each terminal session records input with author, output, timestamps, and exit codes as task events. The transcript is an asciinema-style cast in the artifact store, so it can be replayed and attached to a pull request.
+- [ ] A user can select a snippet in the terminal or the transcript and save it through the same memory API yard-mcp uses, tagged with the task, the author, and `source=terminal`.
+- [ ] Obvious secrets (environment dumps, tokens) are redacted before the recording is stored.
+- [ ] A manual command shows up in the task event log with its author. The transcript replays. An agent can read the saved note through yard-mcp.
+
 ---
 
-44 issues. B-01 through B-44. B-40 through B-44 are also GitHub issues #41 through #45. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.
+## Post-MVP
+
+### B-48 — `rakuen` TUI with chat and terminal
+
+- **Milestone:** Post-MVP
+- **Labels:** `lane:platform`
+- **GitHub:** [#49](https://github.com/cobeo2004/rakuen/issues/49)
+- **Dependencies:** B-45, B-46
+
+**Goal.** A terminal UI with the same chat-and-terminal split as the web workspace, on the same yardd API. No TUI-only endpoints. This comes after the MVP. B-45 and B-46 stay client-agnostic so this can follow.
+
+**Acceptance criteria**
+
+- [ ] `rakuen` (or `rakuen tui`) has a task picker, a chat pane, and a terminal pane.
+- [ ] The terminal uses the websocket PTY from B-45. Chat uses B-46.
+- [ ] A viewer is read-only, enforced by yardd.
+- [ ] A later desktop app is out of scope. It will reuse this API.
+
+---
+
+49 issues. B-01 through B-49. B-40 through B-49 are also GitHub issues #41 through #50. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.

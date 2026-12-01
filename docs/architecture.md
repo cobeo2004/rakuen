@@ -27,3 +27,5 @@ Today:
 - Compose brings up Postgres 17 with pgvector, plus images for `yardd` and `web`.
 
 Not built yet: the Postgres scheduler, a real CLI turn, `spawn_subtasks`, better-auth, evidence capture, and the Cloudflare app. Those are backlog items, not hidden code.
+
+The task workspace will also have a live terminal and a task-bound chat (B-45, B-46). `WorkspaceProvider` will gain `openPty(taskId, { cols, rows })`, implemented for plain Docker first and then for cua. yardd is the only place that accepts a terminal or chat write, and it checks the caller's role there: a steer role can write, a viewer receives the stream and is rejected on write. The web app, the later TUI, and a desktop client all use that same API. None of this is in the port or in yardd today.
