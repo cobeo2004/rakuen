@@ -7,5 +7,9 @@
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
   "include": ["src"],
-  "references": [{ "path": "../../packages/core" }, { "path": "../../packages/workspaces/docker" }]
+  "references": [
+    { "path": "../../packages/core" },
+    { "path": "../../packages/memory" },
+    { "path": "../../packages/workspaces/docker" }
+  ]
 }

@@ -11,6 +11,7 @@
   "dependencies": {
     "@hono/node-server": "^1.19.6",
     "@rakuen/core": "workspace:*",
+    "@rakuen/memory": "workspace:*",
     "@rakuen/workspace-docker": "workspace:*",
     "hono": "^4.10.4",
     "ws": "^8.18.3"

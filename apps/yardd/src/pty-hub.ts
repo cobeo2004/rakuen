@@ -55,6 +55,7 @@ export class PtyHub {
   constructor(
     private readonly provider: WorkspaceProvider,
     private readonly now: () => Date = () => new Date(),
+    private readonly onOutput?: (taskId: string, data: string) => void,
   ) {}
 
   async attach(taskId: TaskId, principal: PtyPrincipal, size: PtySize): Promise<PtyAttachment> {
@@ -123,6 +124,7 @@ export class PtyHub {
     session.onData((chunk) => {
       const data = redactSecrets(chunk);
       live.scrollback = (live.scrollback + data).slice(-SCROLLBACK_CHARS);
+      this.onOutput?.(taskId, data);
       for (const listener of live.subscribers) listener({ type: "output", data });
     });
     session.onExit((code) => {
