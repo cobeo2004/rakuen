@@ -1,0 +1,140 @@
+/* Rakuen design tokens — single source. Dark is the default theme; [data-theme="light"] overrides colour only. */
+:root {
+  color-scheme: dark;
+  /* Surfaces */
+  --bg-canvas: #0b0d10;
+  --bg-surface: #12151a;
+  --bg-raised: #181c23;
+  --bg-overlay: #1f242c;
+  --bg-inset: #080a0c;
+  --bg-hover: #1c2129;
+  --bg-selected: #1a2a2b;
+  /* Borders */
+  --border-subtle: #1e242c;
+  --border-default: #2a313b;
+  --border-strong: #3a4350;
+  /* Text */
+  --fg-primary: #e8ecf1;
+  --fg-secondary: #a9b2be;
+  --fg-tertiary: #7d8794;
+  --fg-disabled: #4e5661;
+  /* Brand accent (lagoon) */
+  --accent: #2ec4b6;
+  --accent-hover: #4fd8cb;
+  --accent-fg: #03201d;
+  --accent-subtle: color-mix(in srgb, var(--accent) 14%, transparent);
+  /* Status */
+  --status-queued: #8b95a3;
+  --status-running: #4da3ff;
+  --status-waiting: #f5b53d;
+  --status-review: #b392f0;
+  --status-succeeded: #46c46e;
+  --status-failed: #f2555a;
+  --status-cancelled: #5c6470;
+  /* Harnesses */
+  --harness-claude: #d97757;
+  --harness-codex: #c4cbd4;
+  --harness-cursor: #f472b6;
+  --harness-gemini: #6fd3f5;
+  --harness-opencode: #b8e986;
+  /* Log levels */
+  --log-tool: #6fd3f5;
+  --log-agent: #e8ecf1;
+  --log-system: #7d8794;
+  --log-warn: #f5b53d;
+  --log-error: #f2555a;
+
+  /* Type */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-jp: "Noto Sans CJK JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --text-display: 600 28px / 36px var(--font-sans);
+  --text-h1: 600 22px / 28px var(--font-sans);
+  --text-h2: 600 16px / 24px var(--font-sans);
+  --text-h3: 600 14px / 20px var(--font-sans);
+  --text-body: 400 14px / 20px var(--font-sans);
+  --text-body-sm: 400 13px / 18px var(--font-sans);
+  --text-caption: 500 12px / 16px var(--font-sans);
+  --text-micro: 600 11px / 14px var(--font-sans);
+  --text-mono: 400 12px / 18px var(--font-mono);
+  --text-mono-sm: 500 11px / 16px var(--font-mono);
+  --tracking-micro: 0.06em;
+
+  /* Spacing (4px base) */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 999px;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --scrim: rgba(0, 0, 0, 0.6);
+  --ring-focus: 0 0 0 2px var(--bg-canvas), 0 0 0 4px var(--accent);
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --duration-pulse: 1600ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+
+  /* Layout */
+  --sidebar-w: 232px;
+  --topbar-h: 52px;
+  --content-pad: 24px;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #f6f7f9;
+  --bg-surface: #ffffff;
+  --bg-raised: #ffffff;
+  --bg-overlay: #ffffff;
+  --bg-inset: #f0f2f5;
+  --bg-hover: #eef1f4;
+  --bg-selected: #e3f6f4;
+  --border-subtle: #e6e9ee;
+  --border-default: #d5dae1;
+  --border-strong: #b7bfca;
+  --fg-primary: #12151a;
+  --fg-secondary: #47505c;
+  --fg-tertiary: #5f6976;
+  --fg-disabled: #a3abb6;
+  --accent: #0c7a70;
+  --accent-hover: #09655d;
+  --accent-fg: #ffffff;
+  --status-queued: #5f6976;
+  --status-running: #1a62bd;
+  --status-waiting: #8f5a00;
+  --status-review: #6d28d9;
+  --status-succeeded: #176f37;
+  --status-failed: #b8232a;
+  --status-cancelled: #7a828d;
+  --harness-claude: #b4532f;
+  --harness-codex: #47505c;
+  --harness-cursor: #c0267e;
+  --harness-gemini: #0a7ea4;
+  --harness-opencode: #4b7d12;
+  --log-tool: #0a7ea4;
+  --log-agent: #12151a;
+  --log-system: #5f6976;
+  --log-warn: #8f5a00;
+  --log-error: #b8232a;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 4px 12px rgba(16, 24, 40, 0.08);
+}

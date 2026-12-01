@@ -7,7 +7,7 @@ This repository is the Phase 0 skeleton: the workspace layout, the ports in `pac
 ## Layout
 
 - `apps/yardd` — Hono API, in-memory scheduler, Captain loop skeleton
-- `apps/web` — dashboard placeholder
+- `apps/web` — React 19, Vite, Tailwind CSS v4, TanStack Query. Design tokens live in `apps/web/src/styles/tokens.css`.
 - `packages/core` — types and the ports: `Store`, `Bus`, `WorkspaceProvider`, `HarnessAdapter`, `ArtifactStore`, `AuthPolicy`
 - `packages/adapters/{claude,codex,cursor,gemini,opencode,fake}` — one adapter per harness; `fake` runs in tests
 - `packages/workspaces/{docker,cua,cf-container,e2b}` — workspace providers

@@ -13,7 +13,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 | MVP W2: yard-mcp + Captain    | MCP transport, orchestration tools, memory, code graph, read-only Captain, GitHub PR out.                                             |
 | MVP W3: Codex/Gemini/OpenCode | Shared stream-json base, three adapters, optional cua ACP spike.                                                                      |
 | MVP W4: Cursor CLI + auth     | Cursor adapter, better-auth (OAuth, orgs, 2FA, API keys), per-task tokens.                                                            |
-| MVP W5: evidence              | cua desktop provider, screenshot, recording, test logs, evidence section on the PR, MVP acceptance.                                   |
+| MVP W5: evidence              | cua desktop provider, screenshot, recording, test logs, evidence section on the PR, dashboard screens, MVP acceptance.                |
 
 ## Labels
 
@@ -602,6 +602,24 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] A pull request opens with the evidence section.
 - [ ] The whole path is behind login and 2FA, on `docker compose`, not on a laptop-only SQLite file.
 
+### B-38 — Dashboard screens
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:design`, `lane:platform`
+- **Dependencies:** B-06, B-17, B-18, B-28, B-29, B-33, B-36
+
+**Goal.** Build the dashboard screens in `apps/web` from the design spec. This sits in W5 because the task detail includes evidence and the pull-request link. Sign-in depends on the W4 auth work. The stack (React 19, Vite, Tailwind v4, TanStack Query) and the token theme are already in the app; this issue is the screens.
+
+**Acceptance criteria**
+
+- [ ] Sign-in, including the TOTP step for owners and admins.
+- [ ] Org and project overview for a member of more than one org.
+- [ ] Live task tree that updates from the yard event stream.
+- [ ] Task detail with the log stream, evidence (screenshot, recording, test log), and a link to the pull request.
+- [ ] A memory view and a code-graph view reading the `memory.*` and `cg.*` data.
+- [ ] Colours, type, spacing, and radii come from `apps/web/src/styles/tokens.css`. No second palette.
+- [ ] Empty, running, waiting-on-the-user, and pull-request-with-evidence states from B-06 are represented where that design note exists.
+
 ---
 
-37 issues. B-01 through B-37. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.
+38 issues. B-01 through B-38. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.
