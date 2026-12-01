@@ -23,7 +23,8 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
 
 ## Architecture
 
-- [Overview](architecture.md)
+- [Overview](architecture/overview.md)
+- [Memory API](architecture/memory.md). Note status, review, and terminal-recording pause. Not implemented yet.
 
 ## Areas
 

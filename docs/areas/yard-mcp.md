@@ -8,6 +8,6 @@ Tool groups that exist as names:
 - Memory: `memory.suggest_note`, `memory.read_notes`, `memory.log_decision`, `memory.search`.
 - Code graph: `cg.search_symbol`, `cg.refs`, `cg.callers`, `cg.impact`, `cg.repo_map`, `cg.owners`.
 
-`packages/memory` exports `MemoryPort` and `UnimplementedMemory`. `packages/codegraph` exports `CodeGraphPort` and `UnimplementedCodeGraph`. Neither stores anything. Postgres full-text search, pgvector, and a wrapped code-graph MCP are backlog B-17 and B-18.
+`packages/memory` exports `MemoryPort` and `UnimplementedMemory`. `packages/codegraph` exports `CodeGraphPort` and `UnimplementedCodeGraph`. Neither stores anything. The note lifecycle (status, classifier, pending review) is specified in [Memory](../architecture/memory.md) and is not enforced yet. Postgres full-text search, pgvector, and a wrapped code-graph MCP are backlog B-17 and B-18.
 
 Workers are supposed to suggest notes and not accept them. The `Note` status enum in core already has `suggested`, `accepted`, and `rejected`. Nothing enforces that yet.
