@@ -37,6 +37,7 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-fg: var(--accent-fg);
+  --color-accent-text: var(--accent-text);
   --color-accent-subtle: var(--accent-subtle);
 
   --color-status-queued: var(--status-queued);
@@ -52,6 +53,8 @@
   --color-harness-cursor: var(--harness-cursor);
   --color-harness-gemini: var(--harness-gemini);
   --color-harness-opencode: var(--harness-opencode);
+  /* Percentage for badge fills, not a colour utility. */
+  --harness-tint-strength: var(--harness-tint);
 
   --color-log-tool: var(--log-tool);
   --color-log-agent: var(--log-agent);
@@ -140,4 +143,30 @@
 }
 @utility duration-pulse {
   animation-duration: var(--duration-pulse);
+}
+
+/* Concept B lockup. Dark is the default; light swaps the asset. */
+.brand-lockup {
+  display: block;
+  height: 40px;
+  width: auto;
+}
+.brand-icon {
+  display: block;
+  height: 32px;
+  width: 32px;
+}
+.brand-wm {
+  display: block;
+  height: 28px;
+  width: auto;
+}
+.brand-on-light {
+  display: none;
+}
+[data-theme="light"] .brand-on-dark {
+  display: none;
+}
+[data-theme="light"] .brand-on-light {
+  display: block;
 }
