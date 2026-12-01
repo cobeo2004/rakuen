@@ -24,6 +24,18 @@ There are no other agent-instruction files. If one is added (`CLAUDE.md`, `GEMIN
    token. They call yard-mcp. The control plane is what posts outward.
 7. box-yard is MIT. If you copy a file from it, keep its copyright notice on that file.
 
+## Harness credentials
+
+The approved design is [docs/harnesses/auth.md](docs/harnesses/auth.md). It is not implemented yet.
+
+- Only the vendor's own CLI or official SDK ever uses credentials.
+- One job at a time per login.
+- Never pass a token through to another harness.
+- No Rakuen-held OAuth tokens.
+- No credentials in git, PR logs, or any Rakuen store.
+- Adapters clear API-key env vars when subscription auth is in use.
+- `rakuen doctor` and evidence output must redact tokens.
+
 ## Run
 
 Node 22.12 or newer, pnpm 10.
@@ -120,14 +132,7 @@ what risk is left, and why the merger is confident. No merge without that note.
 
 ## Keeping docs up to date
 
-The wiki starts at [docs/index.md](docs/index.md). Area pages are under `docs/areas/`.
-The plan, the ADRs, and `docs/backlog.md` stay in place and are linked from the index.
-
-A behaviour change updates the matching area page. Update `docs/index.md` when a link
-or a "what exists today" line would be wrong. A new locked decision is an ADR under
-`docs/adr/`. A new shippable piece of work is a backlog entry. The docs gate above
-is what enforces the file touch. The pull request template's Docs checkbox is the
-human reminder, and it is not a substitute for the edit or the `Docs: N/A` line.
+The wiki starts at [docs/index.md](docs/index.md). A behaviour change updates the matching area page, and `docs/index.md` when a link or a "what exists today" line would be wrong. A locked decision is an ADR. New work is a backlog entry. The docs gate enforces the file touch. The template Docs checkbox is a reminder, not a substitute for the edit or a `Docs: N/A` line.
 
 ## Where to edit
 
@@ -136,6 +141,7 @@ human reminder, and it is not a substitute for the edit or the `Docs: N/A` line.
 | Control plane, scheduler, HTTP  | [docs/areas/yardd.md](docs/areas/yardd.md)                       |
 | Port types and budget rules     | [docs/areas/core.md](docs/areas/core.md)                         |
 | A harness CLI                   | [docs/areas/harness-adapters.md](docs/areas/harness-adapters.md) |
+| Harness credentials             | [docs/harnesses/auth.md](docs/harnesses/auth.md)                 |
 | Docker, cua, or another sandbox | [docs/areas/workspaces.md](docs/areas/workspaces.md)             |
 | MCP tools, memory, code graph   | [docs/areas/yard-mcp.md](docs/areas/yard-mcp.md)                 |
 | The dashboard                   | [docs/areas/web.md](docs/areas/web.md)                           |

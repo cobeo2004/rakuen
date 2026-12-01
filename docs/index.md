@@ -20,6 +20,7 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
 ## Harnesses
 
 - [CLI matrix](harnesses/cli-matrix.md). Headless flags, streams, sessions, and auth for the five CLIs, with the source links from 1 Dec 2026.
+- [Auth design](harnesses/auth.md). Approved credential rules for doctor, login, onboarding, and the self-hosted runner. Not implemented yet.
 
 ## Architecture
 

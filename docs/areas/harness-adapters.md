@@ -13,7 +13,7 @@ One `HarnessAdapter` in core. Six packages under `packages/adapters/`.
 
 Capability flags come from `HARNESS_CAPABILITIES`. Tests lock each real adapter to that matrix. Resume on Gemini and OpenCode is the conformance requirement, not a claim that the CLI flag has been verified. That verification is backlog B-03.
 
-The command-level source is the [CLI matrix](../harnesses/cli-matrix.md). Adapters follow these rules from it:
+The command-level source is the [CLI matrix](../harnesses/cli-matrix.md). Where credentials stay, and how `rakuen doctor` and `rakuen login` probe them, is the approved [auth design](../harnesses/auth.md). Adapters follow these rules from the matrix:
 
 - Run the workspace container as a non-root user. Claude refuses `--dangerously-skip-permissions` when the process is root.
 - Scrub API-key environment variables per harness before a subscription turn. If `ANTHROPIC_API_KEY` or `CODEX_API_KEY` is set, Claude and Codex silently use the key and ignore the subscription login.
