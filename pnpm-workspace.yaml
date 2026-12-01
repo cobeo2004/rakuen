@@ -1,0 +1,7 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "packages/adapters/*"
+  - "packages/workspaces/*"
+allowBuilds:
+  esbuild: true
