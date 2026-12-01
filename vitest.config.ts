@@ -12,6 +12,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@rakuen/core": path.join(root, "packages/core/src/index.ts"),
+      "@rakuen/workspace-docker": path.join(root, "packages/workspaces/docker/src/index.ts"),
     },
   },
 });
