@@ -6,14 +6,14 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 ## Milestones
 
-| Milestone                     | What it covers                                                                                                                        |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase 0: setup                | Spikes, the `yard-ws` image, the conformance suite, dashboard design. The monorepo, Compose, CI, and ADRs landed in the bootstrap PR. |
-| MVP W1: core + Claude Code    | Schema, store, bus, scheduler, Docker workspace, Claude Code adapter, `yard run`.                                                     |
-| MVP W2: yard-mcp + Captain    | MCP transport, orchestration tools, memory, code graph, read-only Captain, GitHub PR out.                                             |
-| MVP W3: Codex/Gemini/OpenCode | Shared stream-json base, three adapters, optional cua ACP spike.                                                                      |
-| MVP W4: Cursor CLI + auth     | Cursor adapter, better-auth (OAuth, orgs, 2FA, API keys), per-task tokens.                                                            |
-| MVP W5: evidence              | cua desktop provider, screenshot, recording, test logs, evidence section on the PR, dashboard screens, MVP acceptance.                |
+| Milestone                     | What it covers                                                                                                                                                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 0: setup                | Spikes, the `yard-ws` image, the conformance suite, dashboard design, docs wiki gate follow-ups. The monorepo, Compose, CI, ADRs, and the wiki landed in the bootstrap PR. |
+| MVP W1: core + Claude Code    | Schema, store, bus, scheduler, Docker workspace, Claude Code adapter, `yard run`.                                                                                          |
+| MVP W2: yard-mcp + Captain    | MCP transport, orchestration tools, memory, code graph, read-only Captain, GitHub PR out.                                                                                  |
+| MVP W3: Codex/Gemini/OpenCode | Shared stream-json base, three adapters, optional cua ACP spike.                                                                                                           |
+| MVP W4: Cursor CLI + auth     | Cursor adapter, better-auth (OAuth, orgs, 2FA, API keys), per-task tokens.                                                                                                 |
+| MVP W5: evidence              | cua desktop provider, screenshot, recording, test logs, evidence section on the PR, dashboard screens, MVP acceptance.                                                     |
 
 ## Labels
 
@@ -118,6 +118,20 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] `docs/design/dashboard.md` covers four states: empty project, running turn, question waiting on the user, pull request with evidence.
 - [ ] It names which yardd data each state reads (task tree, event stream, evidence URIs, budgets).
 - [ ] No production UI in this PR. `apps/web` can stay a placeholder.
+
+### B-39 — Docs wiki gate follow-ups
+
+- **Milestone:** Phase 0: setup
+- **Labels:** `lane:platform`
+- **Dependencies:** none
+
+**Goal.** Keep the docs gate accurate once packages stop being stubs, and fail CI when a wiki link points at a missing file.
+
+**Acceptance criteria**
+
+- [ ] `docs/docs-map.json` covers every new app and package that has behaviour, and `scripts/check-docs.test.ts` still passes.
+- [ ] A script checks relative links in `docs/` and `AGENTS.md` and fails when the target file is missing.
+- [ ] That link check runs in CI. `AGENTS.md` says so in "Keeping docs up to date".
 
 ---
 
@@ -622,4 +636,4 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 ---
 
-38 issues. B-01 through B-38. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.
+39 issues. B-01 through B-39. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.

@@ -1,0 +1,19 @@
+{
+  "owner": "cobeo2004",
+  "label": "needs-owner-approval",
+  "sensitiveGlobs": [
+    ".github/**",
+    "docker-compose*",
+    "**/Dockerfile",
+    "**/Dockerfile.*",
+    "deploy/**",
+    "**/wrangler.toml",
+    "**/wrangler.jsonc",
+    "apps/yard-cf/**",
+    "packages/auth/**",
+    "**/migrations/**",
+    "**/.env",
+    "**/.env.*"
+  ],
+  "sensitiveIgnore": ["**/.env.example"]
+}

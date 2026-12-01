@@ -1,0 +1,5 @@
+$ git show d5e5da0:README.md
+# rakuen
+
+$ git ls-tree --name-only d5e5da0
+README.md

@@ -1,0 +1,12 @@
+$ docker compose up -d --wait postgres
+NAME                IMAGE                    COMMAND                  SERVICE    CREATED          STATUS                    PORTS
+rakuen-postgres-1   pgvector/pgvector:pg17   "docker-entrypoint.s…"   postgres   16 minutes ago   Up 16 minutes (healthy)   0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp
+
+$ docker compose exec -T postgres psql -U yard -d yard -c "CREATE EXTENSION IF NOT EXISTS vector;" -c "SELECT extname, extversion FROM pg_extension WHERE extname = 'vector';"
+NOTICE:  extension "vector" already exists, skipping
+CREATE EXTENSION
+ extname | extversion 
+---------+------------
+ vector  | 0.8.7
+(1 row)
+

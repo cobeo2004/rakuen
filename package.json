@@ -11,7 +11,8 @@
     "typecheck": "tsc -b tsconfig.json --pretty false && pnpm --filter @rakuen/web typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "docs:check": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.3.7",

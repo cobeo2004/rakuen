@@ -2,7 +2,7 @@
 
 Rakuen is a multi-harness captain→worker orchestration system. A TypeScript control plane (`yardd`) schedules a read-only Captain and Docker-isolated workers across Claude Code, Codex, the Cursor CLI, Gemini CLI, and OpenCode. Workers share one context-plane MCP server (memory and a code graph), and evidence — screenshots, recordings, and logs — is attached to the GitHub pull request a task opens. It is built fresh, borrowing patterns from [box-yard](https://github.com/agentsystemlabs/box-yard) (MIT), and it targets both a self-hosted Docker Compose stack and Cloudflare, with the same self-hosted Postgres reached through a Cloudflare Tunnel.
 
-This repository is the Phase 0 skeleton: the workspace layout, the ports in `packages/core`, stub adapters, Compose, and CI. Behaviour from the plan is tracked in [docs/backlog.md](docs/backlog.md). Decisions are in [docs/adr](docs/adr). The plan itself is [docs/plan/orchestrator-plan.md](docs/plan/orchestrator-plan.md). Where the plan disagrees with itself, §0.1 and §7–§14 win.
+This repository is the Phase 0 skeleton: the workspace layout, the ports in `packages/core`, stub adapters, Compose, and CI. Working rules are in [AGENTS.md](AGENTS.md). The wiki index is [docs/index.md](docs/index.md). Behaviour from the plan is tracked in [docs/backlog.md](docs/backlog.md). Decisions are in [docs/adr](docs/adr). The plan itself is [docs/plan/orchestrator-plan.md](docs/plan/orchestrator-plan.md). Where the plan disagrees with itself, §0.1 and §7–§14 win.
 
 ## Layout
 

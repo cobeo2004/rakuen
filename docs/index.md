@@ -1,0 +1,35 @@
+# Rakuen docs
+
+Wiki entry point. Working rules are in [AGENTS.md](../AGENTS.md), not here.
+
+Area pages say what exists in the tree today. They are starter pages. Stubs are named as stubs.
+
+## Plan and decisions
+
+- [Orchestrator plan](plan/orchestrator-plan.md). Where §4–§6 disagree with §0.1 and §7–§14, the later sections win.
+- [Backlog](backlog.md). B-01 through B-39. GitHub issues are not filed yet.
+- ADRs, all accepted:
+  - [0001 Build fresh in TypeScript](adr/0001-build-fresh-typescript.md)
+  - [0002 Postgres, pgvector, and Compose](adr/0002-postgres-pgvector-docker-compose.md)
+  - [0003 Five harnesses in the MVP](adr/0003-five-harnesses.md)
+  - [0004 Native Linux, always on](adr/0004-native-linux-always-on.md)
+  - [0005 cua behind WorkspaceProvider](adr/0005-cua-sandbox-workspace-provider.md)
+  - [0006 better-auth, multi-org from the start](adr/0006-better-auth.md)
+  - [0007 Self-hosted and Cloudflare](adr/0007-self-hosted-and-cloudflare.md)
+
+## Architecture
+
+- [Overview](architecture.md)
+
+## Areas
+
+- [Control plane (`yardd`)](areas/yardd.md)
+- [Core ports](areas/core.md)
+- [Harness adapters](areas/harness-adapters.md)
+- [Workspaces](areas/workspaces.md)
+- [yard-mcp, memory, and the code graph](areas/yard-mcp.md)
+- [Web](areas/web.md)
+- [Auth](areas/auth.md)
+- [Deployment](areas/deployment.md)
+
+The docs gate maps a changed path to one of these pages via [docs-map.json](docs-map.json). See [AGENTS.md](../AGENTS.md) for when that check fails and how to override it.
