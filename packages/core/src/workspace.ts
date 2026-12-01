@@ -1,5 +1,6 @@
 import { NotImplementedError } from "./errors.js";
 import type { ProjectId, TaskId, WorkspaceId } from "./ids.js";
+import type { PtySession, PtySize } from "./pty.js";
 
 export type WorkspaceLevel = "worktree" | "container" | "desktop";
 
@@ -48,6 +49,11 @@ export interface WorkspaceProvider {
     action: "start" | "stop",
     label: string,
   ): Promise<{ uri?: string }>;
+  /**
+   * Attach an interactive shell for a task. Docker is the first runtime;
+   * cua comes later. The session must not run as root.
+   */
+  openPty(taskId: TaskId, size: PtySize): Promise<PtySession>;
 }
 
 /** Base class for providers that exist in the layout and are not built yet. */
@@ -92,5 +98,9 @@ export abstract class UnimplementedWorkspaceProvider implements WorkspaceProvide
     _label: string,
   ): Promise<{ uri?: string }> {
     throw new NotImplementedError(`${this.id}.record`);
+  }
+
+  async openPty(_taskId: TaskId, _size: PtySize): Promise<PtySession> {
+    throw new NotImplementedError(`${this.id}.openPty`);
   }
 }

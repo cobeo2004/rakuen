@@ -58,6 +58,9 @@ export {
   type WorkspaceId,
   workspaceId,
 } from "./ids.js";
+export { assertPtySize, type OpenPtyRequest, type PtySession, type PtySize } from "./pty.js";
+export { redactSecrets } from "./redact.js";
+export { type TerminalMode, terminalMode } from "./steer.js";
 export {
   type Evidence,
   type EvidenceKind,
