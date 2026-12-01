@@ -59,6 +59,17 @@ export {
   workspaceId,
 } from "./ids.js";
 export { assertPtySize, type OpenPtyRequest, type PtySession, type PtySize } from "./pty.js";
+export {
+  type Actor,
+  DEFAULT_RECORDING_SETTINGS,
+  type RecordedChunk,
+  RecordingController,
+  type RecordingLogEntry,
+  type RecordingSettings,
+  type RecordingSnapshot,
+  type ReviewTriggerSettings,
+  type TimelineGap,
+} from "./recording.js";
 export { redactSecrets } from "./redact.js";
 export { type TerminalMode, terminalMode } from "./steer.js";
 export {

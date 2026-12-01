@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./styles/theme.css";
+import { mountRecordingPreview } from "./recording/mount";
 import { mountTerminalPane } from "./terminal/mount";
 
 const queryClient = new QueryClient();
@@ -12,7 +13,15 @@ if (!root || !(root instanceof HTMLElement)) {
 }
 
 const params = new URLSearchParams(location.search);
-if (params.get("pane") === "terminal") {
+const yardPane = params.get("pane");
+if (
+  yardPane === "workspace" ||
+  yardPane === "review" ||
+  yardPane === "settings" ||
+  yardPane === "save"
+) {
+  mountRecordingPreview(root, params);
+} else if (yardPane === "terminal") {
   document.documentElement.dataset.theme = params.get("theme") === "light" ? "light" : "dark";
   document.body.style.margin = "0";
   document.body.style.background = "var(--bg-canvas)";

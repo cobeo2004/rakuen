@@ -103,6 +103,11 @@ export function toolByName(name: string): YardTool | undefined {
   return YARD_TOOLS.find((tool) => tool.name === name);
 }
 
+/** Agents only see notes the memory service has already marked active. */
+export function visibleToYardMcp<T extends { status: string }>(notes: readonly T[]): T[] {
+  return notes.filter((note) => note.status === "active");
+}
+
 export function callTool(name: string): ToolCallResult {
   const tool = toolByName(name);
   if (!tool) {
