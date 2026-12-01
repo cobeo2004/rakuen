@@ -20,9 +20,9 @@
   --fg-tertiary: #8b8b94;
   --fg-disabled: #52525b;
   /* Brand accent: concept B rose (decided 1 Dec 2026). Rose is the ONLY brand colour. */
-  --accent: #e11d48;            /* fills, icons, focus ring, bars (>=3:1 on every surface) */
-  --accent-fg: #ffffff;         /* text on rose fills: 4.7:1 */
-  --accent-text: #fb7185;       /* small accent text and links: lighter rose, >=6.3:1 on dark surfaces */
+  --accent: #e11d48; /* fills, icons, focus ring, bars (>=3:1 on every surface) */
+  --accent-fg: #ffffff; /* text on rose fills: 4.7:1 */
+  --accent-text: #fb7185; /* small accent text and links: lighter rose, >=6.3:1 on dark surfaces */
   --accent-hover: color-mix(in srgb, var(--accent) 85%, #000);
   --accent-subtle: color-mix(in srgb, var(--accent) 14%, transparent);
   /* Status */
@@ -51,29 +51,41 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-jp: "Noto Sans CJK JP", "Hiragino Sans", "Yu Gothic", sans-serif;
-  --text-display: 600 28px/36px var(--font-sans);
-  --text-h1: 600 22px/28px var(--font-sans);
-  --text-h2: 600 16px/24px var(--font-sans);
-  --text-h3: 600 14px/20px var(--font-sans);
-  --text-body: 400 14px/20px var(--font-sans);
-  --text-body-sm: 400 13px/18px var(--font-sans);
-  --text-caption: 500 12px/16px var(--font-sans);
-  --text-micro: 600 11px/14px var(--font-sans);
-  --text-mono: 400 12px/18px var(--font-mono);
-  --text-mono-sm: 500 11px/16px var(--font-mono);
+  --text-display: 600 28px / 36px var(--font-sans);
+  --text-h1: 600 22px / 28px var(--font-sans);
+  --text-h2: 600 16px / 24px var(--font-sans);
+  --text-h3: 600 14px / 20px var(--font-sans);
+  --text-body: 400 14px / 20px var(--font-sans);
+  --text-body-sm: 400 13px / 18px var(--font-sans);
+  --text-caption: 500 12px / 16px var(--font-sans);
+  --text-micro: 600 11px / 14px var(--font-sans);
+  --text-mono: 400 12px / 18px var(--font-mono);
+  --text-mono-sm: 500 11px / 16px var(--font-mono);
   --tracking-micro: 0.06em;
 
   /* Spacing (4px base) */
-  --space-0-5: 2px; --space-1: 4px; --space-1-5: 6px; --space-2: 8px; --space-3: 12px;
-  --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-10: 40px; --space-12: 48px;
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-10: 40px;
+  --space-12: 48px;
 
   /* Radii */
-  --radius-xs: 4px; --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px; --radius-full: 999px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 999px;
 
   /* Elevation */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.40);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
-  --scrim: rgba(0, 0, 0, 0.60);
+  --scrim: rgba(0, 0, 0, 0.6);
   --ring-focus: 0 0 0 2px var(--bg-canvas), 0 0 0 4px var(--accent);
 
   /* Motion */
@@ -107,7 +119,7 @@
   --fg-disabled: #a1a1aa;
   --accent: #e11d48;
   --accent-fg: #ffffff;
-  --accent-text: #be123c;       /* deeper rose for small text on paper: >=5.7:1 */
+  --accent-text: #be123c; /* deeper rose for small text on paper: >=5.7:1 */
   --status-queued: #5f5f67;
   --status-running: #1a62bd;
   --status-waiting: #8f5a00;
