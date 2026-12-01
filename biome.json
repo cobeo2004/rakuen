@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/dist", "!docs/plan"]
+    "includes": ["**", "!**/dist", "!docs/plan", "!docs/harnesses/cli-matrix.md"]
   },
   "formatter": {
     "enabled": true,

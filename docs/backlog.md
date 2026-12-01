@@ -133,6 +133,21 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] A script checks relative links in `docs/` and `AGENTS.md` and fails when the target file is missing.
 - [ ] That link check runs in CI. `AGENTS.md` says so in "Keeping docs up to date".
 
+### B-44 — Research: subscription login flows and headless use per harness
+
+- **Milestone:** Phase 0: setup
+- **Labels:** `lane:research`, `type:spike`
+- **GitHub:** [#45](https://github.com/cobeo2004/rakuen/issues/45)
+- **Dependencies:** none
+
+**Goal.** Give B-41, B-42, and B-43 verified login facts before those are built. The headless CLI matrix is already in [docs/harnesses/cli-matrix.md](harnesses/cli-matrix.md). This item is the rest of #45.
+
+**Acceptance criteria**
+
+- [ ] `docs/harnesses/auth.md` has, per harness and with official links plus the CLI version checked: the subscription login command, whether device-code or headless login works on a machine with no desktop, where credentials live on disk, whether a read-only mount still refreshes tokens, how `rakuen doctor` can check auth without a prompt, and the API-key fallback variable.
+- [ ] The page says whether each vendor's terms allow subscription auth for automated runs on the user's own machine, and any quota that matters for nightly CI.
+- [ ] Section 8 of the CLI matrix (unverified Cursor event schema and source-only env vars) is either confirmed or left marked unverified.
+
 ---
 
 ## MVP W1: core + Claude Code
@@ -426,6 +441,42 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] Cursor is recorded as out of scope for ACP.
 - [ ] The spike does not delete the direct-CLI adapters.
 
+### B-41 — `rakuen doctor` and `rakuen login <harness>`
+
+- **Milestone:** MVP W3: Codex/Gemini/OpenCode
+- **Labels:** `lane:runtime`
+- **GitHub:** [#42](https://github.com/cobeo2004/rakuen/issues/42)
+- **Dependencies:** B-12, B-21, B-22, B-23, B-24, B-26, B-44
+
+**Goal.** A guided, subscription-first credential setup for all five harnesses. Most credentials are subscriptions, not API keys.
+
+**Acceptance criteria**
+
+- [ ] `rakuen doctor` reports each CLI (claude, codex, cursor-agent, gemini, opencode): installed, version, on `PATH`, and auth status (subscription, API key, or not authenticated), plus Docker, gVisor `runsc`, and Postgres. Human table and `--json`.
+- [ ] `rakuen login <harness>` runs that vendor's own login, then re-checks status. Commands come from the [CLI matrix](harnesses/cli-matrix.md), not from memory.
+- [ ] An API key is only the fallback where a subscription login cannot run. It is stored in the local credential store or the environment, never in the repo.
+- [ ] Credentials stay on the host. A worker container gets a read-only mount of the CLI config dir, or a scoped tmpfs copy. Nothing is baked into an image, logged, or attached as evidence.
+- [ ] The same typed status is what the onboarding page (B-42) reads.
+- [ ] The wiki page and `AGENTS.md` describe the commands.
+
+### B-43 — Real-harness conformance CI on a self-hosted runner
+
+- **Milestone:** MVP W3: Codex/Gemini/OpenCode
+- **Labels:** `lane:runtime`, `lane:qa`
+- **GitHub:** [#44](https://github.com/cobeo2004/rakuen/issues/44)
+- **Dependencies:** B-02, B-05, B-41, B-44
+
+**Goal.** Run the real-harness conformance suite with Simon's subscription logins. Those credentials cannot live on a GitHub-hosted runner.
+
+**Acceptance criteria**
+
+- [ ] A self-hosted runner on the always-on Linux host, labelled for this repo, running as an unprivileged user. Harnesses are logged in once with `rakuen login`.
+- [ ] Every PR still runs the fake-harness suite on GitHub-hosted runners. The real-harness job runs on push to `main`, nightly, `workflow_dispatch`, and PRs a maintainer labels `run:real-harness`.
+- [ ] A fork pull request does not schedule onto that runner. No `pull_request_target` checkout of the PR head.
+- [ ] Turns run inside `yard-ws` with credential directories mounted read-only, and the runner workspace is wiped afterwards. Job logs and artifacts are checked for leaked secrets.
+- [ ] All five harnesses pass the conformance cases on the runner, and the result is a check run. A per-run turn and time cap bounds subscription use.
+- [ ] Setup is a script plus a wiki page. No credentials in the repo. Simon approves the merge because this changes CI config.
+
 ---
 
 ## MVP W4: Cursor CLI + auth
@@ -520,6 +571,23 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] A child token whose groups omit `codegraph` cannot call `cg.*`.
 - [ ] An expired token is rejected.
 - [ ] The signing key is a yardd secret, not a harness API key, and it is not written into the workspace image.
+
+### B-42 — Harness onboarding page in the web app
+
+- **Milestone:** MVP W4: Cursor CLI + auth
+- **Labels:** `lane:platform`, `lane:design`
+- **GitHub:** [#43](https://github.com/cobeo2004/rakuen/issues/43)
+- **Dependencies:** B-27, B-28, B-38, B-41
+
+**Goal.** An in-app page that shows per-harness status and walks through connecting each one, subscription first.
+
+**Acceptance criteria**
+
+- [ ] One card per harness (Claude Code, Codex, Cursor CLI, Gemini CLI, OpenCode) with the vendor name and the token colour, showing installed, version, auth method, and status from the same typed status as `rakuen doctor` (B-41), refreshed live.
+- [ ] Connect starts the vendor subscription login on the host or runner. Device-code and browser-link flows show in the UI. CLI-only flows show the exact `rakuen login <harness>` command. An API key is offered only where a subscription login is not possible, and the key stays on the host, not in Postgres plaintext and not in the repo.
+- [ ] When more than one runner exists, the page shows status per runner.
+- [ ] Who can connect is the RBAC table from B-28. Light and dark themes both work.
+- [ ] Evidence is a before/after screenshot and a recording of connecting one harness.
 
 ---
 
@@ -634,6 +702,23 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] Colours, type, spacing, and radii come from `apps/web/src/styles/tokens.css`. No second palette.
 - [ ] Empty, running, waiting-on-the-user, and pull-request-with-evidence states from B-06 are represented where that design note exists.
 
+### B-40 — Click-through live desktop control from the dashboard
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:platform`, `lane:runtime`
+- **GitHub:** [#41](https://github.com/cobeo2004/rakuen/issues/41)
+- **Dependencies:** B-28, B-32, B-38
+
+**Goal.** An authorised user can view a `needs_gui` task's cua desktop and control it (mouse and keyboard) from the dashboard. Click-through, not view-only.
+
+**Acceptance criteria**
+
+- [ ] `yardd` proxies an authenticated live-desktop stream and an input channel for a running cua desktop (VNC/noVNC or the cua driver). The sandbox is not exposed directly.
+- [ ] RBAC from B-28 decides who can take control. Other roles are view-only. A member of org B cannot open org A's desktop.
+- [ ] Taking and releasing control is an event on the task (who, when). The worker is told, and paused, while a human has control.
+- [ ] The session ends when the workspace stops. No stray ports stay open.
+- [ ] Evidence is a recording of a human taking control in the dashboard.
+
 ---
 
-39 issues. B-01 through B-39. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.
+44 issues. B-01 through B-44. B-40 through B-44 are also GitHub issues #41 through #45. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.

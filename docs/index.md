@@ -7,7 +7,7 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
 ## Plan and decisions
 
 - [Orchestrator plan](plan/orchestrator-plan.md). Where §4–§6 disagree with §0.1 and §7–§14, the later sections win.
-- [Backlog](backlog.md). B-01 through B-39. GitHub issues are not filed yet.
+- [Backlog](backlog.md). B-01 through B-44. B-40 through B-44 are GitHub issues [#41](https://github.com/cobeo2004/rakuen/issues/41) through [#45](https://github.com/cobeo2004/rakuen/issues/45).
 - ADRs, all accepted:
   - [0001 Build fresh in TypeScript](adr/0001-build-fresh-typescript.md)
   - [0002 Postgres, pgvector, and Compose](adr/0002-postgres-pgvector-docker-compose.md)
@@ -16,6 +16,10 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
   - [0005 cua behind WorkspaceProvider](adr/0005-cua-sandbox-workspace-provider.md)
   - [0006 better-auth, multi-org from the start](adr/0006-better-auth.md)
   - [0007 Self-hosted and Cloudflare](adr/0007-self-hosted-and-cloudflare.md)
+
+## Harnesses
+
+- [CLI matrix](harnesses/cli-matrix.md). Headless flags, streams, sessions, and auth for the five CLIs, with the source links from 1 Dec 2026.
 
 ## Architecture
 
