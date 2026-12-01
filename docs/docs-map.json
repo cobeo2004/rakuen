@@ -1,0 +1,22 @@
+{
+  "behaviourGlobs": ["apps/**", "packages/**/src/**", "docker-compose.yml", "**/migrations/**"],
+  "satisfiedBy": ["docs/**", "AGENTS.md"],
+  "fallbackPage": "docs/index.md",
+  "pages": [
+    { "glob": "apps/yardd/**", "page": "docs/areas/yardd.md" },
+    { "glob": "apps/web/**", "page": "docs/areas/web.md" },
+    { "glob": "packages/core/**", "page": "docs/areas/core.md" },
+    { "glob": "packages/adapters/**", "page": "docs/areas/harness-adapters.md" },
+    { "glob": "packages/workspaces/**", "page": "docs/areas/workspaces.md" },
+    { "glob": "packages/yard-mcp/**", "page": "docs/areas/yard-mcp.md" },
+    { "glob": "packages/memory/**", "page": "docs/areas/yard-mcp.md" },
+    { "glob": "packages/codegraph/**", "page": "docs/areas/yard-mcp.md" },
+    { "glob": "packages/auth/**", "page": "docs/areas/auth.md" },
+    { "glob": "packages/store-pg/**", "page": "docs/areas/yardd.md" },
+    { "glob": "packages/bus-pg/**", "page": "docs/areas/yardd.md" },
+    { "glob": "packages/store-d1/**", "page": "docs/areas/deployment.md" },
+    { "glob": "packages/bus-cf/**", "page": "docs/areas/deployment.md" },
+    { "glob": "docker-compose.yml", "page": "docs/areas/deployment.md" },
+    { "glob": "**/migrations/**", "page": "docs/areas/yardd.md" }
+  ]
+}

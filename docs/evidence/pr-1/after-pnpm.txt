@@ -1,0 +1,51 @@
+$ pnpm install && pnpm build && pnpm test
+Scope: all 22 workspace projects
+Lockfile is up to date, resolution step is skipped
+Already up to date
+
+Done in 621ms using pnpm v10.33.4
+
+> rakuen@ build /workspace
+> tsc -b tsconfig.json && pnpm --filter @rakuen/web build
+
+
+> @rakuen/web@0.0.0 build /workspace/apps/web
+> vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 74 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.39 kB │ gzip:  0.26 kB
+dist/assets/index-CwPl0vZT.css   10.11 kB │ gzip:  3.23 kB
+dist/assets/index-KgL5Pa3d.js   263.90 kB │ gzip: 82.19 kB
+✓ built in 787ms
+
+> rakuen@ test /workspace
+> vitest run
+
+
+ RUN  v3.2.7 /workspace
+
+ ✓ apps/web/test/tokens.test.ts (2 tests) 5ms
+ ✓ packages/core/test/budget.test.ts (7 tests) 4ms
+ ✓ apps/yardd/test/yardd.test.ts (3 tests) 6ms
+ ✓ scripts/check-evidence.test.ts (4 tests) 5ms
+ ✓ scripts/check-docs.test.ts (7 tests) 4ms
+ ✓ packages/adapters/fake/test/fake.test.ts (5 tests) 4ms
+ ✓ packages/yard-mcp/test/tools.test.ts (2 tests) 4ms
+ ✓ packages/adapters/gemini/test/capabilities.test.ts (2 tests) 3ms
+ ✓ packages/adapters/codex/test/capabilities.test.ts (2 tests) 2ms
+ ✓ packages/auth/test/plugins.test.ts (2 tests) 3ms
+ ✓ packages/core/test/events.test.ts (2 tests) 2ms
+ ✓ packages/adapters/cursor/test/capabilities.test.ts (2 tests) 2ms
+ ✓ packages/adapters/opencode/test/capabilities.test.ts (2 tests) 2ms
+ ✓ packages/adapters/claude/test/capabilities.test.ts (2 tests) 2ms
+
+ Test Files  14 passed (14)
+      Tests  44 passed (44)
+   Start at  01:22:45
+   Duration  974ms (transform 239ms, setup 0ms, collect 511ms, tests 50ms, environment 2ms, prepare 703ms)
+
+exit:0

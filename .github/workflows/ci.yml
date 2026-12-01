@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: install, typecheck, lint, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      - name: Build
+        run: pnpm build
+      - name: Test
+        run: pnpm test
+
+  pgvector:
+    name: postgres pgvector
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start Postgres
+        run: docker compose up -d --wait postgres
+      - name: Verify the vector extension loads
+        run: |
+          docker compose exec -T postgres psql -U yard -d yard -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector;"
+          ext="$(docker compose exec -T postgres psql -U yard -d yard -tAc "SELECT extname FROM pg_extension WHERE extname = 'vector'")"
+          test "$ext" = "vector"
+
+  docs:
+    name: docs gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch the base commit
+        run: git fetch --no-tags origin ${{ github.event.pull_request.base.sha }}
+      - name: Require a docs update for behaviour changes
+        run: node scripts/check-docs.mjs
+
+  evidence:
+    name: evidence gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require before/after evidence
+        run: node scripts/check-evidence-ci.mjs
+
+  merge-policy:
+    name: merge policy
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch the base commit
+        run: git fetch --no-tags origin ${{ github.event.pull_request.base.sha }}
+      - name: Flag sensitive paths for the owner
+        run: node scripts/check-merge-policy.mjs

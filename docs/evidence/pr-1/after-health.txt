@@ -1,0 +1,4 @@
+$ curl -sS http://127.0.0.1:8787/health
+{"ok":true,"service":"yardd"}
+$ curl -sS http://127.0.0.1:8787/ready
+{"ok":true,"service":"yardd","ready":true}

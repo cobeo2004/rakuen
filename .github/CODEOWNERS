@@ -1,0 +1,16 @@
+# Sensitive paths. The owner must explicitly approve these.
+# Globs match .github/merge-policy.json. Last match wins.
+
+.github/** @cobeo2004
+docker-compose* @cobeo2004
+**/Dockerfile @cobeo2004
+**/Dockerfile.* @cobeo2004
+deploy/** @cobeo2004
+**/wrangler.toml @cobeo2004
+**/wrangler.jsonc @cobeo2004
+apps/yard-cf/** @cobeo2004
+packages/auth/** @cobeo2004
+**/migrations/** @cobeo2004
+**/.env @cobeo2004
+**/.env.* @cobeo2004
+!.env.example

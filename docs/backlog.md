@@ -1,0 +1,810 @@
+# MVP backlog
+
+GitHub issue creation is not available to the token on this repo (`403 Resource not accessible by integration` for labels, milestones, and issues). This file is that backlog. Each entry is one pull request. File them in order, then replace the dependency ids below with the GitHub issue numbers.
+
+Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and §7–§14. ADRs 0001–0007 are already in the tree.
+
+## Milestones
+
+| Milestone                     | What it covers                                                                                                                                                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 0: setup                | Spikes, the `yard-ws` image, the conformance suite, dashboard design, docs wiki gate follow-ups. The monorepo, Compose, CI, ADRs, and the wiki landed in the bootstrap PR. |
+| MVP W1: core + Claude Code    | Schema, store, bus, scheduler, Docker workspace, Claude Code adapter, `yard run`.                                                                                          |
+| MVP W2: yard-mcp + Captain    | MCP transport, orchestration tools, memory, code graph, read-only Captain, GitHub PR out.                                                                                  |
+| MVP W3: Codex/Gemini/OpenCode | Shared stream-json base, three adapters, optional cua ACP spike.                                                                                                           |
+| MVP W4: Cursor CLI + auth     | Cursor adapter, better-auth (OAuth, orgs, 2FA, API keys), per-task tokens.                                                                                                 |
+| MVP W5: evidence              | cua desktop provider, screenshot, recording, test logs, evidence section on the PR, dashboard screens, MVP acceptance.                                                     |
+
+## Labels
+
+| Label           | Use                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------ |
+| `lane:platform` | Control plane, schema, auth, yard-mcp, GitHub PR out.                                |
+| `lane:runtime`  | Harness adapters, workspace image, Docker and cua providers, evidence capture.       |
+| `lane:qa`       | Conformance suite and the MVP acceptance scenario.                                   |
+| `lane:design`   | Dashboard design.                                                                    |
+| `lane:research` | Spikes that end in a note, not a feature.                                            |
+| `type:spike`    | Time-boxed investigation. Pair with a lane label.                                    |
+| `type:adr`      | A decision record. D1–D7 are already accepted; use this when a later PR changes one. |
+
+---
+
+## Phase 0: setup
+
+### B-01 — Spike: cua local sandbox on the Linux host
+
+- **Milestone:** Phase 0: setup
+- **Labels:** `lane:research`, `type:spike`
+- **Dependencies:** none
+
+**Goal.** Prove the sandbox from ADR 0005 on the always-on native Linux host before we build `yard-ws` on top of it.
+
+**Acceptance criteria**
+
+- [ ] A note in `docs/spikes/cua-host.md` records `docker run hello-world`, whether `docker run --runtime=runsc` works, and whether `/dev/kvm` exists.
+- [ ] `cua runtime doctor` output is in the note.
+- [ ] `cua sb create linux` (or the current equivalent) and a screenshot succeed, and the screenshot is attached to the PR.
+- [ ] The note says whether the plain Docker fallback is already required.
+
+### B-02 — Build the `yard-ws` and `yard-ws-headless` images
+
+- **Milestone:** Phase 0: setup
+- **Labels:** `lane:runtime`
+- **Dependencies:** B-01
+
+**Goal.** One image family for every harness. Desktop tasks use the full image. Headless tasks use the variant without a desktop.
+
+**Acceptance criteria**
+
+- [ ] `images/yard-ws` builds `FROM ghcr.io/trycua/linux:24.04` for `linux/amd64`.
+- [ ] A headless target or sibling Dockerfile has no desktop stack.
+- [ ] The image contains git, `gh`, Node, Python, and ffmpeg.
+- [ ] All five harness CLIs are on `PATH`, or the Dockerfile comment and the PR say which CLI cannot be installed until a key is present at build time.
+- [ ] `docker run --rm <image> <cli> --version` (or the CLI's version flag) is shown for each CLI that installed.
+
+### B-03 — Spike: one headless turn per CLI inside `yard-ws`
+
+- **Milestone:** Phase 0: setup
+- **Labels:** `lane:research`, `type:spike`
+- **Dependencies:** B-02
+
+**Goal.** Record the real argv and the JSON event shape of one scripted headless turn for each of the five CLIs, plus the fake harness, so the adapters are not guessing flags.
+
+**Acceptance criteria**
+
+- [ ] `docs/spikes/headless-turns/` has one redacted stream sample per harness and the argv that produced it.
+- [ ] Claude uses `claude -p` with a session id. Codex uses `codex exec`. Gemini uses `gemini -p --output-format stream-json`. OpenCode uses its `run` or server mode. Cursor uses `cursor-agent -p --output-format stream-json`.
+- [ ] A missing key or a changed flag is written down as a failure, not replaced with a guessed command.
+- [ ] The fake harness sample is included so the shapes can be compared.
+
+### B-04 — Spike: box-yard demo, patterns worth lifting
+
+- **Milestone:** Phase 0: setup
+- **Labels:** `lane:research`, `type:spike`
+- **Dependencies:** none
+
+**Goal.** Run box-yard's demo far enough to confirm the wake rules, `spawn_subtasks`, and the event log before we reimplement them. ADR 0001 says we borrow patterns and keep the MIT notice if we copy code.
+
+**Acceptance criteria**
+
+- [ ] `docs/spikes/box-yard.md` lists what we will copy as ideas (read-only Captain, wake rules, notes retro, seq-numbered log, WIP ref) and what we will not (SQLite, Upstash Box, Mac-only runners).
+- [ ] Any file later copied verbatim is called out so the MIT copyright notice can travel with it. This spike does not have to copy code.
+
+### B-05 — Adapter conformance suite
+
+- **Milestone:** Phase 0: setup
+- **Labels:** `lane:qa`
+- **Dependencies:** B-02, B-03
+
+**Goal.** One suite every `HarnessAdapter` has to pass. The fake adapter passes it in CI. Real CLIs pass it inside `yard-ws`, and skip the live process when the API key is absent.
+
+**Acceptance criteria**
+
+- [ ] Cases: start, resume, MCP server names visible on the turn, a scripted `spawn_subtasks` round-trip, usage reported, empty output fails, a non-zero CLI exit fails, interrupt.
+- [ ] `pnpm test` (or a named `test:conformance` script) runs the fake adapter through those cases.
+- [ ] A second entry runs the same cases inside `yard-ws` and is documented. It skips a harness whose key is unset.
+- [ ] Adding an adapter is a registration, not a copy of the suite.
+
+### B-06 — Dashboard design
+
+- **Milestone:** Phase 0: setup
+- **Labels:** `lane:design`
+- **Dependencies:** none
+
+**Goal.** Design the web dashboard before anyone builds it: task tree, live transcript, evidence gallery, budgets.
+
+**Acceptance criteria**
+
+- [ ] `docs/design/dashboard.md` covers four states: empty project, running turn, question waiting on the user, pull request with evidence.
+- [ ] It names which yardd data each state reads (task tree, event stream, evidence URIs, budgets).
+- [ ] No production UI in this PR. `apps/web` can stay a placeholder.
+
+### B-39 — Docs wiki gate follow-ups
+
+- **Milestone:** Phase 0: setup
+- **Labels:** `lane:platform`
+- **Dependencies:** none
+
+**Goal.** Keep the docs gate accurate once packages stop being stubs, and fail CI when a wiki link points at a missing file.
+
+**Acceptance criteria**
+
+- [ ] `docs/docs-map.json` covers every new app and package that has behaviour, and `scripts/check-docs.test.ts` still passes.
+- [ ] A script checks relative links in `docs/` and `AGENTS.md` and fails when the target file is missing.
+- [ ] That link check runs in CI. `AGENTS.md` says so in "Keeping docs up to date".
+
+### B-44 — Research: subscription login flows and headless use per harness
+
+- **Milestone:** Phase 0: setup
+- **Labels:** `lane:research`, `type:spike`
+- **GitHub:** [#45](https://github.com/cobeo2004/rakuen/issues/45)
+- **Dependencies:** none
+
+**Goal.** Give B-41, B-42, and B-43 verified login facts before those are built. The headless CLI matrix is already in [docs/harnesses/cli-matrix.md](harnesses/cli-matrix.md). This item is the rest of #45.
+
+**Acceptance criteria**
+
+- [ ] `docs/harnesses/auth.md` has, per harness and with official links plus the CLI version checked: the subscription login command, whether device-code or headless login works on a machine with no desktop, where credentials live on disk, whether a read-only mount still refreshes tokens, how `rakuen doctor` can check auth without a prompt, and the API-key fallback variable.
+- [ ] The page says whether each vendor's terms allow subscription auth for automated runs on the user's own machine, and any quota that matters for nightly CI.
+- [ ] Section 8 of the CLI matrix (unverified Cursor event schema and source-only env vars) is either confirmed or left marked unverified.
+
+---
+
+## MVP W1: core + Claude Code
+
+### B-07 — Postgres schema and migrations
+
+- **Milestone:** MVP W1: core + Claude Code
+- **Labels:** `lane:platform`
+- **Dependencies:** none
+
+**Goal.** Tables for `org`, `project`, `task` (the tree), `turn`, `event`, `evidence`, `note`, and `api_key`, migrated with Drizzle or Kysely against the compose Postgres.
+
+**Acceptance criteria**
+
+- [ ] The PR records the Drizzle-or-Kysely choice.
+- [ ] `task` has `parent_id`, `depth`, and `root_id`.
+- [ ] `event` has a monotonic `seq` per task and a unique `(task_id, seq)`.
+- [ ] `pnpm` migration command applies cleanly on `docker compose up postgres`. The `vector` extension stays installed. An embedding column may wait for B-17.
+- [ ] `api_key` is either better-auth's table or a comment that says better-auth will own it in B-30, so we do not invent a second key store.
+
+### B-08 — `store-pg` implements `Store`
+
+- **Milestone:** MVP W1: core + Claude Code
+- **Labels:** `lane:platform`
+- **Dependencies:** B-07
+
+**Goal.** `packages/store-pg` is the Postgres adapter for the `Store` port.
+
+**Acceptance criteria**
+
+- [ ] `insertTask` / `getTask` / `listChildTasks` round-trip, including `parent_id` and `depth`.
+- [ ] `appendEvent` rejects a duplicate `(task_id, seq)`.
+- [ ] `listEvents(taskId, afterSeq)` returns only newer rows, in order.
+- [ ] The test runs against the compose Postgres, not an in-memory fake.
+
+### B-09 — `bus-pg` with LISTEN/NOTIFY
+
+- **Milestone:** MVP W1: core + Claude Code
+- **Labels:** `lane:platform`
+- **Dependencies:** B-07, B-08
+
+**Goal.** Publish a task event and wake subscribers. Replays are safe because consumers use `dedupeBySeq`.
+
+**Acceptance criteria**
+
+- [ ] `publish` then `subscribe` delivers a `TaskEvent` filtered by `taskId` and by `rootId`.
+- [ ] A duplicate `seq` is not surfaced twice when the subscriber uses `dedupeBySeq`.
+- [ ] Unsubscribe stops delivery.
+- [ ] No new broker. Postgres is the bus.
+
+### B-10 — Durable scheduler in `yardd`
+
+- **Milestone:** MVP W1: core + Claude Code
+- **Labels:** `lane:platform`
+- **Dependencies:** B-08
+
+**Goal.** Replace `InMemoryScheduler` with a scheduler that claims queued tasks from Postgres and survives a process restart.
+
+**Acceptance criteria**
+
+- [ ] A queued task becomes `running` when claimed.
+- [ ] Restarting `yardd` does not drop a queued row.
+- [ ] Two claims cannot take the same task.
+- [ ] Ordering is FIFO. The interface can grow a high/normal priority later without a schema break.
+- [ ] The in-memory class can stay for unit tests, but the process uses Postgres.
+
+### B-11 — Docker workspace provider
+
+- **Milestone:** MVP W1: core + Claude Code
+- **Labels:** `lane:runtime`
+- **Dependencies:** B-02
+
+**Goal.** `packages/workspaces/docker` creates a container from `yard-ws-headless` with dockerode, execs a command, reads and writes a file, and destroys the container.
+
+**Acceptance criteria**
+
+- [ ] `create`, `exec`, `writeFile`, `readFile`, and `destroy` pass against a local Docker daemon.
+- [ ] The provider uses `runsc` when that runtime exists, otherwise the default runtime, and logs which one it chose.
+- [ ] The workspace container does not mount the Docker socket.
+- [ ] `screenshot` and `record` fail with `NotImplementedError` on this provider. Desktop capture is B-32.
+
+### B-12 — Claude Code adapter
+
+- **Milestone:** MVP W1: core + Claude Code
+- **Labels:** `lane:runtime`
+- **Dependencies:** B-03, B-05, B-11
+
+**Goal.** `packages/adapters/claude` runs `claude -p --session-id` on the first turn and `--resume` after, and parses stream-json into `NormalizedEvent`.
+
+**Acceptance criteria**
+
+- [ ] Capabilities stay manager-capable, matching `HARNESS_CAPABILITIES["claude-code"]`.
+- [ ] The conformance suite passes against a fixture stream in CI with no API key.
+- [ ] A live turn inside `yard-ws` passes when `ANTHROPIC_API_KEY` (or a Claude subscription path the spike documented) is set, and skips when it is not.
+- [ ] `usage()` maps the CLI's token counts into `Usage`.
+
+### B-13 — `yard run` CLI
+
+- **Milestone:** MVP W1: core + Claude Code
+- **Labels:** `lane:platform`
+- **Dependencies:** B-08, B-10, B-11, B-12
+
+**Goal.** `yard run` submits one prompt, runs it in a Docker workspace, and prints events. Tests use the fake harness so CI stays offline.
+
+**Acceptance criteria**
+
+- [ ] `yard run --harness fake` exits 0 and prints a `turn.completed` event.
+- [ ] `--harness claude-code` reaches `ClaudeCodeAdapter`.
+- [ ] The README documents the command and the keys it does not embed.
+
+---
+
+## MVP W2: yard-mcp + Captain
+
+### B-14 — yard-mcp transport
+
+- **Milestone:** MVP W2: yard-mcp + Captain
+- **Labels:** `lane:platform`
+- **Dependencies:** none
+
+**Goal.** Serve the existing tool catalogue over MCP, stdio and streamable HTTP, with a hook where B-31 will check the per-task token.
+
+**Acceptance criteria**
+
+- [ ] An MCP client can list tools and sees every name in `YARD_TOOLS`.
+- [ ] Calling a catalogue tool that has no handler returns a structured not-implemented error, not a transport failure.
+- [ ] An unknown tool name is an error.
+- [ ] A handler can be registered without editing the transport.
+
+### B-15 — `spawn_subtasks`
+
+- **Milestone:** MVP W2: yard-mcp + Captain
+- **Labels:** `lane:platform`
+- **Dependencies:** B-08, B-10, B-14
+
+**Goal.** The tool creates child tasks at depth ≤ 2. The child's budget is taken out of the parent's with `handDownBudget` and `assertCanSpawn`.
+
+**Acceptance criteria**
+
+- [ ] A worker at depth 1 can spawn a child at depth 2. A worker at depth 2 cannot.
+- [ ] A child that asks for more tokens or cost than the parent has left is rejected, and the parent remainder does not change.
+- [ ] Fan-out above the parent's `maxFanout` is rejected.
+- [ ] The child row stores harness, prompt, and budget. A `subtask.spawned` event is appended on the parent.
+
+### B-16 — `message_parent`, `ask_user`, `report_status`
+
+- **Milestone:** MVP W2: yard-mcp + Captain
+- **Labels:** `lane:platform`
+- **Dependencies:** B-08, B-09, B-14
+
+**Goal.** Workers talk upward through the control plane. They never see a Slack, Linear, or GitHub token.
+
+**Acceptance criteria**
+
+- [ ] `message_parent` appends an event the parent's bus subscription receives.
+- [ ] `ask_user` sets the task to `waiting` and stores the question.
+- [ ] `report_status` appends a `status` event.
+- [ ] A test shows the tool handler's environment does not include integration tokens.
+
+### B-17 — Memory: notes and the decision log
+
+- **Milestone:** MVP W2: yard-mcp + Captain
+- **Labels:** `lane:platform`
+- **Dependencies:** B-07, B-14
+
+**Goal.** `memory.suggest_note`, `memory.read_notes`, `memory.log_decision`, and `memory.search` on Postgres full-text search and pgvector.
+
+**Acceptance criteria**
+
+- [ ] A worker can suggest a note and cannot accept it. Acceptance stays a Captain action (the retro can be a later PR; the status enum already has `accepted` and `rejected`).
+- [ ] `memory.search` finds a decision by keyword.
+- [ ] A vector column exists. A test inserts a known vector and runs a distance query. Generating embeddings can be a stub that writes a fixed vector.
+- [ ] Rows are scoped by project id. Another project's notes are not returned.
+
+### B-18 — `cg.*` over an existing code-graph MCP
+
+- **Milestone:** MVP W2: yard-mcp + Captain
+- **Labels:** `lane:platform`
+- **Dependencies:** B-14
+
+**Goal.** `cg.search_symbol`, `cg.refs`, `cg.callers`, `cg.impact`, `cg.repo_map`, and `cg.owners` proxy to one existing code-graph MCP. The yard tool names stay stable if we swap the backend.
+
+**Acceptance criteria**
+
+- [ ] The PR names the backend (codegraph, codebase-memory-mcp, or Serena) and checks its licence. AGPL backends are out.
+- [ ] A fake backend test shows each `cg.*` name mapping to one backend call.
+- [ ] A missing index returns a clean error the agent can read, not a stack trace.
+
+### B-19 — Read-only Captain on Claude Code
+
+- **Milestone:** MVP W2: yard-mcp + Captain
+- **Labels:** `lane:platform`
+- **Dependencies:** B-12, B-15, B-16
+
+**Goal.** A Captain is a task with a manager policy: Claude Code, read-only workspace, orchestration tools, no write and no exec. Child events wake it.
+
+**Acceptance criteria**
+
+- [ ] The Captain workspace rejects writes and exec.
+- [ ] The Captain can call `spawn_subtasks` and read notes.
+- [ ] A child failure or a question wakes exactly one Captain tick.
+- [ ] A normal status event does not have to wake it yet. The PR says so.
+
+### B-20 — GitHub pull request out
+
+- **Milestone:** MVP W2: yard-mcp + Captain
+- **Labels:** `lane:platform`
+- **Dependencies:** B-08, B-11
+
+**Goal.** A finished task opens a branch and a pull request. The token inside the workspace is scoped to that one repo.
+
+**Acceptance criteria**
+
+- [ ] The task gets a branch and a pull request. Opening it appends `pr.opened`.
+- [ ] The PR body has an Evidence heading that B-36 will fill. It can be empty in this PR.
+- [ ] The credential used from the workspace cannot act on a second repo. Document the test or the `gh` scope check.
+- [ ] Workers do not receive a user OAuth token.
+
+---
+
+## MVP W3: Codex/Gemini/OpenCode
+
+### B-21 — Shared stream-json CLI base
+
+- **Milestone:** MVP W3: Codex/Gemini/OpenCode
+- **Labels:** `lane:runtime`
+- **Dependencies:** B-05
+
+**Goal.** One base that spawns a CLI, reads stream-json (or JSON lines), and emits `NormalizedEvent`. Claude may adopt it later. This PR only has to land the base and a fixture-driven test.
+
+**Acceptance criteria**
+
+- [ ] A fixture process drives start, delta, completed, and a non-zero exit.
+- [ ] Usage is parsed through a per-harness mapper.
+- [ ] Interrupt signals the child process.
+- [ ] The fake conformance cases that apply to a subprocess pass through this base.
+
+### B-22 — Codex adapter
+
+- **Milestone:** MVP W3: Codex/Gemini/OpenCode
+- **Labels:** `lane:runtime`
+- **Dependencies:** B-03, B-11, B-21
+
+**Goal.** `codex exec` JSON through the shared base. Manager-capable. Steering is the app-server path from the spike, not a guess.
+
+**Acceptance criteria**
+
+- [ ] Conformance passes on a fixture with no API key, and a live `yard-ws` turn passes when `OPENAI_API_KEY` (or the Codex auth the spike recorded) is set.
+- [ ] `steer` is implemented only if B-03 showed a working app-server path. Otherwise `capabilities.steer` is updated in this PR and the conformance steer case follows the flag.
+- [ ] `capabilities.manager` stays true.
+
+### B-23 — Gemini CLI adapter
+
+- **Milestone:** MVP W3: Codex/Gemini/OpenCode
+- **Labels:** `lane:runtime`
+- **Dependencies:** B-03, B-11, B-21
+
+**Goal.** `gemini -p --output-format stream-json` through the shared base. Not a manager.
+
+**Acceptance criteria**
+
+- [ ] Fixture conformance passes in CI. The live turn skips without `GEMINI_API_KEY`.
+- [ ] Capabilities match the matrix: not a manager, no steering unless B-03 proved a steer flag.
+- [ ] Resume matches what B-03 actually observed. If the CLI cannot resume, the capability flag changes in this PR.
+
+### B-24 — OpenCode adapter
+
+- **Milestone:** MVP W3: Codex/Gemini/OpenCode
+- **Labels:** `lane:runtime`
+- **Dependencies:** B-03, B-11, B-21
+
+**Goal.** OpenCode `run` or server mode through the shared base. API-key login only, not OAuth. Not a manager.
+
+**Acceptance criteria**
+
+- [ ] Fixture conformance passes in CI. The live turn skips without the provider key the spike used.
+- [ ] The adapter does not start an OAuth browser flow.
+- [ ] Capabilities match the matrix unless B-03 measured something different, in which case the PR updates the flag and says why.
+
+### B-25 — Spike: cua ACP as a second path
+
+- **Milestone:** MVP W3: Codex/Gemini/OpenCode
+- **Labels:** `lane:research`, `type:spike`
+- **Dependencies:** B-01, B-02
+
+**Goal.** Try `sandbox.agents()` for `claude-code`, `openai-codex`, `gemini-cli`, and `opencode`, and decide whether it replaces the direct CLIs or stays optional.
+
+**Acceptance criteria**
+
+- [ ] `docs/spikes/cua-acp.md` has a yes or no per harness, including whether yard-mcp was visible to the agent.
+- [ ] Cursor is recorded as out of scope for ACP.
+- [ ] The spike does not delete the direct-CLI adapters.
+
+### B-41 — `rakuen doctor` and `rakuen login <harness>`
+
+- **Milestone:** MVP W3: Codex/Gemini/OpenCode
+- **Labels:** `lane:runtime`
+- **GitHub:** [#42](https://github.com/cobeo2004/rakuen/issues/42)
+- **Dependencies:** B-12, B-21, B-22, B-23, B-24, B-26, B-44
+
+**Goal.** A guided, subscription-first credential setup for all five harnesses. Most credentials are subscriptions, not API keys.
+
+**Acceptance criteria**
+
+- [ ] `rakuen doctor` reports each CLI (claude, codex, cursor-agent, gemini, opencode): installed, version, on `PATH`, and auth status (subscription, API key, or not authenticated), plus Docker, gVisor `runsc`, and Postgres. Human table and `--json`.
+- [ ] `rakuen login <harness>` runs that vendor's own login, then re-checks status. Commands come from the [CLI matrix](harnesses/cli-matrix.md), not from memory.
+- [ ] An API key is only the fallback where a subscription login cannot run. It is stored in the local credential store or the environment, never in the repo.
+- [ ] Credentials stay on the host. A worker container gets a read-only mount of the CLI config dir, or a scoped tmpfs copy. Nothing is baked into an image, logged, or attached as evidence.
+- [ ] The same typed status is what the onboarding page (B-42) reads.
+- [ ] The wiki page and `AGENTS.md` describe the commands.
+
+### B-43 — Real-harness conformance CI on a self-hosted runner
+
+- **Milestone:** MVP W3: Codex/Gemini/OpenCode
+- **Labels:** `lane:runtime`, `lane:qa`
+- **GitHub:** [#44](https://github.com/cobeo2004/rakuen/issues/44)
+- **Dependencies:** B-02, B-05, B-41, B-44
+
+**Goal.** Run the real-harness conformance suite with Simon's subscription logins. Those credentials cannot live on a GitHub-hosted runner.
+
+**Acceptance criteria**
+
+- [ ] A self-hosted runner on the always-on Linux host, labelled for this repo, running as an unprivileged user. Harnesses are logged in once with `rakuen login`.
+- [ ] Every PR still runs the fake-harness suite on GitHub-hosted runners. The real-harness job runs on push to `main`, nightly, `workflow_dispatch`, and PRs a maintainer labels `run:real-harness`.
+- [ ] A fork pull request does not schedule onto that runner. No `pull_request_target` checkout of the PR head.
+- [ ] Turns run inside `yard-ws` with credential directories mounted read-only, and the runner workspace is wiped afterwards. Job logs and artifacts are checked for leaked secrets.
+- [ ] All five harnesses pass the conformance cases on the runner, and the result is a check run. A per-run turn and time cap bounds subscription use.
+- [ ] Setup is a script plus a wiki page. No credentials in the repo. Simon approves the merge because this changes CI config.
+
+### B-49 — Task workspace layout (terminal, chat, live desktop)
+
+- **Milestone:** MVP W3: Codex/Gemini/OpenCode
+- **Labels:** `lane:design`
+- **GitHub:** [#50](https://github.com/cobeo2004/rakuen/issues/50)
+- **Dependencies:** none
+
+**Goal.** Design the task workspace before the W4 terminal and chat UI: terminal pane (B-45), chat pane (B-46), and click-through live desktop (B-40) side by side.
+
+**Acceptance criteria**
+
+- [ ] The design spec covers split, resize, and collapse, which pane is primary on a narrow screen, the read-only viewer state for terminal and chat, and the captain-versus-worker target picker in chat.
+- [ ] It includes a recording indicator and a "save snippet as memory" control (B-47), plus a sketch of the TUI (B-48).
+- [ ] Light and dark are both drawn. This lands before B-45 and B-46 UI work.
+
+---
+
+## MVP W4: Cursor CLI + auth
+
+### B-26 — Cursor CLI adapter
+
+- **Milestone:** MVP W4: Cursor CLI + auth
+- **Labels:** `lane:runtime`
+- **Dependencies:** B-03, B-11, B-21
+
+**Goal.** `cursor-agent -p --output-format stream-json --resume`. No steering. Not a manager. `CURSOR_API_KEY` has to be inside the container for a live turn.
+
+**Acceptance criteria**
+
+- [ ] Fixture conformance passes in CI. The live turn skips without `CURSOR_API_KEY`.
+- [ ] A follow-up is a new `startTurn` with the resume id, not `steer`.
+- [ ] `capabilities.steer` and `capabilities.manager` stay false.
+- [ ] The key is passed into the workspace for that turn and is not baked into `yard-ws`.
+
+### B-27 — better-auth: email and GitHub OAuth
+
+- **Milestone:** MVP W4: Cursor CLI + auth
+- **Labels:** `lane:platform`
+- **Dependencies:** B-07
+
+**Goal.** Humans can sign up with email and sign in with GitHub. Sessions live on `yardd` against the compose Postgres.
+
+**Acceptance criteria**
+
+- [ ] Email sign-up and sign-in work against compose Postgres.
+- [ ] GitHub OAuth is wired from `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. A test can use better-auth's test helpers if a real GitHub app is not available in CI.
+- [ ] An unauthenticated call to a protected route returns 401.
+- [ ] `.env.example` lists the variables and does not contain real client secrets.
+
+### B-28 — Organizations, teams, and RBAC
+
+- **Milestone:** MVP W4: Cursor CLI + auth
+- **Labels:** `lane:platform`
+- **Dependencies:** B-27
+
+**Goal.** Multi-org from the start, as ADR 0006 records. A team and clients are separate orgs.
+
+**Acceptance criteria**
+
+- [ ] A user can be a member of two orgs. Org A cannot read org B's project.
+- [ ] Roles are `owner`, `admin`, `member`, and `viewer`.
+- [ ] A viewer cannot `run`. A member cannot `approve` or `merge`.
+- [ ] Resources checked are `project`, `task`, `evidence`, `settings`, and `secrets`. Actions are `read`, `run`, `approve`, `merge`, and `admin`.
+- [ ] Project-level grants use a `project_member` check on top of the org role.
+
+### B-29 — TOTP 2FA and passkeys
+
+- **Milestone:** MVP W4: Cursor CLI + auth
+- **Labels:** `lane:platform`
+- **Dependencies:** B-27
+
+**Goal.** Owners and admins must enroll TOTP before they can take a mutating action. Passkeys are mounted and optional.
+
+**Acceptance criteria**
+
+- [ ] An owner without TOTP is blocked from `approve`, `merge`, and `admin` routes.
+- [ ] A TOTP challenge succeeds in a test with a known secret.
+- [ ] The passkey plugin is mounted. If WebAuthn cannot run headless in CI, the PR documents the manual check and still ships the route.
+- [ ] Members who are not owners or admins are not forced through 2FA by this issue.
+
+### B-30 — Org-owned API keys
+
+- **Milestone:** MVP W4: Cursor CLI + auth
+- **Labels:** `lane:platform`
+- **Dependencies:** B-28
+
+**Goal.** Long-lived keys for Grok Bot, CI, and the hybrid runner. A key is not a human session.
+
+**Acceptance criteria**
+
+- [ ] Creating a key returns a secret once, stores a prefix, and scopes it to one org.
+- [ ] A request with the key can read that org and cannot read another org.
+- [ ] Revoking the key makes the next request fail.
+- [ ] Expiry is enforced. The key cannot `approve` or `merge`.
+
+### B-31 — Per-task tokens for yard-mcp
+
+- **Milestone:** MVP W4: Cursor CLI + auth
+- **Labels:** `lane:platform`
+- **Dependencies:** B-14, B-27
+
+**Goal.** Every turn gets a short-lived token: `task_id`, `project_id`, allowed tool groups, depth, budget, expiry. yard-mcp checks it. A sub-worker gets a narrower token.
+
+**Acceptance criteria**
+
+- [ ] A token for task A is rejected on a call that names task B.
+- [ ] A child token whose groups omit `codegraph` cannot call `cg.*`.
+- [ ] An expired token is rejected.
+- [ ] The signing key is a yardd secret, not a harness API key, and it is not written into the workspace image.
+
+### B-42 — Harness onboarding page in the web app
+
+- **Milestone:** MVP W4: Cursor CLI + auth
+- **Labels:** `lane:platform`, `lane:design`
+- **GitHub:** [#43](https://github.com/cobeo2004/rakuen/issues/43)
+- **Dependencies:** B-27, B-28, B-38, B-41
+
+**Goal.** An in-app page that shows per-harness status and walks through connecting each one, subscription first.
+
+**Acceptance criteria**
+
+- [ ] One card per harness (Claude Code, Codex, Cursor CLI, Gemini CLI, OpenCode) with the vendor name and the token colour, showing installed, version, auth method, and status from the same typed status as `rakuen doctor` (B-41), refreshed live.
+- [ ] Connect starts the vendor subscription login on the host or runner. Device-code and browser-link flows show in the UI. CLI-only flows show the exact `rakuen login <harness>` command. An API key is offered only where a subscription login is not possible, and the key stays on the host, not in Postgres plaintext and not in the repo.
+- [ ] When more than one runner exists, the page shows status per runner.
+- [ ] Who can connect is the RBAC table from B-28. Light and dark themes both work.
+- [ ] Evidence is a before/after screenshot and a recording of connecting one harness.
+
+### B-45 — Live terminal pane per task
+
+- **Milestone:** MVP W4: Cursor CLI + auth
+- **Labels:** `lane:platform`, `lane:runtime`
+- **GitHub:** [#46](https://github.com/cobeo2004/rakuen/issues/46)
+- **Dependencies:** B-11, B-28, B-49
+
+**Goal.** Each task gets a live terminal in the web app. Simon can watch the agent's shell and, with the steer role, type into it.
+
+**Acceptance criteria**
+
+- [ ] `WorkspaceProvider` gains `openPty(taskId, { cols, rows })`. Plain Docker implements it first. cua follows.
+- [ ] yardd exposes a websocket PTY per task attached to that worktree, container, or cua sandbox. The same API is what the web app, the TUI (B-48), and a later desktop app use.
+- [ ] `apps/web` renders it with xterm.js: fit, resize, reconnect, and scrollback.
+- [ ] Only a user with steer permission on the task gets a read-write stream. A viewer gets output, and a write is rejected in yardd, not only hidden in the UI. A test covers that rejection. Every write is attributed to a user.
+- [ ] The PTY closes when the task's sandbox stops.
+- [ ] This touches auth, so the merge waits for Simon.
+
+### B-46 — Task-bound chat pane
+
+- **Milestone:** MVP W4: Cursor CLI + auth
+- **Labels:** `lane:platform`, `lane:design`
+- **GitHub:** [#47](https://github.com/cobeo2004/rakuen/issues/47)
+- **Dependencies:** B-09, B-12, B-28, B-45, B-49
+
+**Goal.** A chat pane next to the terminal, bound to the same task, for talking to the Captain or that task's worker.
+
+**Acceptance criteria**
+
+- [ ] Messages are task events on the bus and are stored with the task. The sender picks the Captain or a specific worker.
+- [ ] Delivery to a running harness uses the adapter and resumes by explicit session id.
+- [ ] The steer role can send. A viewer is read-only. yardd rejects a viewer's send. A test covers that.
+- [ ] The web app, the TUI (B-48), and a later desktop app use this same API. The layout comes from B-49.
+- [ ] Sending to a worker mid-task shows the reply in the pane and in the task event log.
+
+---
+
+## MVP W5: evidence
+
+### B-32 — cua desktop workspace for `needs_gui`
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:runtime`
+- **Dependencies:** B-01, B-02, B-11
+
+**Goal.** `packages/workspaces/cua` starts the desktop `yard-ws` image for tasks flagged `needs_gui`. Headless tasks stay on the Docker provider.
+
+**Acceptance criteria**
+
+- [ ] A `needs_gui` task gets a desktop sandbox. A normal task does not.
+- [ ] `create`, `exec`, and `screenshot` work against the cua local runtime on the Linux host.
+- [ ] If the cua SDK cannot start, the error names the Docker fallback rather than hanging.
+- [ ] The workspace is destroyed when the task ends, including on failure.
+
+### B-33 — `evidence.screenshot`
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:runtime`
+- **Dependencies:** B-08, B-14, B-32
+
+**Goal.** `evidence.screenshot(label)` stores an `Evidence` row and the blob. This PR also adds a local-disk `ArtifactStore` behind the core port, which recordings and test logs will reuse.
+
+**Acceptance criteria**
+
+- [ ] The row has `task_id`, `commit_sha`, `kind: screenshot`, `label`, `uri`, `sha256`, and `created_by`.
+- [ ] The blob is readable back through `ArtifactStore.get`, and `signedUrl` returns a URL that expires.
+- [ ] A second project cannot read the blob with the first project's task token (B-31, or a direct store check if B-31 has not merged; the PR states which).
+
+### B-34 — `evidence.record`
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:runtime`
+- **Dependencies:** B-32, B-33
+
+**Goal.** Record the desktop. ffmpeg `x11grab` is the portable path. cua-spacesd `record_screen` is used when it is available.
+
+**Acceptance criteria**
+
+- [ ] `record start` then `record stop` yields a video URI and an `Evidence` row of kind `recording`.
+- [ ] The PR says which path ran (ffmpeg or spacesd) on the host from B-01.
+- [ ] Stop without start is an error. A second start without stop is an error.
+
+### B-35 — Test-log evidence
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:runtime`
+- **Dependencies:** B-11, B-33
+
+**Goal.** A test command's exit code and log tail become evidence of kind `test-log`, including when the command fails.
+
+**Acceptance criteria**
+
+- [ ] A passing command stores exit code 0 and a log tail.
+- [ ] A failing command stores the non-zero exit and a log tail, and does not throw the log away.
+- [ ] The row points at the commit the command ran on.
+
+### B-36 — Evidence section on the pull request
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:platform`
+- **Dependencies:** B-20, B-33, B-34, B-35
+
+**Goal.** The pull request body shows the evidence a reviewer needs: criteria, screenshots, recording links, the test summary, and the commit SHA.
+
+**Acceptance criteria**
+
+- [ ] The body has a table of criteria to screenshots, recording links, test summary, and commit SHA.
+- [ ] Image links use signed or otherwise fetchable URLs from the artifact store.
+- [ ] A later evidence update posts a comment instead of rewriting the body out from under a reviewer.
+- [ ] Missing evidence for a claimed criterion is visible in the section, not omitted.
+
+### B-37 — MVP acceptance
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:qa`
+- **Dependencies:** B-05, B-12, B-15, B-17, B-18, B-19, B-22, B-23, B-24, B-26, B-28, B-29, B-32, B-36
+
+**Goal.** The plan's "MVP done when" line, run as one scenario on docker-compose.
+
+**Acceptance criteria**
+
+- [ ] Simon (or Grok Bot, with an org API key) submits an issue.
+- [ ] The Captain splits it into worker tasks.
+- [ ] Workers on at least three different harnesses run in Docker workspaces. All five harnesses pass the conformance suite.
+- [ ] Those workers share memory and the code graph.
+- [ ] One worker spawns a sub-worker.
+- [ ] A GUI task attaches a screenshot and a recording.
+- [ ] A pull request opens with the evidence section.
+- [ ] The whole path is behind login and 2FA, on `docker compose`, not on a laptop-only SQLite file.
+
+### B-38 — Dashboard screens
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:design`, `lane:platform`
+- **Dependencies:** B-06, B-17, B-18, B-28, B-29, B-33, B-36
+
+**Goal.** Build the dashboard screens in `apps/web` from the design spec. This sits in W5 because the task detail includes evidence and the pull-request link. Sign-in depends on the W4 auth work. The stack (React 19, Vite, Tailwind v4, TanStack Query) and the token theme are already in the app; this issue is the screens.
+
+**Acceptance criteria**
+
+- [ ] Sign-in, including the TOTP step for owners and admins.
+- [ ] Org and project overview for a member of more than one org.
+- [ ] Live task tree that updates from the yard event stream.
+- [ ] Task detail with the log stream, evidence (screenshot, recording, test log), and a link to the pull request.
+- [ ] A memory view and a code-graph view reading the `memory.*` and `cg.*` data.
+- [ ] Colours, type, spacing, and radii come from `apps/web/src/styles/tokens.css`. No second palette.
+- [ ] Empty, running, waiting-on-the-user, and pull-request-with-evidence states from B-06 are represented where that design note exists.
+
+### B-40 — Click-through live desktop control from the dashboard
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:platform`, `lane:runtime`
+- **GitHub:** [#41](https://github.com/cobeo2004/rakuen/issues/41)
+- **Dependencies:** B-28, B-32, B-38
+
+**Goal.** An authorised user can view a `needs_gui` task's cua desktop and control it (mouse and keyboard) from the dashboard. Click-through, not view-only.
+
+**Acceptance criteria**
+
+- [ ] `yardd` proxies an authenticated live-desktop stream and an input channel for a running cua desktop (VNC/noVNC or the cua driver). The sandbox is not exposed directly.
+- [ ] RBAC from B-28 decides who can take control. Other roles are view-only. A member of org B cannot open org A's desktop.
+- [ ] Taking and releasing control is an event on the task (who, when). The worker is told, and paused, while a human has control.
+- [ ] The session ends when the workspace stops. No stray ports stay open.
+- [ ] Evidence is a recording of a human taking control in the dashboard.
+
+### B-47 — Record terminal sessions and save a snippet as a memory note
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:platform`, `lane:runtime`
+- **GitHub:** [#48](https://github.com/cobeo2004/rakuen/issues/48)
+- **Dependencies:** B-17, B-33, B-45
+
+**Goal.** Hand-typed shell commands bypass yard-mcp, so the session itself is recorded and a selected snippet can become a memory note.
+
+**Acceptance criteria**
+
+- [ ] Each terminal session records input with author, output, timestamps, and exit codes as task events. The transcript is an asciinema-style cast in the artifact store, so it can be replayed and attached to a pull request.
+- [ ] A user can select a snippet in the terminal or the transcript and save it through the same memory API yard-mcp uses, tagged with the task, the author, and `source=terminal`.
+- [ ] Obvious secrets (environment dumps, tokens) are redacted before the recording is stored.
+- [ ] A manual command shows up in the task event log with its author. The transcript replays. An agent can read the saved note through yard-mcp.
+
+---
+
+## Post-MVP
+
+### B-48 — `rakuen` TUI with chat and terminal
+
+- **Milestone:** Post-MVP
+- **Labels:** `lane:platform`
+- **GitHub:** [#49](https://github.com/cobeo2004/rakuen/issues/49)
+- **Dependencies:** B-45, B-46
+
+**Goal.** A terminal UI with the same chat-and-terminal split as the web workspace, on the same yardd API. No TUI-only endpoints. This comes after the MVP. B-45 and B-46 stay client-agnostic so this can follow.
+
+**Acceptance criteria**
+
+- [ ] `rakuen` (or `rakuen tui`) has a task picker, a chat pane, and a terminal pane.
+- [ ] The terminal uses the websocket PTY from B-45. Chat uses B-46.
+- [ ] A viewer is read-only, enforced by yardd.
+- [ ] A later desktop app is out of scope. It will reuse this API.
+
+---
+
+49 issues. B-01 through B-49. B-40 through B-49 are also GitHub issues #41 through #50. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.

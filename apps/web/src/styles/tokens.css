@@ -1,0 +1,141 @@
+/* Rakuen design tokens — single source. Dark is the default theme; [data-theme="light"] overrides colour only.
+   Brand: concept B (rose petal, zinc neutrals). Brand inputs: --accent, --accent-fg, --accent-text; hover, subtle and selected derive from --accent. */
+:root {
+  color-scheme: dark;
+  /* Surfaces */
+  --bg-canvas: #09090b;
+  --bg-surface: #111113;
+  --bg-raised: #18181b;
+  --bg-overlay: #1f1f23;
+  --bg-inset: #050506;
+  --bg-hover: #1c1c1f;
+  --bg-selected: color-mix(in srgb, var(--accent) 6%, var(--bg-hover));
+  /* Borders */
+  --border-subtle: #1f1f23;
+  --border-default: #27272a;
+  --border-strong: #3f3f46;
+  /* Text */
+  --fg-primary: #fafafa;
+  --fg-secondary: #a1a1aa;
+  --fg-tertiary: #8b8b94;
+  --fg-disabled: #52525b;
+  /* Brand accent: concept B rose (decided 1 Dec 2026). Rose is the ONLY brand colour. */
+  --accent: #e11d48; /* fills, icons, focus ring, bars (>=3:1 on every surface) */
+  --accent-fg: #ffffff; /* text on rose fills: 4.7:1 */
+  --accent-text: #fb7185; /* small accent text and links: lighter rose, >=6.3:1 on dark surfaces */
+  --accent-hover: color-mix(in srgb, var(--accent) 85%, #000);
+  --accent-subtle: color-mix(in srgb, var(--accent) 14%, transparent);
+  /* Status */
+  --status-queued: #8b8b94;
+  --status-running: #4da3ff;
+  --status-waiting: #f5b53d;
+  --status-review: #b392f0;
+  --status-succeeded: #46c46e;
+  --status-failed: #ff6b4a;
+  --status-cancelled: #88888f;
+  /* Harnesses: vendor colours (sources in SPEC.md §1.1) */
+  --harness-claude: #d97757;
+  --harness-codex: #ffffff;
+  --harness-cursor: #edecec;
+  --harness-gemini: #3186ff;
+  --harness-opencode: #eeeeee;
+  --harness-tint: 12%; /* badge fill strength; 0% in light so the Claude clay and Gemini blue marks keep ≥3:1 */
+  /* Log levels */
+  --log-tool: #6fd3f5;
+  --log-agent: #fafafa;
+  --log-system: #8b8b94;
+  --log-warn: #f5b53d;
+  --log-error: #ff6b4a;
+
+  /* Type */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-jp: "Noto Sans CJK JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --text-display: 600 28px / 36px var(--font-sans);
+  --text-h1: 600 22px / 28px var(--font-sans);
+  --text-h2: 600 16px / 24px var(--font-sans);
+  --text-h3: 600 14px / 20px var(--font-sans);
+  --text-body: 400 14px / 20px var(--font-sans);
+  --text-body-sm: 400 13px / 18px var(--font-sans);
+  --text-caption: 500 12px / 16px var(--font-sans);
+  --text-micro: 600 11px / 14px var(--font-sans);
+  --text-mono: 400 12px / 18px var(--font-mono);
+  --text-mono-sm: 500 11px / 16px var(--font-mono);
+  --tracking-micro: 0.06em;
+
+  /* Spacing (4px base) */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 999px;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --scrim: rgba(0, 0, 0, 0.6);
+  --ring-focus: 0 0 0 2px var(--bg-canvas), 0 0 0 4px var(--accent);
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --duration-pulse: 1600ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+
+  /* Layout */
+  --sidebar-w: 232px;
+  --topbar-h: 52px;
+  --content-pad: 24px;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #fbfaf8;
+  --bg-surface: #ffffff;
+  --bg-raised: #ffffff;
+  --bg-overlay: #ffffff;
+  --bg-inset: #f4f4f5;
+  --bg-hover: #f1f1f2;
+  --border-subtle: #ececee;
+  --border-default: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --fg-primary: #09090b;
+  --fg-secondary: #3f3f46;
+  --fg-tertiary: #5f5f67;
+  --fg-disabled: #a1a1aa;
+  --accent: #e11d48;
+  --accent-fg: #ffffff;
+  --accent-text: #be123c; /* deeper rose for small text on paper: >=5.7:1 */
+  --status-queued: #5f5f67;
+  --status-running: #1a62bd;
+  --status-waiting: #8f5a00;
+  --status-review: #6d28d9;
+  --status-succeeded: #176f37;
+  --status-failed: #b93212;
+  --status-cancelled: #66666e;
+  --harness-codex: #000000;
+  --harness-cursor: #26251e;
+  --harness-opencode: #1f1f1f;
+  --harness-tint: 0%;
+  --log-tool: #0b6f91;
+  --log-agent: #09090b;
+  --log-system: #5f5f67;
+  --log-warn: #8f5a00;
+  --log-error: #b93212;
+  --shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.06);
+  --shadow-md: 0 4px 12px rgba(9, 9, 11, 0.08);
+}

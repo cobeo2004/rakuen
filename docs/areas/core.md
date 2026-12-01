@@ -1,0 +1,21 @@
+# Core ports
+
+`packages/core` is the boundary. Other packages implement these interfaces. Core does not import them.
+
+| Port                | Role today                                                           |
+| ------------------- | -------------------------------------------------------------------- |
+| `Store`             | Task tree, events, evidence, notes. `UnimplementedStore` throws.     |
+| `Bus`               | At-least-once events. Subscribers are expected to use `dedupeBySeq`. |
+| `WorkspaceProvider` | create, exec, files, snapshot, destroy, screenshot, record.          |
+| `HarnessAdapter`    | `startTurn`, optional `steer`, `interrupt`, `usage`.                 |
+| `ArtifactStore`     | put, signed URL, get. No package implements it yet.                  |
+| `AuthPolicy`        | `authenticate` and `authorize`.                                      |
+
+Also in core, and tested:
+
+- `handDownBudget`, `debitBudget`, `assertCanSpawn`. MVP max depth is 2 (`MVP_MAX_DEPTH`).
+- `dedupeBySeq` keeps the first event for each `seq`.
+- `HARNESS_CAPABILITIES` for the five harness ids. Claude Code and Codex are the managers. Cursor cannot steer.
+- Branded ids (`orgId`, `taskId`, and the rest) reject an empty string.
+
+`packages/store-d1` exists so the port has a place to land later. It is not a schema we migrate. See ADR 0002 and ADR 0007.

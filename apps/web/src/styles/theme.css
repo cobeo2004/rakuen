@@ -1,0 +1,172 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+/*
+  The radius scale is only the tokens. Clearing the namespace drops Tailwind's
+  xs–4xl values, and clearing --radius drops the bare `rounded` utility
+  (0.25rem), so those defaults are not mixed with 4 / 6 / 8 / 12 / 999px.
+*/
+@theme {
+  --radius-*: initial;
+  --radius: initial;
+}
+
+/*
+  `@theme inline` points each utility at the variable in tokens.css, so a
+  `[data-theme="light"]` override changes the utility too. Color keys keep
+  the token name (`--bg-canvas` → `bg-bg-canvas`, `--accent` → `bg-accent`).
+*/
+@theme inline {
+  --color-bg-canvas: var(--bg-canvas);
+  --color-bg-surface: var(--bg-surface);
+  --color-bg-raised: var(--bg-raised);
+  --color-bg-overlay: var(--bg-overlay);
+  --color-bg-inset: var(--bg-inset);
+  --color-bg-hover: var(--bg-hover);
+  --color-bg-selected: var(--bg-selected);
+
+  --color-border-subtle: var(--border-subtle);
+  --color-border-default: var(--border-default);
+  --color-border-strong: var(--border-strong);
+
+  --color-fg-primary: var(--fg-primary);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg-tertiary: var(--fg-tertiary);
+  --color-fg-disabled: var(--fg-disabled);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-text: var(--accent-text);
+  --color-accent-subtle: var(--accent-subtle);
+
+  --color-status-queued: var(--status-queued);
+  --color-status-running: var(--status-running);
+  --color-status-waiting: var(--status-waiting);
+  --color-status-review: var(--status-review);
+  --color-status-succeeded: var(--status-succeeded);
+  --color-status-failed: var(--status-failed);
+  --color-status-cancelled: var(--status-cancelled);
+
+  --color-harness-claude: var(--harness-claude);
+  --color-harness-codex: var(--harness-codex);
+  --color-harness-cursor: var(--harness-cursor);
+  --color-harness-gemini: var(--harness-gemini);
+  --color-harness-opencode: var(--harness-opencode);
+  /* Percentage for badge fills, not a colour utility. */
+  --harness-tint-strength: var(--harness-tint);
+
+  --color-log-tool: var(--log-tool);
+  --color-log-agent: var(--log-agent);
+  --color-log-system: var(--log-system);
+  --color-log-warn: var(--log-warn);
+  --color-log-error: var(--log-error);
+
+  --color-scrim: var(--scrim);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-jp: var(--font-jp);
+
+  --tracking-micro: var(--tracking-micro);
+
+  --spacing-0-5: var(--space-0-5);
+  --spacing-1: var(--space-1);
+  --spacing-1-5: var(--space-1-5);
+  --spacing-2: var(--space-2);
+  --spacing-3: var(--space-3);
+  --spacing-4: var(--space-4);
+  --spacing-5: var(--space-5);
+  --spacing-6: var(--space-6);
+  --spacing-10: var(--space-10);
+  --spacing-12: var(--space-12);
+  --spacing-sidebar-w: var(--sidebar-w);
+  --spacing-topbar-h: var(--topbar-h);
+  --spacing-content-pad: var(--content-pad);
+
+  --radius-xs: var(--radius-xs);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-full: var(--radius-full);
+
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-ring-focus: var(--ring-focus);
+
+  --ease-standard: var(--ease-standard);
+  --ease-enter: var(--ease-enter);
+}
+
+/* `--text-*` tokens are `font` shorthands, not a font-size, so they are utilities. */
+@utility text-display {
+  font: var(--text-display);
+}
+@utility text-h1 {
+  font: var(--text-h1);
+}
+@utility text-h2 {
+  font: var(--text-h2);
+}
+@utility text-h3 {
+  font: var(--text-h3);
+}
+@utility text-body {
+  font: var(--text-body);
+}
+@utility text-body-sm {
+  font: var(--text-body-sm);
+}
+@utility text-caption {
+  font: var(--text-caption);
+}
+@utility text-micro {
+  font: var(--text-micro);
+  letter-spacing: var(--tracking-micro);
+}
+@utility text-mono {
+  font: var(--text-mono);
+}
+@utility text-mono-sm {
+  font: var(--text-mono-sm);
+}
+
+/* Duration is not a theme namespace. These utilities are the Tailwind keys. */
+@utility duration-fast {
+  transition-duration: var(--duration-fast);
+}
+@utility duration-base {
+  transition-duration: var(--duration-base);
+}
+@utility duration-slow {
+  transition-duration: var(--duration-slow);
+}
+@utility duration-pulse {
+  animation-duration: var(--duration-pulse);
+}
+
+/* Concept B lockup. Dark is the default; light swaps the asset. */
+.brand-lockup {
+  display: block;
+  height: 40px;
+  width: auto;
+}
+.brand-icon {
+  display: block;
+  height: 32px;
+  width: 32px;
+}
+.brand-wm {
+  display: block;
+  height: 28px;
+  width: auto;
+}
+.brand-on-light {
+  display: none;
+}
+[data-theme="light"] .brand-on-dark {
+  display: none;
+}
+[data-theme="light"] .brand-on-light {
+  display: block;
+}
