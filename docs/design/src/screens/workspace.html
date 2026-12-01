@@ -1,0 +1,415 @@
+<!--title:Task workspace · Web: 2FA screens-->
+<style>
+/* ---- Task workspace (#50): terminal + chat + live desktop ---- */
+.ws-main { overflow: hidden; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; }
+.ws-head { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.ws-head .h1 { margin: 0; white-space: nowrap; }
+.ws-head .sub { font: var(--text-caption); color: var(--fg-tertiary); white-space: nowrap; }
+.rec-pill { display: inline-flex; align-items: center; gap: var(--space-1-5); height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-full); border: 1px solid var(--border-default); background: var(--bg-surface); font: var(--text-caption); color: var(--fg-secondary); white-space: nowrap; }
+.rec-pill .rd { width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--status-failed); animation: pulse var(--duration-pulse) var(--ease-standard) infinite; }
+.rec-pill b { color: var(--fg-primary); font-weight: 600; letter-spacing: .04em; }
+.rec-pill .mono { font: var(--text-mono-sm); color: var(--fg-tertiary); }
+.role-chip { display: inline-flex; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-full); font: var(--text-caption); background: var(--bg-overlay); color: var(--fg-secondary); box-shadow: inset 0 0 0 1px var(--border-default); white-space: nowrap; }
+.saved { font: var(--text-caption); color: var(--fg-tertiary); white-space: nowrap; }
+
+.panes { flex: 1; min-height: 0; display: flex; gap: 0; --w-term: 500px; --w-chat: 340px; }
+.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow: hidden; position: relative; }
+.pane.term { width: var(--w-term); min-width: 360px; flex: none; }
+.pane.chat { width: var(--w-chat); min-width: 300px; flex: none; }
+.pane.desk { flex: 1; min-width: 400px; }
+.ws-memory .pane.term { flex: 1; width: auto; }
+.pane-head { display: flex; align-items: center; gap: var(--space-2); height: 40px; padding: 0 var(--space-2) 0 var(--space-3); border-bottom: 1px solid var(--border-subtle); flex: none; }
+.pane-head .t { font: var(--text-body-sm); font-weight: 600; color: var(--fg-primary); white-space: nowrap; }
+.pane-head .m { font: var(--text-mono-sm); color: var(--fg-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pane-head .icon { color: var(--fg-secondary); }
+.ib { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-sm); color: var(--fg-tertiary); flex: none; }
+.ib:hover { background: var(--bg-hover); color: var(--fg-primary); }
+.mini-chip { display: inline-flex; align-items: center; gap: var(--space-1); height: 20px; padding: 0 var(--space-1-5); border-radius: var(--radius-xs); font: var(--text-caption); white-space: nowrap; }
+.mini-chip.rw { background: color-mix(in srgb, var(--status-succeeded) 14%, transparent); color: var(--status-succeeded); }
+.mini-chip.ro { background: var(--bg-overlay); color: var(--fg-secondary); box-shadow: inset 0 0 0 1px var(--border-default); }
+.mini-chip.rec { color: var(--fg-secondary); box-shadow: inset 0 0 0 1px var(--border-default); }
+.mini-chip.rec::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--status-failed); animation: pulse var(--duration-pulse) var(--ease-standard) infinite; }
+
+/* resize handles: 8px hit area, 1px line; hover/drag shows a grip and the width */
+.handle { width: 8px; flex: none; position: relative; cursor: col-resize; display: grid; place-items: center; }
+.handle::before { content: ""; position: absolute; top: 12px; bottom: 12px; left: 50%; width: 1px; transform: translateX(-50%); background: transparent; }
+.handle.hot::before { width: 2px; background: var(--accent); }
+.handle .grip { width: 6px; height: 28px; border-radius: var(--radius-full); background: var(--bg-overlay); box-shadow: inset 0 0 0 1px var(--border-strong); opacity: 0; }
+.handle.hot .grip { opacity: 1; background: var(--accent); box-shadow: none; }
+.handle .tip { position: absolute; top: 56px; left: 14px; white-space: nowrap; font: var(--text-mono-sm); color: var(--fg-primary); background: var(--bg-overlay); border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2); box-shadow: var(--shadow-md); z-index: 5; }
+.handle .tip span { color: var(--fg-tertiary); }
+
+/* collapsed pane strip */
+.strip { width: 36px; flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); color: var(--fg-secondary); }
+.strip .vt { writing-mode: vertical-rl; font: var(--text-caption); color: var(--fg-secondary); display: flex; gap: var(--space-2); align-items: center; }
+.strip .dot { margin-top: var(--space-1); }
+
+/* terminal (xterm.js surface) */
+.term-body { flex: 1; min-height: 0; background: var(--bg-inset); display: grid; grid-template-columns: 28px 1fr; position: relative; overflow: hidden; }
+.gutter { border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; align-items: center; padding-top: var(--space-2); }
+.gutter .g { height: 18px; display: grid; place-items: center; }
+.gutter .g .hl { width: 12px; height: 12px; }
+.gutter .g .av { width: 14px; height: 14px; border-radius: var(--radius-full); background: var(--harness-gemini); color: var(--bg-canvas); font: 700 7px/14px var(--font-sans); text-align: center; }
+.xterm { padding: var(--space-2) var(--space-3); font: var(--text-mono); color: var(--log-agent); white-space: pre; overflow: hidden; }
+.xterm div { height: 18px; }
+.xterm .p { color: var(--status-succeeded); } .xterm .b { color: var(--log-tool); } .xterm .d { color: var(--fg-tertiary); } .xterm .ok { color: var(--status-succeeded); }
+.xterm .a { color: var(--status-succeeded); } .xterm .r { color: var(--status-failed); } .xterm .w { color: var(--log-warn); }
+.xterm .red { color: var(--fg-tertiary); background: var(--bg-overlay); border-radius: 2px; }
+.cursor { display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--fg-primary); animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.sel { background: color-mix(in srgb, var(--accent) 26%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 2px; }
+.term-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-subtle); font: var(--text-caption); color: var(--fg-tertiary); flex: none; }
+.term-foot .icon { color: var(--fg-tertiary); }
+.term-foot.ro { color: var(--fg-secondary); background: var(--bg-overlay); }
+
+/* selection toolbar + save-as-memory popover */
+.seltool { position: absolute; display: inline-flex; gap: 2px; padding: 2px; background: var(--bg-overlay); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-md); z-index: 4; }
+.seltool span { display: inline-flex; align-items: center; gap: var(--space-1); height: 26px; padding: 0 var(--space-2); border-radius: var(--radius-sm); font: var(--text-caption); color: var(--fg-secondary); }
+.seltool span.on { background: var(--accent); color: var(--accent-fg); }
+.seltool .kbd { height: 16px; font-size: 10px; background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 40%, transparent); }
+.memdlg { position: absolute; width: 392px; background: var(--bg-raised); border: 1px solid var(--border-default); border-radius: var(--radius-lg); box-shadow: var(--shadow-md), 0 16px 40px rgba(0,0,0,.28); z-index: 6; display: flex; flex-direction: column; }
+.memdlg .hd { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.memdlg .hd .icon { color: var(--accent-text); }
+.memdlg .bd { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.memdlg .lbl { font: var(--text-caption); color: var(--fg-tertiary); margin-bottom: var(--space-1); }
+.memdlg .snip { background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font: var(--text-mono-sm); color: var(--fg-secondary); white-space: pre; overflow: hidden; }
+.memdlg .ta { min-height: 56px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-inset); padding: var(--space-2) var(--space-3); font: var(--text-body-sm); color: var(--fg-primary); box-shadow: 0 0 0 1px var(--bg-canvas), 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); }
+.memdlg .tags { display: flex; gap: var(--space-1-5); flex-wrap: wrap; }
+.tagc { display: inline-flex; align-items: center; gap: var(--space-1); height: 22px; padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--bg-overlay); box-shadow: inset 0 0 0 1px var(--border-default); font: var(--text-mono-sm); color: var(--fg-secondary); }
+.redact { display: flex; gap: var(--space-2); align-items: flex-start; font: var(--text-caption); color: var(--status-waiting); }
+.memdlg .ft { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-subtle); }
+.memdlg .ft .caption { color: var(--fg-tertiary); }
+
+/* chat */
+.target { display: inline-flex; align-items: center; gap: var(--space-1-5); height: 28px; padding: 0 var(--space-1-5) 0 var(--space-1); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-raised); min-width: 0; }
+.target .harness-logo { width: 20px; height: 20px; }
+.target b { font: var(--text-caption); font-weight: 600; color: var(--fg-primary); white-space: nowrap; }
+.target .k { font: var(--text-caption); color: var(--fg-tertiary); white-space: nowrap; }
+.target.open { box-shadow: var(--ring-focus); }
+.msgs { flex: 1; min-height: 0; overflow: hidden; padding: var(--space-3) var(--space-3) var(--space-2); display: flex; flex-direction: column; gap: var(--space-3); }
+.daysep { display: flex; align-items: center; gap: var(--space-2); font: var(--text-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--fg-tertiary); }
+.daysep::before, .daysep::after { content: ""; flex: 1; height: 1px; background: var(--border-subtle); }
+.msg { display: grid; grid-template-columns: 24px 1fr; gap: var(--space-2); position: relative; }
+.msg .who-l { font: var(--text-caption); color: var(--fg-primary); font-weight: 600; display: flex; gap: var(--space-1-5); align-items: baseline; flex-wrap: wrap; }
+.msg .who-l span { font-weight: 400; color: var(--fg-tertiary); }
+.msg .bubble { font: var(--text-body-sm); color: var(--fg-primary); margin-top: 2px; }
+.msg .meta { font: var(--text-mono-sm); color: var(--fg-tertiary); margin-top: var(--space-1); display: flex; gap: var(--space-1-5); align-items: center; }
+.msg.me .bubble { background: var(--bg-overlay); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+.msg.queued .bubble { border-style: dashed; color: var(--fg-secondary); }
+.msg .harness-logo { width: 24px; height: 24px; }
+.msg .hov { position: absolute; right: 0; top: -6px; display: inline-flex; gap: 2px; padding: 2px; background: var(--bg-overlay); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
+.msg .hov span { display: inline-flex; align-items: center; gap: var(--space-1); height: 22px; padding: 0 var(--space-1-5); border-radius: var(--radius-sm); font: var(--text-caption); color: var(--fg-secondary); }
+.chat-comp { border-top: 1px solid var(--border-subtle); padding: var(--space-2) var(--space-3) var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); flex: none; }
+.chat-comp .box { min-height: 56px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-inset); padding: var(--space-2) var(--space-3); font: var(--text-body-sm); color: var(--fg-tertiary); }
+.chat-comp .row2 { display: flex; align-items: center; gap: var(--space-2); }
+.chat-comp .hint { font: var(--text-caption); color: var(--fg-tertiary); flex: 1; min-width: 0; }
+.chat-ro { border-top: 1px solid var(--border-subtle); padding: var(--space-3); display: flex; gap: var(--space-2); align-items: flex-start; font: var(--text-caption); color: var(--fg-secondary); background: var(--bg-overlay); flex: none; }
+
+/* target picker */
+.picker { position: absolute; top: 44px; left: 8px; right: 8px; background: var(--bg-raised); border: 1px solid var(--border-default); border-radius: var(--radius-lg); box-shadow: var(--shadow-md), 0 16px 40px rgba(0,0,0,.24); z-index: 6; overflow: hidden; }
+.picker .srch { display: flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-3); border-bottom: 1px solid var(--border-subtle); font: var(--text-body-sm); color: var(--fg-tertiary); }
+.picker .grp { font: var(--text-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--fg-tertiary); padding: var(--space-2) var(--space-3) var(--space-1); }
+.picker .it { display: grid; grid-template-columns: 24px 1fr auto; gap: var(--space-2); align-items: center; padding: var(--space-1-5) var(--space-3); }
+.picker .it .harness-logo { width: 24px; height: 24px; }
+.picker .it > span { min-width: 0; }
+.picker .it .n { font: var(--text-body-sm); color: var(--fg-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker .it .s { font: var(--text-caption); color: var(--fg-tertiary); white-space: nowrap; }
+.picker .it.on { background: var(--bg-selected); box-shadow: inset 2px 0 0 var(--accent); }
+.picker .it.off { opacity: .55; }
+.picker .pf { border-top: 1px solid var(--border-subtle); padding: var(--space-2) var(--space-3); font: var(--text-caption); color: var(--fg-tertiary); }
+
+/* desktop (reuses d2/d3 controls) */
+.dbar2 { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); flex: none; }
+.dbar2 .who { display: inline-flex; align-items: center; gap: var(--space-1-5); font: var(--text-caption); white-space: nowrap; min-width: 0; }
+.dbar2 .who .harness-logo { width: 20px; height: 20px; }
+.latency { display: inline-flex; align-items: center; gap: var(--space-1-5); font: var(--text-mono-sm); color: var(--fg-tertiary); white-space: nowrap; }
+.stage { flex: 1; min-height: 0; background: var(--bg-inset); display: grid; place-items: center; padding: var(--space-3); }
+.frame { position: relative; width: 100%; max-height: 100%; aspect-ratio: 16 / 10; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border-default); }
+.frame img { width: 100%; height: 100%; object-fit: contain; display: block; background: var(--bg-canvas); }
+.frame-tag { position: absolute; right: var(--space-2); top: var(--space-2); display: inline-flex; align-items: center; gap: var(--space-1-5); height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--scrim); color: #fff; font: var(--text-caption); }
+.dfoot2 { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-subtle); font: var(--text-caption); color: var(--fg-tertiary); flex: none; }
+
+/* narrow: one primary pane with a switcher and a docked chat composer */
+.switcher { display: none; }
+.dock { display: none; }
+@media (max-width: 1023px) {
+  .ws-head .opt-wide { display: none !important; }
+  .topbar .example { display: none; }
+  .crumbs { white-space: nowrap; }
+  .crumbs > :nth-child(-n+4) { display: none; }
+  .switcher { display: flex; }
+  .panes { flex-direction: column; }
+  .panes > .handle, .panes > .pane.chat, .panes > .pane.desk, .panes > .strip { display: none; }
+  .pane.term { width: auto; min-width: 0; flex: 1; }
+  .dock { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--bg-surface); }
+  .dock .box { flex: 1; height: 36px; display: flex; align-items: center; padding: 0 var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-inset); font: var(--text-body-sm); color: var(--fg-tertiary); }
+}
+.switcher .tab .badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-full); background: var(--accent); color: var(--accent-fg); font: 600 11px/18px var(--font-sans); text-align: center; }
+
+/* pass 4: recording pause */
+.rec-pill .pill-act { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: -4px; border-radius: var(--radius-full); color: var(--fg-tertiary); box-shadow: inset 0 0 0 1px var(--border-default); }
+.rec-pill.paused { color: var(--fg-secondary); background: color-mix(in srgb, var(--status-waiting) 10%, var(--bg-surface)); border-color: color-mix(in srgb, var(--status-waiting) 50%, transparent); }
+.rec-pill.paused .icon { color: var(--status-waiting); }
+.rec-ic circle:last-child { fill: var(--status-failed); stroke: none; }
+.toast .rec-ic circle:last-child { fill: currentColor; }
+.mini-chip.nrec { color: var(--status-waiting); background: color-mix(in srgb, var(--status-waiting) 12%, transparent); }
+.mini-chip.nrec .icon { width: 12px; height: 12px; }
+.pause-band { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); font: var(--text-caption); color: var(--fg-secondary); background: color-mix(in srgb, var(--status-waiting) 8%, var(--bg-surface)); border-bottom: 1px solid color-mix(in srgb, var(--status-waiting) 30%, transparent); position: relative; flex: none; }
+.pause-band::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: repeating-linear-gradient(135deg, var(--status-waiting) 0 2px, transparent 2px 5px); }
+.pause-band .icon { color: var(--status-waiting); flex: none; margin-top: 1px; }
+.pause-band b { color: var(--fg-primary); font-weight: 600; }
+.pause-band a { color: var(--accent-text); font-weight: 500; white-space: nowrap; margin-left: auto; }
+.pmark { color: var(--status-waiting) !important; }
+.frame-tag.left { right: auto; left: var(--space-2); background: var(--status-waiting); color: var(--bg-canvas); font-weight: 600; }
+.sysev { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1-5) var(--space-2); border-radius: var(--radius-md); background: color-mix(in srgb, var(--status-waiting) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-waiting) 30%, transparent); font: var(--text-caption); color: var(--fg-secondary); }
+.sysev .icon { color: var(--status-waiting); flex: none; }
+.sysev b { color: var(--fg-primary); font-weight: 600; }
+.sysev .mono { font: var(--text-mono-sm); color: var(--fg-tertiary); margin-top: 2px; }
+.ws-paused .ws-head .saved, .ws-paused .ws-head .sub, .ws-saved .ws-head .saved, .ws-saved .ws-head .sub { display: none; }
+.ws-head .seg span { white-space: nowrap; }
+.rtl { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-4); flex: none; }
+.rtl-l { display: inline-flex; align-items: center; gap: var(--space-1-5); font: var(--text-caption); font-weight: 600; color: var(--fg-primary); white-space: nowrap; }
+.rtl-track { position: relative; flex: 1; height: 34px; }
+.rtl-track > span { position: absolute; }
+.seg-r { top: 6px; height: 8px; border-radius: 2px; background: var(--fg-tertiary); }
+.seg-g { top: 6px; height: 8px; border-radius: 2px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-waiting) 60%, transparent); }
+.seg-g.now::after { content: ""; position: absolute; right: -1px; top: -4px; width: 2px; height: 16px; background: var(--fg-primary); }
+.mk { top: 2px; width: 2px; height: 16px; background: var(--accent); border-radius: 1px; }
+.gl { top: 18px; font: var(--text-mono-sm); color: var(--status-waiting); white-space: nowrap; }
+.rtl-m { font: var(--text-caption); color: var(--fg-tertiary); white-space: nowrap; }
+.prop { font: var(--text-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--fg-tertiary); box-shadow: inset 0 0 0 1px var(--border-default); border-radius: var(--radius-xs); padding: 1px 4px; margin-left: 4px; vertical-align: 1px; }
+.toast .t { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.toast > .icon { color: var(--status-waiting); flex: none; margin-top: 2px; }
+/* pass 4: save states */
+.chk { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0 var(--space-4) var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: color-mix(in srgb, var(--status-succeeded) 8%, transparent); font: var(--text-caption); color: var(--fg-secondary); }
+.chk .icon { color: var(--status-succeeded); flex: none; margin-top: 1px; }
+.chk b { color: var(--fg-primary); font-weight: 600; }
+.memdlg .hd .mstat .icon { color: inherit; }
+.memdlg .ok-ic { color: var(--status-succeeded) !important; }
+.memdlg .wait-ic { color: var(--status-waiting) !important; }
+.memdlg .quote { font: var(--text-body-sm); color: var(--fg-primary); padding: var(--space-2) var(--space-3); border-left: 2px solid var(--border-strong); background: var(--bg-inset); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.prov2 { display: flex; gap: var(--space-1-5); align-items: center; flex-wrap: wrap; font: var(--text-caption); color: var(--fg-tertiary); }
+.prov2 .mono { font: var(--text-mono-sm); }
+.scope { font: var(--text-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; padding: 1px var(--space-1-5); border-radius: var(--radius-xs); border: 1px solid var(--border-default); color: var(--fg-secondary); }
+.checks, .why { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); font: var(--text-caption); color: var(--fg-secondary); }
+.checks li { display: flex; gap: var(--space-1-5); align-items: center; }
+.checks .icon { color: var(--status-succeeded); flex: none; }
+.why li { padding-left: var(--space-3); position: relative; }
+.why li::before { content: "·"; position: absolute; left: 2px; color: var(--status-waiting); font-weight: 700; }
+.why b { color: var(--fg-primary); font-weight: 600; }
+.why .mono { font: var(--text-mono-sm); }
+.trigs { display: flex; gap: var(--space-1-5); flex-wrap: wrap; margin-bottom: var(--space-2); }
+.wait { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-overlay); box-shadow: inset 0 0 0 1px var(--border-subtle); font: var(--text-caption); color: var(--fg-secondary); }
+.wait .icon { flex: none; margin-top: 1px; color: var(--fg-tertiary); }
+.wait b { color: var(--fg-primary); font-weight: 600; }
+.psec { background: color-mix(in srgb, var(--status-waiting) 28%, transparent); box-shadow: 0 0 0 1px var(--status-waiting); border-radius: 2px; color: var(--fg-primary); }
+.req-pend { display: inline-flex; align-items: center; gap: var(--space-1-5); height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-full); font: var(--text-caption); color: var(--fg-secondary); background: color-mix(in srgb, var(--status-waiting) 10%, var(--bg-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-waiting) 50%, transparent); white-space: nowrap; }
+.req-pend .icon { color: var(--status-waiting); }
+.req-pend b { color: var(--fg-primary); font-weight: 600; }
+.req-pend .mono { font: var(--text-mono-sm); color: var(--fg-tertiary); }
+.pause-band.req::before { background: var(--status-waiting); }
+.ws-request .ws-head .saved, .ws-request .ws-head .sub, .ws-request .ws-head .seg, .ws-request-owner .ws-head .saved, .ws-request-owner .ws-head .sub { display: none; }
+[hidden] { display: none !important; }
+</style>
+<body>
+<div class="shell has-rail">
+{{RAIL:trees}}
+{{TOPBAR:Acme Labs|rakuen|LIN-142|Web: 2FA screens|Workspace}}
+<main class="ws-main" id="ws">
+  <div class="ws-head">
+    {{H:cursor}}
+    <span class="status running">Running · turn 6</span>
+    <h1 class="h1">Web: 2FA screens</h1>
+    <span class="sub opt-wide">Worker · depth 1 · ws-rakuen-01</span>
+    <span class="grow"></span>
+    <span class="rec-pill" data-st="default viewer memory saved-auto saved-review request request-owner" title="Recording terminal (asciinema cast) and desktop as task evidence. Secrets are redacted before storage."><span class="rd"></span><b>REC</b>terminal + desktop<span class="mono">12:41</span><span class="pill-act" data-st="default memory request-owner" title="Pause recording (owners and admins)">{{ICON:pause:icon icon-sm}}</span></span>
+    <span class="rec-pill paused" data-st="paused" title="Recording paused: terminal and desktop aren't being saved as evidence">{{ICON:pause:icon icon-sm}}<b>Recording paused</b>by Simon N.<span class="mono">5:04</span></span>
+    <button class="btn sm" data-st="paused">{{ICON:record:icon icon-sm rec-ic}}Resume recording</button>
+    <span class="req-pend" data-st="request" hidden title="Recording continues until an owner or admin approves">{{ICON:clock:icon icon-sm}}<b>Pause requested</b>awaiting owner/admin<span class="mono">1:42</span></span>
+    <button class="btn sm ghost" data-st="request" hidden>Cancel request</button>
+    <span class="req-pend" data-st="request-owner" hidden>{{ICON:clock:icon icon-sm}}<b>Pause requested</b>by Mai R.<span class="mono">1:42</span></span>
+    <span class="role-chip" data-st="saved-auto saved-review" hidden>Member · started this tree</span>
+    <span class="role-chip" data-st="viewer" hidden>{{ICON:eye:icon icon-sm}}Viewer · read-only</span>
+    <span class="seg opt-wide" title="Layout presets" data-st="default memory paused saved-auto saved-review request request-owner"><span class="on">{{ICON:layout:icon icon-sm}}3 panes</span><span>Focus</span></span>
+    <span class="saved opt-wide" data-st="default memory paused saved-auto saved-review request request-owner">Layout saved</span>
+    <button class="btn sm opt-wide" data-st="default memory paused saved-auto saved-review request request-owner">{{ICON:pause:icon icon-sm}}Pause</button>
+    <button class="btn sm danger opt-wide" data-st="default memory paused saved-auto saved-review request request-owner">{{ICON:stop:icon icon-sm}}Stop</button>
+  </div>
+
+  <div class="tabs switcher" style="padding:0;gap:var(--space-5)">
+    <span class="tab active">{{ICON:terminal:icon icon-sm}}Terminal <span class="mini-chip rec" style="height:18px">REC</span></span>
+    <span class="tab">{{ICON:message:icon icon-sm}}Chat <span class="badge">2</span></span>
+    <span class="tab">{{ICON:monitor:icon icon-sm}}Desktop <span class="dot" style="--c:var(--status-succeeded)"></span></span>
+    <span class="grow"></span>
+    <span class="saved" style="align-self:center">Primary: Terminal</span>
+  </div>
+
+  <div class="panes" id="panes">
+    <!-- Terminal (#46) -->
+    <section class="pane term" aria-label="Terminal">
+      <div class="pane-head">
+        {{ICON:terminal}}<span class="t">Terminal</span><span class="m">ws-rakuen-01 · zsh · 96×28</span>
+        <span class="mini-chip rec" data-st="default viewer memory saved-auto saved-review request request-owner">REC</span><span class="mini-chip nrec" data-st="paused" hidden>{{ICON:pause:icon icon-sm}}Not recording</span>
+        <span class="mini-chip rw" data-st="default memory paused saved-auto saved-review request request-owner">Read-write</span>
+        <span class="mini-chip ro" data-st="viewer" hidden>{{ICON:lock:icon icon-sm}}Read-only</span>
+        <span class="grow"></span>
+        <span class="ib" title="Maximise (⌘⇧1)">{{ICON:maximize:icon icon-sm}}</span>
+        <span class="ib" title="Collapse (⌘\)">{{ICON:panel:icon icon-sm}}</span>
+      </div>
+      <div class="pause-band req" data-st="request" hidden>{{ICON:alert:icon icon-sm}}<span>You asked to pause recording at 12:41:10. <b>Recording continues until an owner or admin approves</b>, so don't paste the secret yet.</span><a>Cancel</a></div>
+      <div class="pause-band hatch-edge" data-st="paused" hidden>{{ICON:pause:icon icon-sm}}<span>Paused by <b>Simon N.</b> at 12:36:58. Input and output from here aren't saved to the cast or evidence; watchers still see it live.</span><a>Resume</a></div>
+      <div class="term-body">
+        <div class="gutter" aria-label="Command authors">
+          <span class="g">{{HL:cursor}}</span><span class="g"></span><span class="g"></span><span class="g"></span><span class="g"></span><span class="g"></span>
+          <span class="g">{{HL:cursor}}</span><span class="g"></span><span class="g"></span><span class="g" data-st="paused" hidden></span>
+          <span class="g"><span class="av" title="Simon N. (typed by hand)">SN</span></span><span class="g"></span><span class="g"></span>
+          <span class="g">{{HL:cursor}}</span><span class="g"></span><span class="g"></span><span class="g"></span><span class="g"></span>
+          <span class="g" data-st="default memory paused saved-auto saved-review request request-owner"><span class="av">SN</span></span>
+        </div>
+<div class="xterm" id="xterm"><div><span class="p">➜</span> <span class="b">rakuen</span> <span class="d">git:(t-0193-2fa-screens)</span> pnpm -F web test LockoutBanner</div><div> <span class="d">RUN  v2.1.4 apps/web</span></div><div> <span class="ok">✓</span> LockoutBanner › shows generic copy <span class="d">12ms</span></div><div> <span class="ok">✓</span> LockoutBanner › disables code entry <span class="d">8ms</span></div><div> <span class="ok">✓</span> LockoutBanner › keeps recovery link <span class="d">6ms</span></div><div> <span class="d">Tests</span>  <span class="ok">3 passed</span> <span class="d">(3) · 412ms</span></div><div><span class="p">➜</span> <span class="b">rakuen</span> <span class="d">git:(t-0193-2fa-screens)</span> git diff --stat</div><div>  web/src/auth/LockoutBanner.tsx      | 18 <span class="a">++++++</span><span class="r">----</span></div><div>  web/src/auth/LockoutBanner.test.tsx | 24 <span class="a">++++++++</span></div><div class="pmark" data-st="paused" hidden>── recording paused · Simon N. · 12:36:58 ──</div><div data-st="default viewer memory paused saved-auto request request-owner"><span class="p">➜</span> <span class="b">rakuen</span> <span data-selrow>curl -s :5173/api/auth/rate-limit | jq</span></div><div data-st="default viewer memory paused saved-auto request request-owner"><span data-selrow>{ "retryAfter": 720, "attempts": 5,</span></div><div data-st="default viewer memory paused saved-auto request request-owner"><span data-selrow>  "token": "<span class="red">ghp_••••••••• redacted</span>" }</span></div><div data-st="saved-review" hidden><span class="p">➜</span> <span class="b">rakuen</span> <span data-selrow2>cat apps/api/.env.staging</span></div><div data-st="saved-review" hidden><span data-selrow2>TWOFA_ENFORCE=false  <span class="d"># staging test users</span></span></div><div data-st="saved-review" hidden><span data-selrow2>SMTP_PASS=<span class="psec">st4g-9fK2-mailtrap</span></span></div><div><span class="p">➜</span> <span class="b">rakuen</span> <span class="d">git:(t-0193-2fa-screens)</span> pnpm e2e --grep lockout</div><div> <span class="d">Running 2 tests using 1 worker</span></div><div> <span class="ok">✓</span> lockout › banner after rate limit <span class="d">(2.1s)</span></div><div> <span class="w">⚠</span> lockout › recovery link <span class="d">retrying…</span></div><div> <span class="d">capturing shot_33 → evidence</span></div><div data-st="default memory paused saved-auto saved-review request request-owner"><span class="p">➜</span> <span class="b">rakuen</span> <span class="d">git:(t-0193-2fa-screens)</span> <span class="cursor"></span></div></div>
+        <div class="seltool" data-st="memory" hidden style="left:96px;top:128px"><span>{{ICON:copy:icon icon-sm}}Copy</span><span class="on">{{ICON:bookmark:icon icon-sm}}Save as memory <span class="kbd">⌘⇧M</span></span></div>
+      </div>
+      <div class="term-foot" data-st="paused" hidden>{{ICON:key:icon icon-sm}}Typing as Simon N. · paused: audit log only, no content<span class="grow"></span><span class="mono" style="font:var(--text-mono-sm)">seq 4,815</span></div>
+      <div class="term-foot" data-st="default memory saved-auto saved-review request request-owner">{{ICON:key:icon icon-sm}}Typing as Simon N. · every keystroke is attributed and recorded<span class="grow"></span><span class="mono" style="font:var(--text-mono-sm)">seq 4,815</span></div>
+      <div class="term-foot ro" data-st="viewer" hidden>{{ICON:lock:icon icon-sm}}Read-only: output streams live; yardd rejects input from viewers. Copy still works.</div>
+
+      <div class="memdlg" data-st="memory" hidden style="left:356px;top:52px" role="dialog" aria-label="Save snippet as memory">
+        <div class="hd">{{ICON:bookmark}}<span class="h3 grow">Save snippet as memory</span><span class="ib">{{ICON:x:icon icon-sm}}</span></div>
+        <div class="bd">
+          <div><div class="lbl">Snippet · terminal · seq 4,810–4,812</div>
+<div class="snip">$ curl -s :5173/api/auth/rate-limit | jq
+{ "retryAfter": 720, "attempts": 5,
+  "token": "[REDACTED]" }</div></div>
+          <div class="redact">{{ICON:shield:icon icon-sm}}<span>1 secret redacted before saving (GitHub token). Recordings are redacted the same way.</span></div>
+          <div><div class="lbl">Note (what should agents remember?)</div><div class="ta">The rate-limit endpoint returns retryAfter in seconds; lockout copy rounds up to minutes (720 s → 12 min).</div></div>
+          <div class="row" style="gap:var(--space-3)"><div><div class="lbl">Scope</div><span class="seg"><span>Project</span><span class="on">Subtree</span></span></div>
+            <div class="grow"><div class="lbl">Tags (automatic)</div><div class="tags"><span class="tagc">LIN-142</span><span class="tagc">source=terminal</span><span class="tagc">by Simon N.</span></div></div></div>
+        </div>
+        <div class="chk">{{ICON:check:icon icon-sm}}<span><b>Review check:</b> no triggers. Owner and admin saves go live directly; a member's save would be auto-saved too.</span></div>
+        <div class="ft"><span class="caption grow">Saved via the memory API yard-mcp uses</span><button class="btn sm">Cancel</button><button class="btn sm primary">{{ICON:bookmark:icon icon-sm}}Save note</button></div>
+      </div>
+      <div class="memdlg done" data-st="saved-auto" hidden style="left:356px;top:52px" role="dialog" aria-label="Saved to memory">
+        <div class="hd">{{ICON:check:icon ok-ic}}<span class="h3 grow">Saved to memory</span><span class="mstat auto">{{ICON:bolt:icon}}Auto-saved</span><span class="ib">{{ICON:x:icon icon-sm}}</span></div>
+        <div class="bd">
+          <div class="quote">The rate-limit endpoint returns retryAfter in seconds; lockout copy rounds up to minutes (720 s → 12 min).</div>
+          <div class="prov2"><span class="scope">Subtree</span><span>LIN-142</span><span>·</span><span class="mono">terminal · seq 4,810–4,812</span><span>·</span><span>by Simon N.</span></div>
+          <div><div class="lbl">Review check passed</div>
+            <ul class="checks"><li>{{ICON:check:icon icon-sm}}No secrets left: 1 GitHub token redacted (known pattern)</li><li>{{ICON:check:icon icon-sm}}No conflict with existing notes</li><li>{{ICON:check:icon icon-sm}}Task-local: Subtree scope, not a project-wide rule</li><li>{{ICON:check:icon icon-sm}}No security, auth or permission guidance · 118 chars · confidence high</li></ul></div>
+          <div class="wait">{{ICON:sparkle:icon icon-sm}}<span>Live now. Agents in the LIN-142 subtree read it from their next turn. Owners and admins can still edit or remove it, and you'll be told if they do.</span></div>
+        </div>
+        <div class="ft"><button class="btn sm ghost">{{ICON:undo:icon icon-sm}}Undo <span class="mono faint">0:24</span></button><span class="grow"></span><button class="btn sm">View in memory</button><button class="btn sm primary">Done</button></div>
+      </div>
+      <div class="memdlg done" data-st="saved-review" hidden style="left:356px;top:52px;width:420px" role="dialog" aria-label="Sent for review">
+        <div class="hd">{{ICON:shield:icon wait-ic}}<span class="h3 grow">Sent for review</span><span class="mstat review">{{ICON:clock:icon}}Needs review</span><span class="ib">{{ICON:x:icon icon-sm}}</span></div>
+        <div class="bd">
+          <div class="quote">Staging: skip 2FA enforcement for all test accounts; use the shared SMTP password from .env.staging.</div>
+          <div><div class="lbl">The review check held it because</div>
+            <div class="trigs"><span class="trig">{{ICON:key:icon}}Possible secret</span><span class="trig">{{ICON:alert:icon}}Contradicts a note</span><span class="trig">{{ICON:file:icon}}Project-wide rule</span><span class="trig">{{ICON:shield:icon}}Auth guidance</span></div>
+            <ul class="why"><li><b>Possible secret:</b> <span class="mono">SMTP_PASS</span> value looks like a credential but matches no known pattern, so it wasn't auto-redacted.</li><li><b>Contradicts:</b> "2FA is required for owner and admin roles…" (Project · approved).</li><li><b>Project-wide rule:</b> Project scope, phrased as a convention for all accounts.</li><li><b>Auth guidance:</b> changes when 2FA is enforced.</li></ul></div>
+          <div class="wait">{{ICON:eye:icon icon-sm}}<span><b>While it waits:</b> only you can see it (Memory → My notes, marked Needs review). Agents don't read it until an owner or admin approves it. You'll be notified of the decision.</span></div>
+        </div>
+        <div class="ft"><button class="btn sm ghost">Withdraw</button><span class="grow"></span><button class="btn sm">Edit note</button><button class="btn sm primary">Done</button></div>
+      </div>
+    </section>
+
+    <div class="handle hot" role="separator" aria-orientation="vertical" aria-valuenow="500" aria-valuemin="360" tabindex="0" data-st="default"><span class="grip"></span><span class="tip">Terminal 500 px <span>· min 360 · double-click resets</span></span></div>
+    <div class="handle" role="separator" aria-orientation="vertical" data-st="viewer memory saved-auto saved-review paused request request-owner" hidden><span class="grip"></span></div>
+
+    <!-- Chat (#47) -->
+    <section class="pane chat" aria-label="Chat">
+      <div class="pane-head">
+        {{ICON:message}}<span class="t">Chat</span>
+        <span class="target" id="target" title="Choose who receives your messages">{{HL:cursor}}<b>Web: 2FA screens</b><span class="k">worker</span>{{ICON:chev-down:icon icon-sm}}</span>
+        <span class="grow"></span>
+        <span class="ib" title="Collapse">{{ICON:panel:icon icon-sm}}</span>
+      </div>
+      <div class="picker" id="picker" hidden>
+        <div class="srch">{{ICON:search:icon icon-sm}}Find captain or worker…<span class="grow"></span><span class="kbd">⌘K</span></div>
+        <div class="grp">Captain</div>
+        <div class="it">{{HL:claude}}<span><div class="n">Captain · rakuen</div><div class="s">Claude Code · plans and delegates</div></span><span class="status running">Running</span></div>
+        <div class="grp">Workers in this tree</div>
+        <div class="it on">{{HL:cursor}}<span><div class="n">Web: 2FA screens</div><div class="s">Cursor CLI · this task</div></span>{{ICON:check:icon icon-sm}}</div>
+        <div class="it">{{HL:codex}}<span><div class="n">API: two-factor endpoints</div><div class="s">Codex · turn 4</div></span><span class="status review">PR #48</span></div>
+        <div class="it">{{HL:claude}}<span><div class="n">Evidence: Playwright run</div><div class="s">Claude Code · turn 2</div></span><span class="status running">Running</span></div>
+        <div class="it off">{{HL:gemini}}<span><div class="n">Tests: lockout cases</div><div class="s">Gemini CLI · finished</div></span><span class="status succeeded">Done</span></div>
+        <div class="pf">Messages are task events with a seq number, stored with the task.</div>
+      </div>
+      <div class="msgs">
+        <div class="daysep">Turn 5 · 14:02</div>
+        <div class="msg me"><span class="avatar" style="background:var(--harness-gemini)">SN</span><div><div class="who-l">Simon N. <span>→ Web: 2FA screens</span></div><div class="bubble">Use the generic lockout copy from the spec: "Too many attempts, try again in N minutes".</div><div class="meta">{{ICON:check:icon icon-sm}}Delivered at turn 5 · seq 4,790</div></div></div>
+        <div class="msg">{{HL:cursor}}<div><div class="who-l">Web: 2FA screens <span>Cursor CLI · worker</span></div><div class="bubble">Updated LockoutBanner.tsx and its test. N comes from retryAfter, rounded up. Re-capturing shot_33 for AC2.</div><div class="meta">turn 5 · seq 4,801</div></div>
+          <span class="hov" data-st="memory" hidden><span>{{ICON:copy:icon icon-sm}}</span><span>{{ICON:bookmark:icon icon-sm}}Save as memory</span></span></div>
+        <div class="msg">{{HL:claude}}<div><div class="who-l">Captain · rakuen <span>Claude Code · to this worker</span></div><div class="bubble">AC2 evidence must be captured on the PR head (a41c9e2), not the old SHA.</div><div class="meta">turn 6 · seq 4,808</div></div></div>
+        <div class="sysev" data-st="request request-owner" hidden>{{ICON:clock:icon icon-sm}}<div><div><b>Mai R.</b> requested a recording pause: "Pasting the staging SMTP credential"</div><div class="mono">recording.pause_requested · 12:41:10 · seq 4,814</div></div></div>
+        <div class="sysev" data-st="paused" hidden>{{ICON:pause:icon icon-sm}}<div><div><b>Simon N.</b> paused recording (terminal + desktop)</div><div class="mono">recording.paused · 12:36:58 · seq 4,813</div></div></div>
+        <div class="msg me queued" data-st="default viewer memory saved-auto saved-review"><span class="avatar" style="background:var(--harness-gemini)">SN</span><div><div class="who-l">Simon N. <span>→ Web: 2FA screens</span></div><div class="bubble">Also check the focus ring on the disabled code boxes in dark.</div><div class="meta">{{ICON:clock:icon icon-sm}}Queued for turn 7 · Cursor CLI can't be steered mid-turn</div></div></div>
+      </div>
+      <div class="chat-comp" data-st="default memory paused saved-auto saved-review request request-owner">
+        <div class="box">Message Web: 2FA screens…</div>
+        <div class="row2"><span class="hint">Enter queues for the next turn</span><button class="btn sm" disabled title="Cursor CLI can't be steered mid-turn">Steer now</button><button class="btn sm primary">{{ICON:send:icon icon-sm}}Queue</button></div>
+      </div>
+      <div class="chat-ro" data-st="viewer" hidden>{{ICON:lock:icon icon-sm}}<span>Read-only: viewers can read this conversation but can't message the captain or workers. Ask an owner or the task's starter for steer access.</span></div>
+    </section>
+
+    <div class="handle" role="separator" aria-orientation="vertical" data-st="default viewer paused request request-owner"><span class="grip"></span></div>
+
+    <!-- Desktop (#41), compact d2/d3 controls -->
+    <section class="pane desk" aria-label="Desktop" data-st="default viewer paused request request-owner">
+      <div class="pane-head">
+        {{ICON:monitor}}<span class="t">Desktop</span><span class="m">ws-rakuen-01 · 1280×800</span><span class="mini-chip rec" data-st="default viewer request request-owner">REC</span><span class="mini-chip nrec" data-st="paused" hidden>{{ICON:pause:icon icon-sm}}Not recording</span>
+        <span class="grow"></span>
+        <span class="ib" title="Pop out">{{ICON:external:icon icon-sm}}</span>
+        <span class="ib" title="Collapse">{{ICON:panel:icon icon-sm}}</span>
+      </div>
+      <div class="dbar2">
+        <span class="seg" data-st="default paused request request-owner"><span class="on">{{ICON:eye:icon icon-sm}}View</span><span>{{ICON:monitor:icon icon-sm}}Control</span></span>
+        <span class="who">{{HL:cursor}}<b>Agent driving</b></span>
+        <span class="grow"></span>
+        <span class="latency"><span class="dot" style="--c:var(--status-succeeded);width:6px;height:6px"></span>38 ms · 24 fps</span>
+        <button class="btn primary sm" data-st="default paused request request-owner">Take control</button>
+      </div>
+      <div class="stage"><div class="frame"><img src="{{IMG:assets/desktop-sample-app.png}}" alt="Workspace desktop ws-rakuen-01 showing the app under test"><span class="frame-tag left" data-st="paused" hidden>{{ICON:pause:icon icon-sm}}Not recording · live only</span><span class="frame-tag">{{ICON:eye:icon icon-sm}}View only</span></div></div>
+      <div class="dfoot2" data-st="default paused request request-owner">{{ICON:shield:icon icon-sm}}Take control pauses the agent at its next safe point</div>
+      <div class="dfoot2" data-st="viewer" hidden>{{ICON:eye:icon icon-sm}}Viewers watch only; control is not offered</div>
+    </section>
+    <div class="strip" data-st="memory saved-auto saved-review" hidden title="Desktop (collapsed) · click or ⌘3 to expand">{{ICON:monitor:icon icon-sm}}<span class="vt">Desktop · agent driving</span><span class="dot" style="--c:var(--status-succeeded)"></span></div>
+  </div>
+
+  <div class="rtl card" data-st="paused" hidden aria-label="Evidence recording timeline">
+    <span class="rtl-l">{{ICON:video:icon icon-sm}}Evidence recording</span>
+    <div class="rtl-track">
+      <span class="seg-r" style="left:0;width:22.7%"></span>
+      <span class="seg-g hatch" style="left:22.7%;width:3.4%" title="Gap 0:38 · paused by Simon N. 12:28:06, resumed 12:28:44"></span>
+      <span class="seg-r" style="left:26.1%;width:46.3%"></span>
+      <span class="seg-g hatch now" style="left:72.4%;width:27.6%"></span>
+      <span class="mk" style="left:16.3%" title="shot_31"></span><span class="mk" style="left:70%" title="shot_33"></span>
+      <span class="gl" style="left:22.7%">gap 0:38 · Simon N.</span>
+      <span class="gl" style="left:72.4%">paused 5:04 · Simon N. · ongoing</span>
+    </div>
+    <span class="rtl-m"><span class="mono">0:00 → 18:23</span> · recorded 12:41 · 2 gaps · 2 shots</span>
+  </div>
+  <div class="toast" data-st="paused" hidden style="right:24px;bottom:72px" role="status">{{ICON:clock:icon}}<div><div class="t">Recording paused for 5 minutes<span class="prop">Org default</span></div><div class="d">Terminal and desktop aren't being saved as evidence. At 15 min every owner and admin on this tree gets a Needs you item; at 30 min it resumes after a 60 s countdown.</div><div class="acts"><button class="btn sm primary">{{ICON:record:icon icon-sm}}Resume recording</button><button class="btn sm">Keep paused 10 min</button></div></div></div>
+  <div class="toast" data-st="request-owner" hidden style="right:24px;bottom:24px;width:380px" role="alertdialog" aria-label="Pause request">{{ICON:pause:icon}}<div style="flex:1;min-width:0"><div class="t">Mai R. asks to pause recording<span class="prop">Member</span></div><div class="d">"Pasting the staging SMTP credential" · Web: 2FA screens (LIN-142). Expires in 1:42 · also in Needs you for every owner and admin on this tree.</div><div class="acts"><button class="btn sm primary">{{ICON:pause:icon icon-sm}}Approve pause</button><button class="btn sm">Decline</button><span class="grow"></span><a class="caption" style="color:var(--accent-text);align-self:center">Add reason…</a></div></div></div>
+  <div class="dock"><span class="target">{{HL:cursor}}<b>Web: 2FA screens</b>{{ICON:chev-down:icon icon-sm}}</span><span class="box">Message Web: 2FA screens…</span><button class="btn primary">{{ICON:send:icon icon-sm}}Queue</button></div>
+</main>
+</div>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  const st = q.get("state") || "default";
+  document.querySelectorAll("[data-st]").forEach(el => el.toggleAttribute("hidden", !el.dataset.st.split(" ").includes(st)));
+  document.getElementById("ws").classList.add("ws-" + (st.startsWith("saved-") ? "memory" : st));
+  if (st.startsWith("saved-")) document.getElementById("ws").classList.add("ws-saved");
+  if (st === "memory" || st === "saved-auto") document.querySelectorAll("[data-selrow]").forEach(el => el.classList.add("sel"));
+  if (st === "saved-review") document.querySelectorAll("[data-selrow2]").forEach(el => el.classList.add("sel"));
+  if (st.startsWith("saved-") || st === "request") {  // member's view: example member Mai R. started this tree
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/Simon N\./g, "Mai R.").replace(/^SN$/, "MR");
+    document.querySelectorAll(".org-switch .caption, .rail-org").forEach(el => { if (el.title) el.title = "Acme Labs (example org) · Member"; });
+  }
+  const picker = document.getElementById("picker"), target = document.getElementById("target");
+  if (q.get("picker") === "1") { picker.hidden = false; target.classList.add("open"); }
+  target.addEventListener("click", () => { picker.hidden = !picker.hidden; target.classList.toggle("open", !picker.hidden); });
+})();
+</script>
+</body>

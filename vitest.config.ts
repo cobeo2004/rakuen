@@ -12,6 +12,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@rakuen/core": path.join(root, "packages/core/src/index.ts"),
+      "@rakuen/adapter-fake": path.join(root, "packages/adapters/fake/src/index.ts"),
     },
   },
 });

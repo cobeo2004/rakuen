@@ -22,6 +22,10 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
 - [CLI matrix](harnesses/cli-matrix.md). Headless flags, streams, sessions, and auth for the five CLIs, with the source links from 1 Dec 2026.
 - [Auth design](harnesses/auth.md). Approved credential rules for doctor, login, onboarding, and the self-hosted runner. Not implemented yet.
 
+## Design
+
+- [Design pass 5](design/SPEC.md) (1 Dec 2026). Concept B tokens, the HTML mockups, and the rendered screens live under `docs/design/`. The task workspace is §7. The 1024–1279 two-pane layout is specified there and was not rendered; the web app implements that breakpoint from the spec text.
+
 ## Architecture
 
 - [Overview](architecture/overview.md)

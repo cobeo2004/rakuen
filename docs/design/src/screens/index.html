@@ -1,0 +1,41 @@
+<!--title:Index-->
+<style>
+.ix { max-width: 1200px; margin: 0 auto; padding: var(--space-10) var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); }
+.ix-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
+.ix-card { display: flex; flex-direction: column; overflow: hidden; transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-base) var(--ease-standard); }
+.ix-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md); }
+.ix-card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; display: block; border-bottom: 1px solid var(--border-subtle); }
+.ix-card .card-body { display: flex; flex-direction: column; gap: var(--space-1); }
+.sw { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--space-2); }
+.sw div { display: flex; flex-direction: column; gap: var(--space-1); font: var(--text-mono-sm); color: var(--fg-tertiary); }
+.sw i { height: 32px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); }
+</style>
+<body>
+<div class="ix">
+  <div class="row"><div class="brand" style="padding:0;margin:0" aria-label="Rakuen">{{BRAND:18}}</div><span class="example">Design pass 5 · example data</span><span class="grow"></span><a class="btn" href="?theme=light">Light</a><a class="btn" href="?">Dark</a><a class="btn primary" href="SPEC.md">Build spec</a></div>
+  <div><h1 class="h1">Key screens</h1><p class="muted" style="margin:var(--space-1) 0 0">Desktop-first at 1440 × 900. Every screen is built from <span class="mono">tokens.css</span>; open any to see live updates (progress, log stream).</p></div>
+  <div class="ix-grid">
+    <a class="card ix-card" href="signin.html?step=password"><img src="screens/a1-signin-password.png" alt=""><div class="card-body"><span class="h3">a · Sign in</span><span class="sm muted">Password, GitHub, passkey · <span class="mono">screens/a1-signin-password-light.png</span></span></div></a>
+    <a class="card ix-card" href="signin.html?step=totp"><img src="screens/a2-signin-totp.png" alt=""><div class="card-body"><span class="h3">a · Two-factor code</span><span class="sm muted">TOTP step · <span class="mono">screens/a2-signin-totp-light.png</span></span></div></a>
+    <a class="card ix-card" href="signin.html?step=totp-error"><img src="screens/a3-signin-totp-error.png" alt=""><div class="card-body"><span class="h3">a · Wrong code</span><span class="sm muted">Generic error copy · <span class="mono">screens/a3-signin-totp-error-light.png</span></span></div></a>
+    <a class="card ix-card" href="signin.html?step=lockout"><img src="screens/a4-signin-lockout.png" alt=""><div class="card-body"><span class="h3">a · Locked out</span><span class="sm muted">Rate-limit, N minutes from config · <span class="mono">screens/a4-signin-lockout-light.png</span></span></div></a>
+    <a class="card ix-card" href="signin.html?step=recovery"><img src="screens/a5-signin-recovery.png" alt=""><div class="card-body"><span class="h3">a · Recovery code</span><span class="sm muted">Single-use code · <span class="mono">screens/a5-signin-recovery-light.png</span></span></div></a>
+    <a class="card ix-card" href="overview.html"><img src="screens/b-overview.png" alt=""><div class="card-body"><span class="h3">b · Org / project overview</span><span class="sm muted">Tokens + API $ + notional $ · <span class="mono">screens/b-overview-light.png</span></span></div></a>
+    <a class="card ix-card" href="tree.html"><img src="screens/c-task-tree.png" alt=""><div class="card-body"><span class="h3">c · Live task tree</span><span class="sm muted">Vendor logos + labels · <span class="mono">screens/c-task-tree-light.png</span></span></div></a>
+    <a class="card ix-card" href="task.html?pane=log"><img src="screens/d1-task-detail.png" alt=""><div class="card-body"><span class="h3">d · Task detail</span><span class="sm muted">Log stream, evidence, linked PR · <span class="mono">screens/d1-task-detail-light.png</span></span></div></a>
+    <a class="card ix-card" href="task.html?pane=desktop&mode=view"><img src="screens/d2-desktop-view.png" alt=""><div class="card-body"><span class="h3">d · Desktop, view mode</span><span class="sm muted">Agent driving · <span class="mono">screens/d2-desktop-view-light.png</span></span></div></a>
+    <a class="card ix-card" href="task.html?pane=desktop&mode=control"><img src="screens/d3-desktop-control.png" alt=""><div class="card-body"><span class="h3">d · Desktop, control mode</span><span class="sm muted">Human has the wheel · <span class="mono">screens/d3-desktop-control-light.png</span></span></div></a>
+    <a class="card ix-card" href="memory.html"><img src="screens/e-memory-codegraph.png" alt=""><div class="card-body"><span class="h3">e · Memory & code graph</span><span class="sm muted">Notes, suggestions, call graph · <span class="mono">screens/e-memory-codegraph-light.png</span></span></div></a>
+    <a class="card ix-card" href="workspace.html"><img src="screens/ws1-wide.png" alt=""><div class="card-body"><span class="h3">Task workspace (#50)</span><span class="sm muted">Terminal + chat + live desktop · <span class="mono">screens/ws1–ws4</span></span></div></a>
+    <a class="card ix-card" href="workspace.html?state=paused"><img src="screens/ws5-recording-paused.png" alt=""><div class="card-body"><span class="h3">Workspace · recording paused</span><span class="sm muted">Paused pill, pane chips, gap in the timeline · <span class="mono">screens/ws5</span></span></div></a>
+    <a class="card ix-card" href="workspace.html?state=saved-review"><img src="screens/ws7-save-review.png" alt=""><div class="card-body"><span class="h3">Save as memory · outcomes</span><span class="sm muted">Auto-saved vs Needs review · <span class="mono">screens/ws6, ws7</span></span></div></a>
+    <a class="card ix-card" href="review.html"><img src="screens/f1-review-queue.png" alt=""><div class="card-body"><span class="h3">f · Memory review queue</span><span class="sm muted">Triggers, diff, redaction, bulk · <span class="mono">screens/f1, f2</span></span></div></a>
+    <a class="card ix-card" href="workspace.html?state=request-owner"><img src="screens/ws9-request-pause-owner.png" alt=""><div class="card-body"><span class="h3">Workspace · pause request</span><span class="sm muted">Member pending, owner Approve / Decline · <span class="mono">screens/ws8, ws9</span></span></div></a>
+    <a class="card ix-card" href="settings.html"><img src="screens/s1-settings-recording-memory.png" alt=""><div class="card-body"><span class="h3">Settings · Recording &amp; memory</span><span class="sm muted">Auto-resume, timings, review limits · <span class="mono">screens/s1</span></span></div></a>
+  </div>
+  <div class="card"><div class="card-head"><span class="h3 grow">Status and harness colours</span></div><div class="card-body sw">
+    <div><i style="background:var(--status-queued)"></i>status-queued</div><div><i style="background:var(--status-running)"></i>status-running</div><div><i style="background:var(--status-waiting)"></i>status-waiting</div><div><i style="background:var(--status-review)"></i>status-review</div><div><i style="background:var(--status-succeeded)"></i>status-succeeded</div><div><i style="background:var(--status-failed)"></i>status-failed</div>
+    <div><i style="background:var(--harness-claude)"></i>harness-claude</div><div><i style="background:var(--harness-codex)"></i>harness-codex</div><div><i style="background:var(--harness-cursor)"></i>harness-cursor</div><div><i style="background:var(--harness-gemini)"></i>harness-gemini</div><div><i style="background:var(--harness-opencode)"></i>harness-opencode</div><div><i style="background:var(--accent)"></i>accent</div>
+  </div></div>
+</div>
+</body>

@@ -1,0 +1,100 @@
+<!--title:Task tree · LIN-142-->
+<style>
+.tree-wrap { display: grid; grid-template-columns: 1fr 340px; gap: var(--space-5); flex: 1; min-height: 0; }
+.summary { display: flex; gap: var(--space-6); padding: var(--space-3) var(--space-4); flex-wrap: wrap; align-items: center; }
+.summary .k { font: var(--text-caption); color: var(--fg-tertiary); }
+.summary .v { font: var(--text-h3); font-variant-numeric: tabular-nums; }
+.summary .budget { width: 200px; display: flex; flex-direction: column; gap: var(--space-1); }
+.tt { width: 100%; border-collapse: collapse; }
+.tt th { font: var(--text-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--fg-tertiary); text-align: left; padding: 0 var(--space-3); height: 36px; border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
+.tt th.r, .tt td.r { text-align: right; }
+.tt td { height: 52px; padding: 0 var(--space-3); border-bottom: 1px solid var(--border-subtle); font: var(--text-body-sm); white-space: nowrap; }
+.tt td.num { font: var(--text-mono); color: var(--fg-secondary); }
+.tt tr:hover td { background: var(--bg-hover); }
+.tt tr.sel td { background: var(--bg-selected); }
+.tt tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+.node { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.indent { display: inline-flex; align-self: stretch; flex: none; }
+.indent i { width: 20px; position: relative; }
+.indent i.line::before { content: ""; position: absolute; left: 9px; top: -16px; bottom: -16px; width: 1px; background: var(--border-default); }
+.indent i.elbow::before { content: ""; position: absolute; left: 9px; top: -14px; height: 24px; width: 1px; background: var(--border-default); }
+.indent i.elbow::after { content: ""; position: absolute; left: 9px; top: 10px; width: 9px; height: 1px; background: var(--border-default); }
+.indent i.tee::before { content: ""; position: absolute; left: 9px; top: -14px; bottom: -14px; width: 1px; background: var(--border-default); }
+.indent i.tee::after { content: ""; position: absolute; left: 9px; top: 10px; width: 9px; height: 1px; background: var(--border-default); }
+.nt { display: flex; flex-direction: column; min-width: 0; }
+.nt-t { display: flex; align-items: center; gap: var(--space-2); }
+.nt-h { font: var(--text-caption); color: var(--fg-tertiary); }
+.seg span.off { color: var(--fg-disabled); }
+.caret { width: 16px; color: var(--fg-tertiary); display: grid; place-items: center; flex: none; }
+.role { font: var(--text-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--fg-tertiary); border: 1px solid var(--border-default); border-radius: var(--radius-xs); padding: 1px var(--space-1); }
+.pcell { display: flex; align-items: center; gap: var(--space-2); width: 140px; }
+.pcell .progress { flex: 1; }
+.pcell span.pct { font: var(--text-mono-sm); color: var(--fg-tertiary); width: 32px; text-align: right; }
+.feed { display: flex; flex-direction: column; min-height: 0; }
+.ev { display: grid; grid-template-columns: 48px 1fr; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-subtle); }
+.ev:first-child { border-top: 0; }
+.ev .seq { font: var(--text-mono-sm); color: var(--fg-disabled); padding-top: 2px; }
+.ev .type { font: var(--text-mono-sm); color: var(--fg-tertiary); }
+.ev .t { font: var(--text-body-sm); margin-top: var(--space-0-5); }
+.ev.new { animation: enter var(--duration-base) var(--ease-enter); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+@keyframes enter { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+</style>
+<body>
+<div class="shell">
+{{SIDEBAR:trees}}
+{{TOPBAR:Acme Labs|rakuen|Task trees|LIN-142}}
+<main class="main">
+  <div class="row">
+    <div class="grow">
+      <div class="row"><span class="harness" style="--h:var(--fg-tertiary)">{{ICON:linear:icon icon-sm}}LIN-142</span><span class="status running">Running</span><span class="caption faint">started 38 min ago by Simon N. via Linear</span></div>
+      <h1 class="h1" style="margin-top:var(--space-2)">Add two-factor sign-in (TOTP + recovery codes)</h1>
+    </div>
+    <span class="seg"><span class="on">Tree</span><span>Timeline</span><span class="off" title="Graph view: Phase 2">Graph</span></span>
+    <button class="btn">{{ICON:message}}Message captain</button>
+    <button class="btn">{{ICON:pause}}Pause tree</button>
+    <button class="btn danger">{{ICON:stop}}Stop</button>
+  </div>
+  <div class="card summary">
+    <div><div class="k">Nodes</div><div class="v">9</div></div>
+    <div><div class="k">Running</div><div class="v" style="color:var(--status-running)">3</div></div>
+    <div><div class="k">Needs you</div><div class="v" style="color:var(--status-waiting)">1</div></div>
+    <div><div class="k">Done</div><div class="v" style="color:var(--status-succeeded)">2</div></div>
+    <div><div class="k">Depth</div><div class="v">2 <span class="faint" style="font-weight:400">/ 3 max</span></div></div>
+    <div><div class="k">Tokens</div><div class="v">1.42M</div></div>
+    <div class="budget"><div class="row"><span class="k grow">Token budget</span><span class="caption">1.42M / 5M</span></div><span class="progress" style="--c:var(--accent)"><span style="width:28%"></span></span></div>
+    <div><div class="k">API spend</div><div class="v">$2.09</div></div>
+    <div><div class="k">Notional</div><div class="v faint" style="font-weight:400">≈$3.85</div></div>
+  </div>
+  <div class="tree-wrap">
+    <div class="card" style="overflow:hidden">
+      <table class="tt">
+        <thead><tr><th>Task</th><th>Status</th><th>Progress</th><th class="r">Usage</th></tr></thead>
+        <tbody>
+          <tr><td><div class="node"><span class="caret">{{ICON:chev-down:icon icon-sm}}</span>{{HL:claude}}<span class="nt"><span class="nt-t"><b style="font-weight:600">Captain · rakuen</b><span class="role">Captain</span></span><span class="nt-h">Claude Code · turn 6</span></span></div></td><td><span class="status running">Orchestrating</span></td><td><div class="pcell"><span class="progress" data-progress="57" data-label="p0"><span style="width:57%"></span></span><span class="pct" id="p0">57%</span></div></td><td class="r">{{U:212k|1.84|sub}}</td></tr>
+          <tr><td><div class="node"><span class="indent"><i class="tee"></i></span><span class="caret">{{ICON:chev-down:icon icon-sm}}</span>{{HL:codex}}<span class="nt"><span class="nt-t">API: two-factor endpoints</span><span class="nt-h">Codex · turn 4</span></span></div></td><td><span class="status review">PR #48</span></td><td><div class="pcell"><span class="progress" style="--c:var(--status-review)"><span style="width:90%"></span></span><span class="pct">90%</span></div></td><td class="r">{{U:148k|1.21|sub}}</td></tr>
+          <tr><td><div class="node"><span class="indent"><i class="line"></i><i class="tee"></i></span><span class="caret"></span>{{HL:codex}}<span class="nt"><span class="nt-t">DB migration: two_factor table</span><span class="nt-h">Codex · turn 2</span></span></div></td><td><span class="status succeeded">Done</span></td><td><div class="pcell"><span class="progress" style="--c:var(--status-succeeded)"><span style="width:100%"></span></span><span class="pct">100%</span></div></td><td class="r">{{U:41k|0.38|sub}}</td></tr>
+          <tr><td><div class="node"><span class="indent"><i class="line"></i><i class="elbow"></i></span><span class="caret"></span>{{HL:gemini}}<span class="nt"><span class="nt-t">Tests: lockout and attempt caps</span><span class="nt-h">Gemini CLI · turn 3</span></span></div></td><td><span class="status succeeded">Done</span></td><td><div class="pcell"><span class="progress" style="--c:var(--status-succeeded)"><span style="width:100%"></span></span><span class="pct">100%</span></div></td><td class="r">{{U:96k|0.29|api}}</td></tr>
+          <tr class="sel"><td><div class="node"><span class="indent"><i class="tee"></i></span><span class="caret">{{ICON:chev-down:icon icon-sm}}</span>{{HL:cursor}}<span class="nt"><span class="nt-t"><a href="task.html" style="font-weight:600">Web: 2FA screens</a></span><span class="nt-h">Cursor CLI · turn 5</span></span></div></td><td><span class="status running">Running</span></td><td><div class="pcell"><span class="progress" data-progress="64" data-label="p4"><span style="width:64%"></span></span><span class="pct" id="p4">64%</span></div></td><td class="r">{{U:184k|1.47|api}}</td></tr>
+          <tr><td><div class="node"><span class="indent"><i class="line"></i><i class="tee"></i></span><span class="caret"></span>{{HL:opencode}}<span class="nt"><span class="nt-t">Enrolment: QR + backup codes</span><span class="nt-h">OpenCode · turn 2</span></span></div></td><td><span class="status waiting">Needs input</span></td><td><div class="pcell"><span class="progress" style="--c:var(--status-waiting)"><span style="width:45%"></span></span><span class="pct">45%</span></div></td><td class="r">{{U:52k|0.33|api}}</td></tr>
+          <tr><td><div class="node"><span class="indent"><i class="line"></i><i class="elbow"></i></span><span class="caret"></span>{{HL:claude}}<span class="nt"><span class="nt-t">Evidence: Playwright run on desktop</span><span class="nt-h">Claude Code · turn 1</span></span></div></td><td><span class="status running">Running</span></td><td><div class="pcell"><span class="progress" data-progress="30" data-label="p6"><span style="width:30%"></span></span><span class="pct" id="p6">30%</span></div></td><td class="r">{{U:38k|0.42|sub}}</td></tr>
+          <tr><td><div class="node"><span class="indent"><i class="tee"></i></span><span class="caret"></span>{{HL:gemini}}<span class="nt"><span class="nt-t">Docs: 2FA setup guide</span><span class="nt-h">Gemini CLI · turn 0</span></span></div></td><td><span class="status">Queued</span></td><td><div class="pcell"><span class="progress"><span style="width:0%"></span></span><span class="pct">—</span></div></td><td class="r"><span class="usage"><span class="tok">0</span></span></td></tr>
+          <tr><td><div class="node"><span class="indent"><i class="elbow"></i></span><span class="caret"></span>{{HL:codex}}<span class="nt"><span class="nt-t">Verifier: re-run checks<span class="role">Verifier</span></span><span class="nt-h">Codex · turn 0</span></span></div></td><td><span class="status">Blocked by 2</span></td><td><div class="pcell"><span class="progress"><span style="width:0%"></span></span><span class="pct">—</span></div></td><td class="r"><span class="usage"><span class="tok">0</span></span></td></tr>
+        </tbody>
+      </table>
+      <div class="row caption faint" style="padding:var(--space-3) var(--space-4)"><span class="usage"><span class="usd notional">≈$</span></span>notional: subscription login (Claude Code, Codex), not billed per token. Plain $ is real API spend.</div>
+    </div>
+    <div class="card feed">
+      <div class="card-head"><span class="h3 grow">Tree events</span><span class="live">seq 4,812</span></div>
+      <div>
+        <div class="ev new"><span class="seq">4812</span><div><div class="row">{{HC:cursor}}<span class="type">evidence.screenshot</span></div><div class="t">Captured "totp-error-state" on desktop ws-rakuen-01</div></div></div>
+        <div class="ev"><span class="seq">4809</span><div><div class="row">{{HC:claude}}<span class="type">subtask.spawned</span></div><div class="t">Evidence: Playwright run on desktop (depth 2)</div></div></div>
+        <div class="ev"><span class="seq">4806</span><div><div class="row">{{HC:opencode}}<span class="type">question</span></div><div class="t" style="color:var(--status-waiting)">Which TOTP issuer name should the QR code use?</div></div></div>
+        <div class="ev"><span class="seq">4801</span><div><div class="row">{{HC:codex}}<span class="type">pr.opened</span></div><div class="t">Draft PR #48 · rakuen/t-0191-totp-api</div></div></div>
+        <div class="ev"><span class="seq">4795</span><div><div class="row">{{HC:gemini}}<span class="type">subtask.finished</span></div><div class="t">Tests: lockout and attempt caps · 14 passed</div></div></div>
+        <div class="ev"><span class="seq">4790</span><div><div class="row">{{HC:claude}}<span class="type">memory.note_accepted</span></div><div class="t">"2FA is required for owner and admin roles"</div></div></div>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+</body>
