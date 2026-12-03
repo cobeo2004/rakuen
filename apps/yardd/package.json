@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.19.6",
+    "@rakuen/adapter-fake": "workspace:*",
     "@rakuen/core": "workspace:*",
     "@rakuen/memory": "workspace:*",
     "@rakuen/workspace-docker": "workspace:*",

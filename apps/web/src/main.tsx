@@ -2,8 +2,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import "./styles/theme.css";
 import { mountRecordingPreview } from "./recording/mount";
+import "./styles/theme.css";
+import "./styles/workspace.css";
 import { mountTerminalPane } from "./terminal/mount";
 
 const queryClient = new QueryClient();
@@ -13,6 +14,10 @@ if (!root || !(root instanceof HTMLElement)) {
 }
 
 const params = new URLSearchParams(location.search);
+const theme = params.get("theme");
+if (theme === "light") document.documentElement.dataset.theme = "light";
+if (theme === "dark") delete document.documentElement.dataset.theme;
+
 const yardPane = params.get("pane");
 if (
   yardPane === "workspace" ||
@@ -22,7 +27,6 @@ if (
 ) {
   mountRecordingPreview(root, params);
 } else if (yardPane === "terminal") {
-  document.documentElement.dataset.theme = params.get("theme") === "light" ? "light" : "dark";
   document.body.style.margin = "0";
   document.body.style.background = "var(--bg-canvas)";
   root.style.height = "100dvh";

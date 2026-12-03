@@ -4,7 +4,8 @@ import type { Hono } from "hono";
 
 const ROLES = new Set<OrgRole>(["owner", "admin", "member", "viewer"]);
 
-function actorOf(headers: { get(name: string): string | undefined }): Actor | null {
+/** One header stand-in for role, user, and who started the tree. better-auth replaces it. */
+export function actorFromHeaders(headers: { get(name: string): string | undefined }): Actor | null {
   const role = headers.get("x-rakuen-role");
   const userId = headers.get("x-rakuen-user");
   if (!role || !ROLES.has(role as OrgRole) || !userId) return null;
@@ -30,7 +31,7 @@ export function mountRecordingRoutes(
   memory: MemoryService,
 ): void {
   const actor = (c: { req: { header(name: string): string | undefined } }): Actor | null =>
-    actorOf({
+    actorFromHeaders({
       get: (name) => c.req.header(name),
     });
 

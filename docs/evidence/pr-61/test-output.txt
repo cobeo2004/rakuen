@@ -1,0 +1,37 @@
+
+> rakuen@ test /agent/repos/rakuen
+> vitest run
+
+
+ RUN  v3.2.7 /agent/repos/rakuen
+
+ ✓ packages/workspaces/docker/test/pty.test.ts (4 tests) 79ms
+ ✓ apps/yardd/test/pty.test.ts (4 tests) 16ms
+ ✓ apps/yardd/test/chat.test.ts (5 tests) 30ms
+ ✓ packages/memory/test/review.test.ts (4 tests) 8ms
+ ✓ apps/yardd/test/recording-api.test.ts (1 test) 17ms
+ ✓ apps/yardd/test/yardd.test.ts (3 tests) 9ms
+ ✓ packages/core/test/recording.test.ts (5 tests) 7ms
+ ✓ scripts/check-evidence.test.ts (4 tests) 4ms
+ ✓ scripts/check-docs.test.ts (7 tests) 5ms
+ ✓ apps/web/test/layout.test.ts (9 tests) 6ms
+ ✓ packages/yard-mcp/test/tools.test.ts (2 tests) 4ms
+ ✓ packages/adapters/fake/test/fake.test.ts (5 tests) 4ms
+ ✓ apps/web/test/tokens.test.ts (2 tests) 5ms
+ ✓ packages/core/test/budget.test.ts (7 tests) 3ms
+ ✓ packages/adapters/opencode/test/capabilities.test.ts (2 tests) 2ms
+ ✓ packages/adapters/claude/test/capabilities.test.ts (2 tests) 2ms
+ ✓ packages/auth/test/plugins.test.ts (2 tests) 2ms
+ ✓ packages/adapters/cursor/test/capabilities.test.ts (2 tests) 2ms
+ ✓ apps/web/test/terminal-protocol.test.ts (1 test) 3ms
+ ✓ packages/core/test/events.test.ts (2 tests) 3ms
+ ✓ packages/adapters/gemini/test/capabilities.test.ts (2 tests) 2ms
+ ✓ packages/adapters/codex/test/capabilities.test.ts (2 tests) 2ms
+ ✓ packages/core/test/redact.test.ts (1 test) 2ms
+ ✓ packages/core/test/steer.test.ts (3 tests) 2ms
+
+ Test Files  24 passed (24)
+      Tests  81 passed (81)
+   Start at  07:45:46
+   Duration  1.77s (transform 542ms, setup 0ms, collect 1.26s, tests 222ms, environment 3ms, prepare 1.28s)
+

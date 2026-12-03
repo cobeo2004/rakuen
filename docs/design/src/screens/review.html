@@ -1,0 +1,145 @@
+<!--title:Memory review-->
+<style>
+.rv { display: grid; grid-template-columns: 520px 1fr; gap: var(--space-4); flex: 1; min-height: 0; }
+.pane { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.bulk { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-subtle); background: var(--bg-selected); }
+.bulk .n { font: var(--text-body-sm); font-weight: 600; color: var(--fg-primary); }
+.fchips { display: flex; gap: var(--space-1-5); flex-wrap: wrap; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.fchip { display: inline-flex; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-full); font: var(--text-caption); color: var(--fg-secondary); box-shadow: inset 0 0 0 1px var(--border-default); white-space: nowrap; }
+.fchip b { font: var(--text-mono-sm); color: var(--fg-tertiary); font-weight: 400; }
+.fchip.on { background: var(--bg-overlay); color: var(--fg-primary); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.qi { display: grid; grid-template-columns: 16px 1fr; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.qi.sel { background: var(--bg-selected); box-shadow: inset 2px 0 0 var(--accent); }
+.qi .cbx { margin-top: 2px; }
+.qi .txt { font: var(--text-body-sm); color: var(--fg-primary); margin: var(--space-1) 0 var(--space-1-5); }
+.qi .top { display: flex; align-items: center; gap: var(--space-2); font: var(--text-caption); color: var(--fg-tertiary); }
+.qi .top b { color: var(--fg-primary); font-weight: 600; }
+.trigs { display: flex; gap: var(--space-1); flex-wrap: wrap; }
+.trigs .trig { height: 20px; }
+.avatar.xs { width: 18px; height: 18px; font-size: 8px; }
+.qi .harness-logo { width: 18px; height: 18px; }
+.scope { font: var(--text-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; padding: 1px var(--space-1-5); border-radius: var(--radius-xs); border: 1px solid var(--border-default); color: var(--fg-secondary); }
+.dh { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); font: var(--text-caption); color: var(--fg-tertiary); }
+.dh b { white-space: nowrap; color: var(--fg-primary); font-weight: 600; font-size: 13px; }
+.db { flex: 1; min-height: 0; overflow: hidden; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); position: relative; }
+.sec-l { display: flex; align-items: center; gap: var(--space-2); font: var(--text-caption); font-weight: 600; color: var(--fg-primary); margin-bottom: var(--space-2); }
+.sec-l .faint { font-weight: 400; }
+.diff { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); overflow: hidden; font: var(--text-body-sm); }
+.diff .dl { display: grid; grid-template-columns: 28px 1fr auto; gap: var(--space-2); padding: var(--space-2) var(--space-3); align-items: start; }
+.diff .dl .sg { font: var(--text-mono); text-align: center; }
+.diff .dl .src { font: var(--text-caption); color: var(--fg-tertiary); white-space: nowrap; }
+.diff .del { background: color-mix(in srgb, var(--status-failed) 10%, transparent); }
+.diff .del .sg { color: var(--status-failed); }
+.diff .add { background: color-mix(in srgb, var(--status-succeeded) 10%, transparent); border-top: 1px solid var(--border-subtle); }
+.diff .add .sg { color: var(--status-succeeded); }
+.diff mark.x { background: color-mix(in srgb, var(--status-failed) 26%, transparent); color: inherit; border-radius: 2px; }
+.diff mark.p { background: color-mix(in srgb, var(--status-succeeded) 26%, transparent); color: inherit; border-radius: 2px; }
+.resolve { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-subtle); font: var(--text-caption); color: var(--fg-secondary); background: var(--bg-inset); }
+.rad { display: inline-flex; align-items: center; gap: var(--space-1-5); }
+.rad i { width: 14px; height: 14px; border-radius: var(--radius-full); border: 1px solid var(--border-strong); display: inline-block; }
+.rad.on i { border: 4px solid var(--accent); }
+.redprev { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.redprev .snip { background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font: var(--text-mono-sm); color: var(--fg-secondary); white-space: pre; overflow: hidden; }
+.redprev .cap { font: var(--text-caption); color: var(--fg-tertiary); margin-bottom: var(--space-1); }
+.psec { background: color-mix(in srgb, var(--status-waiting) 28%, transparent); box-shadow: 0 0 0 1px var(--status-waiting); border-radius: 2px; color: var(--fg-primary); }
+.rtag { color: var(--fg-tertiary); background: var(--bg-overlay); border-radius: 2px; box-shadow: inset 0 0 0 1px var(--border-default); }
+.tog { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--text-caption); color: var(--fg-secondary); }
+.tog i { width: 28px; height: 16px; border-radius: var(--radius-full); background: var(--accent); position: relative; display: inline-block; }
+.tog i::after { content: ""; position: absolute; right: 2px; top: 2px; width: 12px; height: 12px; border-radius: var(--radius-full); background: #fff; }
+.ed { border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-inset); padding: var(--space-2) var(--space-3); font: var(--text-body-sm); color: var(--fg-primary); }
+.df { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-subtle); }
+.why { font: var(--text-caption); color: var(--fg-secondary); display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); align-items: center; }
+.rejpop { position: absolute; left: 16px; bottom: 8px; width: 340px; background: var(--bg-raised); border: 1px solid var(--border-default); border-radius: var(--radius-lg); box-shadow: var(--shadow-md), 0 16px 40px rgba(0,0,0,.24); z-index: 5; padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.rejpop .opt { display: flex; align-items: center; gap: var(--space-2); font: var(--text-body-sm); color: var(--fg-primary); }
+.rejpop .ta { min-height: 44px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-inset); padding: var(--space-2) var(--space-3); font: var(--text-body-sm); color: var(--fg-primary); }
+.empty { flex: 1; display: grid; place-items: center; }
+.empty .in { max-width: 600px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
+.empty .ic { width: 48px; height: 48px; border-radius: var(--radius-full); display: grid; place-items: center; background: color-mix(in srgb, var(--status-succeeded) 12%, transparent); color: var(--status-succeeded); }
+.recent { width: 100%; text-align: left; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.recent .r { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); font: var(--text-body-sm); color: var(--fg-primary); }
+.recent .r + .r { border-top: 1px solid var(--border-subtle); }
+.recent .r .caption { margin-left: auto; color: var(--fg-tertiary); white-space: nowrap; }
+[hidden] { display: none !important; }
+</style>
+<body>
+<div class="shell">
+{{SIDEBAR:memory}}
+{{TOPBAR:Acme Labs|rakuen|Memory|Review}}
+<main class="main" style="gap:var(--space-4)">
+  <div class="row"><div class="grow"><h1 class="h1">Memory review</h1><div class="sm muted" style="margin-top:var(--space-1)">Notes the review check held back. Everything else members save goes live automatically. Owners and admins only.</div></div>
+    <button class="btn sm">{{ICON:settings:icon icon-sm}}Review check settings</button></div>
+  <div class="card" style="flex:none"><div class="tabs"><span class="tab">Notes <span class="n">18</span></span><span class="tab">Decisions <span class="n">64</span></span><span class="tab">Recaps <span class="n">112</span></span><span class="tab active">Review <span class="n" style="color:var(--status-waiting)" data-q>4</span></span><span class="grow"></span><span class="caption faint" style="align-self:center" data-oldest>Oldest waiting: 2 h · median decision 14 min</span></div></div>
+
+  <div class="rv" data-full>
+    <div class="card pane">
+      <div class="bulk"><span class="cbx on">{{ICON:check:icon}}</span><span class="n">2 selected</span><span class="grow"></span><button class="btn sm">{{ICON:x:icon icon-sm}}Reject 2…</button><button class="btn sm primary">{{ICON:check:icon icon-sm}}Approve 2</button></div>
+      <div class="fchips"><span class="fchip on">All <b>4</b></span><span class="fchip">Secrets / PII <b>2</b></span><span class="fchip">Conflicts <b>1</b></span><span class="fchip">Org / project rules <b>2</b></span><span class="fchip">Security / auth <b>2</b></span><span class="fchip">Low confidence / large <b>1</b></span></div>
+      <div class="qi sel"><span class="cbx on">{{ICON:check:icon}}</span><div><div class="top"><span class="avatar xs" style="background:var(--harness-codex)">MR</span><b>Mai R.</b><span>member · terminal · LIN-142</span><span class="grow"></span><span>2 min</span></div><div class="txt">Staging: skip 2FA enforcement for all test accounts; use the shared SMTP password from .env.staging.</div><div class="trigs"><span class="trig">{{ICON:key:icon}}Possible secret</span><span class="trig">{{ICON:alert:icon}}Contradicts a note</span><span class="trig">{{ICON:file:icon}}Project-wide rule</span><span class="trig">{{ICON:shield:icon}}Auth guidance</span></div></div></div>
+      <div class="qi"><span class="cbx on">{{ICON:check:icon}}</span><div><div class="top">{{HL:codex}}<b>API: two-factor endpoints</b><span>agent · Codex</span><span class="grow"></span><span>6 min</span></div><div class="txt">Never log the raw TOTP secret or the otpauth URL.</div><div class="trigs"><span class="trig">{{ICON:shield:icon}}Security guidance</span><span class="trig">{{ICON:file:icon}}Project-wide rule</span></div></div></div>
+      <div class="qi"><span class="cbx"></span><div><div class="top"><span class="avatar xs" style="background:var(--harness-gemini)">PK</span><b>Priya K.</b><span>member · chat · LIN-139</span><span class="grow"></span><span>48 min</span></div><div class="txt">QA login for the lockout flow: dana.w@example.com, phone +61 400 000 000.</div><div class="trigs"><span class="trig">{{ICON:eye:icon}}Possible PII</span></div></div></div>
+      <div class="qi"><span class="cbx"></span><div><div class="top"><span class="avatar xs" style="background:var(--harness-claude)">JT</span><b>Jon T.</b><span>member · chat · LIN-131</span><span class="grow"></span><span>2 h</span></div><div class="txt">Full onboarding checklist for adding a new harness adapter (2,480 chars)…</div><div class="trigs"><span class="trig">{{ICON:file:icon}}Very large</span><span class="trig">{{ICON:alert:icon}}Low confidence</span></div></div></div>
+    </div>
+
+    <div class="card pane">
+      <div class="dh"><span class="avatar xs" style="background:var(--harness-codex)">MR</span><b>Mai R.</b><span class="ellipsis">member · terminal seq 4,816 · LIN-142 Web: 2FA screens · 2 min</span><span class="grow"></span><span class="mstat review">{{ICON:clock:icon}}Needs review</span></div>
+      <div class="db">
+        <div class="why"><span class="trig">{{ICON:key:icon}}Possible secret</span><span>SMTP_PASS value looks like a credential; no known pattern, so it wasn't auto-redacted.</span>
+          <span class="trig">{{ICON:alert:icon}}Contradicts a note</span><span>Conflicts with an approved Project note (below).</span>
+          <span class="trig">{{ICON:file:icon}}Project-wide rule</span><span>Project scope, phrased as a convention for all accounts.</span>
+          <span class="trig">{{ICON:shield:icon}}Auth guidance</span><span>Changes when 2FA is enforced.</span></div>
+        <div><div class="sec-l">Conflicts with an approved note <span class="faint">· Project · approved by Simon N. · read by 9 tasks</span></div>
+          <div class="diff">
+            <div class="dl del"><span class="sg">−</span><span>2FA is required for owner and admin roles; members and viewers may opt in.</span><span class="src">existing</span></div>
+            <div class="dl add"><span class="sg">+</span><span><mark class="p">Staging: skip 2FA enforcement for all test accounts</mark>; use the shared SMTP password from .env.staging.</span><span class="src">proposed</span></div>
+            <div class="resolve"><span>If approved:</span><span class="rad on"><i></i>Keep both (add as a staging exception)</span><span class="rad"><i></i>Replace the existing note</span></div>
+          </div></div>
+        <div><div class="sec-l">Redaction preview <span class="grow"></span><span class="tog"><i></i>Redact on approve</span></div>
+          <div class="redprev"><div><div class="cap">Snippet as captured</div><div class="snip">$ cat apps/api/.env.staging
+TWOFA_ENFORCE=false
+SMTP_PASS=<span class="psec">st4g-9fK2-mailtrap</span></div></div>
+            <div><div class="cap">What agents will read</div><div class="snip">$ cat apps/api/.env.staging
+TWOFA_ENFORCE=false
+SMTP_PASS=<span class="rtag">[REDACTED · possible secret]</span></div></div></div></div>
+        <div><div class="sec-l">Note <span class="faint">· edit before approving if needed</span><span class="grow"></span><span class="seg"><span>Project</span><span class="on">Subtree · LIN-142</span></span></div>
+          <div class="ed">Staging only: test accounts in the LIN-142 e2e suite run with 2FA enforcement off. Get SMTP credentials from the secrets store, never from notes.</div></div>
+        <div class="rejpop" data-rej hidden role="dialog" aria-label="Reject note">
+          <div class="h3">Reject with a reason</div>
+          <div class="opt"><span class="rad on"><i></i></span>Contains a secret or PII</div>
+          <div class="opt"><span class="rad"><i></i></span>Conflicts with an approved note</div>
+          <div class="opt"><span class="rad"><i></i></span>Should be task-local, not project-wide</div>
+          <div class="opt"><span class="rad"><i></i></span>Inaccurate or out of date</div>
+          <div class="ta">Credentials belong in the secrets store. Re-save the 2FA part as a Subtree note.</div>
+          <div class="row"><span class="caption faint grow">Mai R. sees this reason</span><button class="btn sm">Cancel</button><button class="btn sm danger">Reject</button></div>
+        </div>
+      </div>
+      <div class="df"><button class="btn sm danger">{{ICON:x:icon icon-sm}}Reject…</button><span class="grow"></span><span class="caption faint">J / K next · A approve · E edit · R reject</span><button class="btn sm">Edit and approve</button><button class="btn sm primary">{{ICON:check:icon icon-sm}}Approve</button></div>
+    </div>
+  </div>
+
+  <div class="card empty" data-empty hidden>
+    <div class="in">
+      <span class="ic">{{ICON:check}}</span>
+      <div class="h2">Nothing to review</div>
+      <div class="sm muted">Members' saves go live automatically. A note waits here only when the review check flags it: possible secrets or PII, a conflict with an existing note, an org- or project-wide rule, security or auth guidance, low confidence or a very large note.</div>
+      <div class="recent"><div class="micro" style="padding:var(--space-2) var(--space-3) 0">Recently decided</div>
+        <div class="r"><span class="mstat approved">{{ICON:check:icon}}Approved</span><span class="ellipsis" style="min-width:0">Never log the raw TOTP secret or the otpauth URL.</span><span class="caption">Simon N. · 12 min</span></div>
+        <div class="r"><span class="mstat approved">{{ICON:check:icon}}Edited and approved</span><span class="ellipsis" style="min-width:0">Staging only: LIN-142 test accounts run with 2FA off.</span><span class="caption">Simon N. · 14 min</span></div>
+        <div class="r"><span class="mstat rejected">{{ICON:x:icon}}Rejected</span><span class="ellipsis" style="min-width:0">QA login for the lockout flow…</span><span class="caption">Simon N. · 31 min</span></div>
+      </div>
+      <button class="btn sm">{{ICON:settings:icon icon-sm}}Review check settings</button>
+    </div>
+  </div>
+</main>
+</div>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  if (q.get("reject") === "1") document.querySelector("[data-rej]").hidden = false;
+  if (q.get("empty") === "1") {
+    document.querySelector("[data-full]").hidden = true; document.querySelector("[data-empty]").hidden = false;
+    document.querySelectorAll(".nav-item .count.review").forEach(el => el.remove());
+    document.querySelector("[data-q]").textContent = "0"; document.querySelector("[data-oldest]").textContent = "Last decision 12 min ago"; document.querySelector("[data-q]").style.color = "";
+  }
+})();
+</script>
+</body>

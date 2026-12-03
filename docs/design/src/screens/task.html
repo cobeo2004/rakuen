@@ -1,0 +1,187 @@
+<!--title:Task · Web: 2FA screens-->
+<style>
+.td-grid { display: grid; grid-template-columns: 1fr 400px; gap: var(--space-5); flex: 1; min-height: 0; }
+.side { display: flex; flex-direction: column; gap: var(--space-4); min-height: 0; }
+.meta-row { display: flex; gap: var(--space-4); flex-wrap: wrap; font: var(--text-caption); color: var(--fg-tertiary); align-items: center; }
+.meta-row .mono { font: var(--text-mono-sm); color: var(--fg-secondary); }
+.logcard { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.log-tools { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.log-filter { display: flex; align-items: center; gap: var(--space-2); height: 28px; width: 220px; padding: 0 var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-inset); color: var(--fg-tertiary); font: var(--text-caption); }
+.follow { display: inline-flex; align-items: center; gap: var(--space-1-5); height: 28px; padding: 0 var(--space-2); border-radius: var(--radius-sm); font: var(--text-caption); color: var(--fg-tertiary); border: 1px solid var(--border-default); }
+.follow.on { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-subtle); }
+.logwrap { position: relative; flex: 1; min-height: 0; }
+.log { position: absolute; inset: 0; overflow-y: auto; background: var(--bg-inset); padding: var(--space-2) 0; }
+.log-line { display: grid; grid-template-columns: 44px 72px 56px 1fr; gap: var(--space-2); padding: 1px var(--space-4) 1px 0; font: var(--text-mono); color: var(--log-agent); }
+.log-line:hover { background: var(--bg-hover); }
+.log-line .ln { text-align: right; color: var(--fg-disabled); }
+.log-line .ts { color: var(--fg-tertiary); }
+.log-line .k { color: var(--fg-tertiary); }
+.log-line .msg { white-space: pre-wrap; word-break: break-word; }
+.log-line.tool .k, .log-line.tool .msg b { color: var(--log-tool); font-weight: 400; }
+.log-line.sys .msg { color: var(--log-system); }
+.log-line.warn .k, .log-line.warn .msg { color: var(--log-warn); }
+.log-line.err { background: color-mix(in srgb, var(--log-error) 8%, transparent); }
+.log-line.err .k, .log-line.err .msg { color: var(--log-error); }
+.log-line.ok .k { color: var(--status-succeeded); }
+.log-line.new { animation: enter var(--duration-base) var(--ease-enter); }
+@keyframes enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.log-group { margin: var(--space-1) var(--space-4) var(--space-1) 60px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); padding: var(--space-2) var(--space-3); font: var(--text-mono); color: var(--fg-secondary); }
+.log-group .add { color: var(--status-succeeded); } .log-group .del { color: var(--status-failed); }
+.jump { position: absolute; left: 50%; bottom: var(--space-4); transform: translateX(-50%); box-shadow: var(--shadow-md); border-radius: var(--radius-full); }
+.lpane, .dpane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.dbar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.dbar .seg span { gap: var(--space-1); }
+.who { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--text-body-sm); }
+.who .harness-logo { width: 20px; height: 20px; }
+.latency { display: inline-flex; align-items: center; gap: var(--space-1-5); font: var(--text-mono-sm); color: var(--fg-tertiary); }
+.stage { flex: 1; min-height: 0; background: var(--bg-inset); display: grid; place-items: center; padding: var(--space-4); }
+.frame { position: relative; width: 100%; max-height: 100%; aspect-ratio: 16 / 10; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border-default); }
+.frame img { width: 100%; height: 100%; object-fit: contain; display: block; background: var(--bg-canvas); }
+.frame.human { border: 2px solid var(--status-waiting); box-shadow: 0 0 0 4px color-mix(in srgb, var(--status-waiting) 18%, transparent); }
+.frame-tag { position: absolute; right: var(--space-3); top: var(--space-3); display: inline-flex; align-items: center; gap: var(--space-1-5); height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-full); background: var(--scrim); color: #fff; font: var(--text-caption); }
+.frame-tag .kbd { height: 18px; color: var(--fg-primary); }
+.frame-tag.capture { background: var(--status-waiting); color: var(--bg-canvas); }
+.frame-tag .rec { width: 8px; height: 8px; border-radius: var(--radius-full); background: currentColor; animation: pulse var(--duration-pulse) var(--ease-standard) infinite; }
+.pointer { position: absolute; left: 58%; top: 52%; width: 22px; height: 22px; fill: #fff; stroke: #000; stroke-width: 1.5; }
+.dfoot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-subtle); font: var(--text-body-sm); color: var(--fg-secondary); }
+.dfoot.human { background: color-mix(in srgb, var(--status-waiting) 8%, transparent); color: var(--fg-primary); }
+.dfoot.human > .icon { color: var(--status-waiting); }
+.thumb .lbl [data-mode] { margin-left: auto; }
+.composer { display: flex; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-subtle); align-items: center; }
+.composer .input { height: 36px; font: var(--text-body-sm); color: var(--fg-tertiary); }
+.pr .card-body { display: flex; flex-direction: column; gap: var(--space-3); }
+.checks { display: flex; flex-direction: column; gap: var(--space-1-5); font: var(--text-body-sm); }
+.checks .row { gap: var(--space-2); }
+.ok-i { color: var(--status-succeeded); } .pend-i { color: var(--status-waiting); }
+.diffstat { font: var(--text-mono-sm); } .diffstat .a { color: var(--status-succeeded); } .diffstat .d { color: var(--status-failed); }
+.ev-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-3); padding: var(--space-4); }
+.thumb { display: flex; flex-direction: column; gap: var(--space-1-5); }
+.shot { position: relative; aspect-ratio: 16 / 10; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border-default); background: #0e1116; }
+.shot .bar { height: 10px; background: #1b2028; display: flex; gap: 3px; align-items: center; padding: 0 5px; }
+.shot .bar i { width: 4px; height: 4px; border-radius: 50%; background: #3a4350; }
+.shot .mini { position: absolute; left: 50%; top: 56%; transform: translate(-50%, -50%); width: 44%; padding: 6px; border-radius: 4px; background: #161a21; border: 1px solid #262c36; display: flex; flex-direction: column; gap: 4px; }
+.shot .mini i { display: block; height: 5px; border-radius: 2px; background: #2a313b; }
+.shot .mini i.acc { background: var(--accent); }
+.shot .mini i.err { background: var(--status-failed); height: 3px; width: 70%; }
+.shot .mini .boxes { display: flex; gap: 2px; } .shot .mini .boxes i { flex: 1; height: 9px; background: #0b0d10; border: 1px solid #3a4350; }
+.shot .mini .boxes.err i { border-color: var(--status-failed); }
+.shot .tag { position: absolute; top: 14px; left: 6px; }
+.shot .dur { position: absolute; right: 6px; bottom: 6px; font: var(--text-mono-sm); background: var(--scrim); color: #fff; padding: 0 var(--space-1); border-radius: var(--radius-xs); }
+.shot .play { position: absolute; inset: 0; display: grid; place-items: center; }
+.shot .play span { width: 32px; height: 32px; border-radius: 50%; background: var(--scrim); display: grid; place-items: center; color: #fff; }
+.shot .play .icon { fill: currentColor; stroke: none; width: 14px; height: 14px; }
+.shot.is-live { border-color: color-mix(in srgb, var(--status-succeeded) 50%, transparent); }
+.thumb .lbl { font: var(--text-caption); display: flex; gap: var(--space-1-5); align-items: center; }
+.thumb .lbl .mono { font: var(--text-mono-sm); color: var(--fg-tertiary); }
+.claims { border-top: 1px solid var(--border-subtle); padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.claim { display: grid; grid-template-columns: 36px 1fr auto; gap: var(--space-2); align-items: center; font: var(--text-body-sm); }
+.claim .ac { font: var(--text-mono-sm); color: var(--fg-tertiary); }
+.claim .ids { font: var(--text-mono-sm); color: var(--fg-secondary); }
+.pill-live { display: inline-flex; align-items: center; gap: var(--space-1); height: 18px; padding: 0 var(--space-1-5); border-radius: var(--radius-full); background: var(--scrim); color: var(--status-succeeded); font: var(--text-micro); letter-spacing: var(--tracking-micro); }
+</style>
+<body>
+<div class="shell">
+{{SIDEBAR:trees}}
+{{TOPBAR:Acme Labs|rakuen|LIN-142|Web: 2FA screens}}
+<main class="main" style="gap:var(--space-4)">
+  <div class="row" style="align-items:flex-start">
+    <div class="grow">
+      <div class="row">{{H:cursor}}<span class="status running" data-mode="view">Running · turn 5</span><span class="status waiting" data-mode="control" hidden>Paused · human control</span><span class="role faint caption">Worker · depth 1</span></div>
+      <h1 class="h1" style="margin:var(--space-2) 0">Web: 2FA screens</h1>
+      <div class="meta-row"><span class="row">{{ICON:branch:icon icon-sm}}<span class="mono">rakuen/t-0193-2fa-screens</span></span><span class="row">{{ICON:monitor:icon icon-sm}}<span class="mono">ws-rakuen-01</span> desktop</span><span>parent <a href="tree.html" class="mono" style="color:var(--accent-text)">Captain · rakuen</a></span><span>17m 42s</span><span>{{U:184k|1.47|api}}</span><span>budget 400k tokens</span></div>
+    </div>
+    <button class="btn">{{ICON:external}}Pop out desktop</button>
+    <button class="btn">{{ICON:pause}}Pause</button>
+    <button class="btn danger">{{ICON:stop}}Stop</button>
+  </div>
+  <div class="td-grid">
+    <div class="card logcard">
+      <div class="tabs"><span class="tab" data-tab="log">Log <span class="n">312</span></span><span class="tab" data-tab="desktop">{{ICON:monitor:icon icon-sm}}Desktop <span class="dot" style="--c:var(--status-succeeded);width:6px;height:6px"></span></span><span class="tab">Tool calls <span class="n">141</span></span><span class="tab">Messages <span class="n">38</span></span><span class="tab">Errors <span class="n">1</span></span><span class="tab">Files changed <span class="n">9</span></span></div>
+      <div class="lpane" data-pane="log">
+      <div class="log-tools"><div class="log-filter">{{ICON:filter:icon icon-sm}}Filter log</div><span class="grow"></span><span class="caption faint">stream-json · seq 4,812</span><span class="follow on" id="follow">Following</span></div>
+      <div class="logwrap">
+        <div class="log" id="log" data-seq="312">
+          <div class="log-line sys"><span class="ln">291</span><span class="ts">14:02:51</span><span class="k">turn</span><span class="msg">turn 5 started · cursor-agent -p --resume 9f3c… · model auto</span></div>
+          <div class="log-line"><span class="ln">292</span><span class="ts">14:02:53</span><span class="k">agent</span><span class="msg">Reading the API contract from PR #48 before wiring the TOTP form.</span></div>
+          <div class="log-line tool"><span class="ln">293</span><span class="ts">14:02:54</span><span class="k">tool</span><span class="msg"><b>cg.refs</b>("verifyTotp") → 6 references in 3 files</span></div>
+          <div class="log-line tool"><span class="ln">294</span><span class="ts">14:02:55</span><span class="k">tool</span><span class="msg"><b>memory.read_notes</b>(scope="project") → 18 notes</span></div>
+          <div class="log-line"><span class="ln">295</span><span class="ts">14:03:08</span><span class="k">agent</span><span class="msg">Note says owners/admins must use 2FA, so the error state needs the lockout copy.</span></div>
+          <div class="log-line tool"><span class="ln">296</span><span class="ts">14:03:10</span><span class="k">tool</span><span class="msg"><b>edit</b> web/src/auth/TotpStep.tsx</span></div>
+          <div class="log-group"><span class="add">+ 86</span> <span class="del">− 12</span>  web/src/auth/TotpStep.tsx · OtpInput, attempts-left banner, recovery link</div>
+          <div class="log-line tool"><span class="ln">297</span><span class="ts">14:03:41</span><span class="k">tool</span><span class="msg"><b>shell</b> pnpm vitest run web/src/auth</span></div>
+          <div class="log-line ok"><span class="ln">298</span><span class="ts">14:03:58</span><span class="k">ok</span><span class="msg">✓ 23 tests passed (2.1s)</span></div>
+          <div class="log-line tool"><span class="ln">299</span><span class="ts">14:04:02</span><span class="k">tool</span><span class="msg"><b>shell</b> pnpm dev --port 5173 (background)</span></div>
+          <div class="log-line warn"><span class="ln">300</span><span class="ts">14:04:09</span><span class="k">warn</span><span class="msg">vite: port 5173 in use, using 5174</span></div>
+          <div class="log-line tool"><span class="ln">301</span><span class="ts">14:04:15</span><span class="k">tool</span><span class="msg"><b>evidence.screenshot</b>("totp-step") → shot_31</span></div>
+          <div class="log-line err"><span class="ln">302</span><span class="ts">14:04:31</span><span class="k">error</span><span class="msg">playwright: locator('text=attempts left') not found within 5000ms</span></div>
+          <div class="log-line"><span class="ln">303</span><span class="ts">14:04:33</span><span class="k">agent</span><span class="msg">The banner renders after the 401; waiting on the response instead of a fixed timeout.</span></div>
+          <div class="log-line tool"><span class="ln">304</span><span class="ts">14:04:50</span><span class="k">tool</span><span class="msg"><b>edit</b> web/e2e/two-factor.spec.ts</span></div>
+          <div class="log-line ok"><span class="ln">305</span><span class="ts">14:05:12</span><span class="k">ok</span><span class="msg">✓ two-factor.spec.ts · 4 passed</span></div>
+          <div class="log-line tool"><span class="ln">306</span><span class="ts">14:05:14</span><span class="k">tool</span><span class="msg"><b>evidence.screenshot</b>("totp-error-state") → shot_32</span></div>
+          <div class="log-line tool"><span class="ln">307</span><span class="ts">14:05:15</span><span class="k">tool</span><span class="msg"><b>evidence.record_start</b>("recovery-code-flow")</span></div>
+          <div class="log-line tool"><span class="ln">308</span><span class="ts">14:05:58</span><span class="k">tool</span><span class="msg"><b>evidence.record_stop</b>() → rec_7 (0:42)</span></div>
+          <div class="log-line tool"><span class="ln">309</span><span class="ts">14:06:01</span><span class="k">tool</span><span class="msg"><b>spawn_subtasks</b>([{title:"Evidence: Playwright run on desktop", agent:"claude"}])</span></div>
+          <div class="log-line tool"><span class="ln">310</span><span class="ts">14:06:03</span><span class="k">tool</span><span class="msg"><b>git</b> push origin rakuen/t-0193-2fa-screens → PR #49 updated</span></div>
+          <div class="log-line"><span class="ln">311</span><span class="ts">14:06:05</span><span class="k">agent</span><span class="msg">AC1 and AC2 have evidence. Writing the recovery-code test next.</span></div>
+          <div class="log-line tool"><span class="ln">312</span><span class="ts">14:06:07</span><span class="k">tool</span><span class="msg"><b>read</b> web/src/auth/RecoveryStep.tsx</span></div>
+        </div>
+        <button class="btn sm jump" id="jump" hidden>{{ICON:arrow-down:icon icon-sm}}<b>0</b> new lines · Jump to latest</button>
+      </div>
+      <div class="composer"><div class="input grow">Message this worker… (queues for next turn)</div><button class="btn" disabled title="Cursor CLI can't be steered mid-turn">Steer now</button><button class="btn primary">Queue</button></div>
+      </div>
+      <div class="dpane" data-pane="desktop">
+        <div class="dbar">
+          <span class="seg" role="radiogroup" aria-label="Desktop mode"><span data-mode-on="view">{{ICON:eye:icon icon-sm}}View</span><span data-mode-on="control">{{ICON:monitor:icon icon-sm}}Control</span></span>
+          <span class="who" data-mode="view">{{HL:cursor}}<span><b>Agent driving</b><span class="faint"> · Cursor CLI</span></span></span>
+          <span class="who human" data-mode="control" hidden><span class="avatar" style="background:var(--harness-gemini)">SN</span><span><b>You have control</b></span></span>
+          <span class="grow"></span>
+          <span class="latency" title="Round-trip input latency · frame rate · stream 1280×800"><span class="dot" style="--c:var(--status-succeeded);width:6px;height:6px"></span>38 ms · 24 fps</span>
+          <button class="btn primary sm" data-mode="view">{{ICON:monitor:icon icon-sm}}Take control</button>
+          <button class="btn sm" data-mode="control" hidden>Release control</button>
+          <button class="btn primary sm" data-mode="control" hidden>{{ICON:play:icon icon-sm}}Hand back to agent</button>
+        </div>
+        <div class="stage">
+          <div class="frame" data-frame>
+            <img src="{{IMG:assets/desktop-sample-app.png}}" alt="Workspace desktop ws-rakuen-01 showing the app under test">
+            <span class="frame-tag" data-mode="view">{{ICON:eye:icon icon-sm}}View only · your input isn't sent</span>
+            <span class="frame-tag capture" data-mode="control" hidden><span class="rec"></span>{{ICON:key:icon icon-sm}}Keyboard + mouse captured · <span class="kbd">Ctrl</span><span class="kbd">Alt</span><span class="kbd">Esc</span> to release</span>
+            <svg class="pointer" data-mode="control" hidden viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6 1.5L10 19z"/></svg>
+          </div>
+        </div>
+        <div class="dfoot" data-mode="view"><span class="faint">{{ICON:shield:icon icon-sm}}</span><span>Taking control pauses the agent at its next safe point (between tool calls). Owners and admins can take any tree; members only trees they started; viewers watch.</span></div>
+        <div class="dfoot human" data-mode="control" hidden>{{ICON:pause:icon icon-sm}}<span class="grow">Agent paused at turn 5 after <span class="mono">read RecoveryStep.tsx</span>. On hand-back it resumes with a summary of your session: 3 clicks, 14 keystrokes, 1 URL change.</span><span class="caption faint mono" style="font:var(--text-mono-sm)">audit · desktop.control.take · 14:07:12</span></div>
+      </div>
+    </div>
+    <div class="side">
+      <div class="card pr">
+        <div class="card-head">{{ICON:pr}}<span class="h3 grow">Linked pull request</span><a class="caption faint row" href="#">GitHub {{ICON:external:icon icon-sm}}</a></div>
+        <div class="card-body">
+          <div class="row"><span class="status cancelled">Draft</span><b class="sm">#49 Web: two-factor sign-in screens</b></div>
+          <div class="row caption faint"><span class="mono">rakuen/t-0193-2fa-screens → main</span><span class="grow"></span><span class="diffstat"><span class="a">+412</span> <span class="d">−38</span> · 9 files</span></div>
+          <div class="checks">
+            <div class="row"><span class="ok-i">{{ICON:check:icon icon-sm}}</span><span class="grow">ci / test-web</span><span class="caption faint">2m 14s</span></div>
+            <div class="row"><span class="pend-i">{{ICON:clock:icon icon-sm}}</span><span class="grow">yard/evidence</span><span class="caption" style="color:var(--status-waiting)">2 of 3 criteria</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="flex:1;min-height:0">
+        <div class="card-head">{{ICON:image}}<span class="h3 grow">Evidence</span><span class="caption faint">on <span class="mono">a41c9e2</span></span></div>
+        <div class="ev-grid">
+          <div class="thumb"><div class="shot is-live"><div class="bar"><i></i><i></i><i></i></div><div class="mini"><i style="width:60%"></i><div class="boxes"><i></i><i></i><i></i><i></i><i></i><i></i></div><i class="acc"></i></div><span class="tag pill-live">● LIVE</span></div><div class="lbl">{{ICON:monitor:icon icon-sm}}Desktop<span class="mono" data-mode="view">agent</span><span class="mono" data-mode="control" hidden style="color:var(--status-waiting)">you</span></div></div>
+          <div class="thumb"><div class="shot"><div class="bar"><i></i><i></i><i></i></div><div class="mini"><i style="width:60%"></i><div class="boxes"><i></i><i></i><i></i><i></i><i></i><i></i></div><i class="acc"></i></div></div><div class="lbl">{{ICON:camera:icon icon-sm}}totp-step<span class="mono">shot_31</span></div></div>
+          <div class="thumb"><div class="shot"><div class="bar"><i></i><i></i><i></i></div><div class="mini"><i style="width:60%"></i><div class="boxes err"><i></i><i></i><i></i><i></i><i></i><i></i></div><i class="err"></i><i class="acc"></i></div></div><div class="lbl">{{ICON:camera:icon icon-sm}}totp-error-state<span class="mono">shot_32</span></div></div>
+          <div class="thumb"><div class="shot"><div class="bar"><i></i><i></i><i></i></div><div class="mini"><i style="width:50%"></i><i></i><i class="acc"></i></div><div class="play"><span>{{ICON:play}}</span></div><span class="dur">0:42</span></div><div class="lbl">{{ICON:video:icon icon-sm}}recovery-code-flow<span class="mono">rec_7</span></div></div>
+        </div>
+        <div class="claims">
+          <div class="micro">Acceptance criteria → evidence</div>
+          <div class="claim"><span class="ac">AC1</span><span>Valid TOTP signs in</span><span class="row"><span class="ids">shot_31</span><span class="ok-i">{{ICON:check:icon icon-sm}}</span></span></div>
+          <div class="claim"><span class="ac">AC2</span><span>Wrong code shows attempts left</span><span class="row"><span class="ids">shot_32</span><span class="ok-i">{{ICON:check:icon icon-sm}}</span></span></div>
+          <div class="claim"><span class="ac">AC3</span><span>Recovery code signs in once</span><span class="row"><span class="ids">rec_7 · test pending</span><span class="pend-i">{{ICON:clock:icon icon-sm}}</span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+<script>window.LOG_QUEUE=[["tool","edit web/src/auth/RecoveryStep.tsx"],["agent","Recovery codes are single-use; asserting the second attempt fails."],["tool","shell pnpm playwright test two-factor.spec.ts -g recovery"],["ok","✓ recovery-code flow · 2 passed"],["tool","evidence.attach(\"playwright-trace.zip\", kind=\"trace\") → trace_4"]];</script>
+</body>

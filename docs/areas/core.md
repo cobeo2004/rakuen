@@ -15,6 +15,7 @@ Also in core, and tested:
 
 - `handDownBudget`, `debitBudget`, `assertCanSpawn`. MVP max depth is 2 (`MVP_MAX_DEPTH`).
 - `dedupeBySeq` keeps the first event for each `seq`.
+- `EVENT_TYPES` includes `chat.message` for a task-bound chat line (who spoke, the target, and whether it was queued or steered). Harness replies stay `turn.delta` and the other `turn.*` types.
 - `HARNESS_CAPABILITIES` for the five harness ids. Claude Code and Codex are the managers. Cursor cannot steer.
 - Branded ids (`orgId`, `taskId`, and the rest) reject an empty string.
 - `terminalMode` is read-write for owners, admins, and the member who started the tree. Viewers and other members are read-only.

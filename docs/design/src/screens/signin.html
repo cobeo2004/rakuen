@@ -1,0 +1,118 @@
+<!--title:Sign in-->
+<style>
+.auth { display: grid; grid-template-columns: 560px 1fr; height: 100vh; }
+.auth-aside { background: var(--bg-surface); border-right: 1px solid var(--border-subtle); padding: var(--space-10); display: flex; flex-direction: column; gap: var(--space-6); position: relative; overflow: hidden; }
+.auth-aside .tag { font: var(--text-display); max-width: 400px; margin: 0; }
+.auth-aside .tag em { font-style: normal; color: var(--accent-text); }
+.mini-tree { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-2); }
+.mini-node { display: flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-3); border: 1px solid var(--border-subtle); background: var(--bg-raised); border-radius: var(--radius-md); font: var(--text-body-sm); }
+.mini-node.d1 { margin-left: var(--space-6); } .mini-node.d2 { margin-left: var(--space-12); }
+.mini-node .progress { width: 64px; }
+.auth-main { display: grid; place-items: center; padding: var(--space-10); }
+.auth-card { width: 400px; display: flex; flex-direction: column; gap: var(--space-5); }
+.auth-card .card-body { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6); }
+.or { display: flex; align-items: center; gap: var(--space-3); color: var(--fg-tertiary); font: var(--text-caption); }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--border-subtle); }
+.link { color: var(--accent-text); font: var(--text-body-sm); font-weight: 500; }
+.otp { display: flex; gap: var(--space-2); }
+.otp input { width: 48px; height: 56px; text-align: center; font: 600 22px/28px var(--font-mono); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-inset); color: var(--fg-primary); }
+.otp input.filled { border-color: var(--border-strong); }
+.otp.error input { border-color: var(--status-failed); }
+.otp input:disabled { background: var(--bg-surface); border-color: var(--border-subtle); }
+.otp .gap { width: var(--space-2); }
+.check { display: flex; align-items: center; gap: var(--space-2); font: var(--text-body-sm); color: var(--fg-secondary); }
+.check .box { width: 16px; height: 16px; border-radius: var(--radius-xs); border: 1px solid var(--border-strong); display: grid; place-items: center; background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.step-icon { width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--accent-subtle); color: var(--accent-text); display: grid; place-items: center; }
+.step-icon .icon { width: 20px; height: 20px; }
+.foot { text-align: center; font: var(--text-caption); color: var(--fg-tertiary); }
+.err-text { color: var(--status-failed); font: var(--text-caption); display: flex; gap: var(--space-1-5); align-items: center; }
+</style>
+<body>
+<div class="auth">
+  <aside class="auth-aside">
+    <div class="brand" style="padding:0;height:auto" aria-label="Rakuen">{{BRAND:22}}</div>
+    <p class="tag">One captain. Many workers. <em>Every claim backed by evidence.</em></p>
+    <p class="muted" style="margin:0;max-width:420px">Orchestrate five coding harnesses from one task tree, with shared memory, a code graph and a desktop per workspace.</p>
+    <div class="row">{{H:claude}}{{H:codex}}{{H:cursor}}{{H:gemini}}{{H:opencode}}</div>
+    <div class="mini-tree" aria-hidden="true">
+      <div class="micro">Example tree</div>
+      <div class="mini-node">{{HC:claude}}<span class="grow">Captain · rakuen</span><span class="status running">Running</span></div>
+      <div class="mini-node d1">{{HC:codex}}<span class="grow">API: two-factor endpoints</span><span class="progress"><span style="width:72%"></span></span></div>
+      <div class="mini-node d2">{{HC:gemini}}<span class="grow">Tests: lockout cases</span><span class="status succeeded">Done</span></div>
+      <div class="mini-node d1">{{HC:cursor}}<span class="grow">Web: 2FA screens</span><span class="status waiting">Needs input</span></div>
+    </div>
+  </aside>
+  <main class="auth-main">
+    <!-- Step 1: password -->
+    <div class="auth-card" data-step="password">
+      <div><h1 class="h1">Sign in to Rakuen</h1><p class="muted sm" style="margin:var(--space-1) 0 0">Acme Labs workspace (example)</p></div>
+      <div class="card"><div class="card-body">
+        <button class="btn lg block">{{ICON:github}}Continue with GitHub</button>
+        <div class="or">or with email</div>
+        <div class="field"><label>Email</label><div class="input">simon@example.com</div></div>
+        <div class="field"><div class="row"><label class="grow">Password</label><a class="link" href="#">Forgot password?</a></div><div class="input"><span class="grow">••••••••••••••</span>{{ICON:eye:icon faint}}</div></div>
+        <button class="btn primary lg block">Continue</button>
+        <button class="btn lg block">{{ICON:key}}Sign in with a passkey</button>
+      </div></div>
+      <div class="foot">Owners and admins must use two-factor authentication.</div>
+    </div>
+
+    <!-- Step 2: TOTP -->
+    <div class="auth-card" data-step="totp" hidden>
+      <div class="step-icon">{{ICON:shield}}</div>
+      <div><h1 class="h1">Enter your 6-digit code</h1><p class="muted sm" style="margin:var(--space-1) 0 0">Open your authenticator app and enter the code for Rakuen · simon@example.com.</p></div>
+      <div class="card"><div class="card-body">
+        <div class="otp" role="group" aria-label="Authentication code">
+          <input class="filled" value="4" inputmode="numeric" maxlength="1"><input class="filled" value="8" maxlength="1"><input class="filled" value="2" maxlength="1"><span class="gap"></span><input class="filled" value="9" maxlength="1"><input maxlength="1" autofocus style="box-shadow:var(--ring-focus)"><input maxlength="1">
+        </div>
+        <label class="check"><span class="box">{{ICON:check:icon icon-sm}}</span>Trust this device for 30 days</label>
+        <button class="btn primary lg block" disabled>Verify</button>
+        <div class="row" style="justify-content:space-between"><a class="link" href="?step=recovery">Use a recovery code instead</a><a class="sm faint" href="?step=password">Back</a></div>
+      </div></div>
+      <div class="foot">Lost your device and your recovery codes? An org owner can reset 2FA for you.</div>
+    </div>
+
+    <!-- Step 2, error state -->
+    <div class="auth-card" data-step="totp-error" hidden>
+      <div class="step-icon">{{ICON:shield}}</div>
+      <div><h1 class="h1">Enter your 6-digit code</h1><p class="muted sm" style="margin:var(--space-1) 0 0">Open your authenticator app and enter the code for Rakuen · simon@example.com.</p></div>
+      <div class="card"><div class="card-body">
+        <div class="otp error" role="group" aria-label="Authentication code" aria-invalid="true">
+          <input value="4" maxlength="1"><input value="8" maxlength="1"><input value="2" maxlength="1"><span class="gap"></span><input value="9" maxlength="1"><input value="1" maxlength="1"><input value="7" maxlength="1">
+        </div>
+        <div class="err-text" role="alert">{{ICON:alert:icon icon-sm}}That code didn't match. Check your authenticator and try again.</div>
+        <label class="check"><span class="box">{{ICON:check:icon icon-sm}}</span>Trust this device for 30 days</label>
+        <button class="btn primary lg block">Verify</button>
+        <div class="row" style="justify-content:space-between"><a class="link" href="?step=recovery">Use a recovery code instead</a><a class="sm faint" href="?step=password">Back</a></div>
+      </div></div>
+      <div class="foot">Codes refresh every 30 seconds. Check your device clock if codes keep failing.</div>
+    </div>
+
+    <!-- Step 2, locked out (better-auth rate limit; N comes from config at runtime) -->
+    <div class="auth-card" data-step="lockout" hidden>
+      <div class="step-icon" style="background:color-mix(in srgb, var(--status-waiting) 14%, transparent);color:var(--status-waiting)">{{ICON:clock}}</div>
+      <div><h1 class="h1">Too many attempts</h1><p class="muted sm" style="margin:var(--space-1) 0 0">For your security, code entry is paused for simon@example.com.</p></div>
+      <div class="card"><div class="card-body">
+        <div class="banner warn" role="alert">{{ICON:clock:icon icon-sm}}<span>Too many attempts, try again in 12 minutes.</span></div>
+        <div class="otp" aria-disabled="true">
+          <input disabled maxlength="1"><input disabled maxlength="1"><input disabled maxlength="1"><span class="gap"></span><input disabled maxlength="1"><input disabled maxlength="1"><input disabled maxlength="1">
+        </div>
+        <button class="btn primary lg block" disabled>Verify</button>
+        <div class="row" style="justify-content:space-between"><a class="link" href="?step=recovery">Use a recovery code instead</a><a class="sm faint" href="?step=password">Back</a></div>
+      </div></div>
+      <div class="foot">Recovery codes still work while code entry is paused.</div>
+    </div>
+
+    <!-- Step 2b: recovery code -->
+    <div class="auth-card" data-step="recovery" hidden>
+      <div class="step-icon">{{ICON:key}}</div>
+      <div><h1 class="h1">Use a recovery code</h1><p class="muted sm" style="margin:var(--space-1) 0 0">Each recovery code works once. You'll be asked to set up 2FA again if fewer than 3 remain.</p></div>
+      <div class="card"><div class="card-body">
+        <div class="field"><label>Recovery code</label><div class="input mono">a7k2-9xq4-</div></div>
+        <button class="btn primary lg block">Verify and sign in</button>
+        <a class="link" href="?step=totp">Use authenticator code instead</a>
+      </div></div>
+    </div>
+  </main>
+</div>
+</body>

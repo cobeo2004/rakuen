@@ -6,7 +6,14 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/dist", "!docs/plan", "!docs/harnesses/cli-matrix.md"]
+    "includes": [
+      "**",
+      "!**/dist",
+      "!docs/plan",
+      "!docs/harnesses/cli-matrix.md",
+      "!docs/design",
+      "!apps/web/public/harness"
+    ]
   },
   "formatter": {
     "enabled": true,

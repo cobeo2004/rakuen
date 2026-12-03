@@ -14,6 +14,7 @@ export const EVENT_TYPES = [
   "pr.opened",
   "pr.updated",
   "status",
+  "chat.message",
 ] as const;
 
 export type EventType = (typeof EVENT_TYPES)[number];
