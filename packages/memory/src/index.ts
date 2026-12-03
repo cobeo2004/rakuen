@@ -1,5 +1,17 @@
 import { NotImplementedError } from "@rakuen/core";
 
+export {
+  type ClassifiedDraft,
+  classifyNote,
+  type MemoryAudit,
+  type MemoryNote,
+  MemoryService,
+  type NoteDraft,
+  type NoteSource,
+  type NoteStatus,
+  type NoteTrigger,
+} from "./review.js";
+
 export type MemoryKind = "note" | "decision" | "fact" | "recap";
 
 export interface MemoryRecord {

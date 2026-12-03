@@ -10,4 +10,4 @@ Tool groups that exist as names:
 
 `packages/memory` exports `MemoryPort` and `UnimplementedMemory`. `packages/codegraph` exports `CodeGraphPort` and `UnimplementedCodeGraph`. Neither stores anything. The note lifecycle (status, classifier, pending review) is specified in [Memory](../architecture/memory.md) and is not enforced yet. Postgres full-text search, pgvector, and a wrapped code-graph MCP are backlog B-17 and B-18.
 
-Workers are supposed to suggest notes and not accept them. The `Note` status enum in core already has `suggested`, `accepted`, and `rejected`. Nothing enforces that yet.
+`memory.read_notes` for an agent goes through `visibleToYardMcp`, which drops anything that is not `active`. Pending and rejected notes stay out of that read. Owners and admins approve or reject from `/api/memory/review`. The note statuses are `active`, `pending_review`, and `rejected`.

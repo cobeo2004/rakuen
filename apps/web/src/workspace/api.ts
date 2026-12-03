@@ -2,6 +2,7 @@ export interface WorkspaceAccess {
   role: "owner" | "admin" | "member" | "viewer";
   canSteer: boolean;
   canPauseRecording: boolean;
+  canRequestPause?: boolean;
   canControlTask: boolean;
   canTakeDesktop: boolean;
 }
@@ -75,29 +76,32 @@ export interface ChatPayload {
   events: TaskEventRow[];
 }
 
-function identity(): { role: string; user: string; org: string; name: string } {
+import { type YardActor, yardHeaders } from "../recording/api";
+
+export function workspaceActor(): YardActor & { name: string } {
   const params = new URLSearchParams(window.location.search);
-  const role = params.get("role") ?? "owner";
-  const user = params.get("user") ?? "user-simon";
-  const org = params.get("org") ?? "org-acme";
-  const name = params.get("name") ?? (role === "viewer" ? "Avery Q." : "Simon N.");
-  return { role, user, org, name };
+  const role = params.get("role");
+  const resolved = role === "admin" || role === "member" || role === "viewer" ? role : "owner";
+  return {
+    endpoint: "",
+    role: resolved,
+    userId: params.get("userId") ?? params.get("user") ?? "simon",
+    startedBy: params.get("startedBy") ?? undefined,
+    name: params.get("name") ?? (resolved === "viewer" ? "Avery Q." : "Simon N."),
+  };
 }
 
 function headers(): Headers {
-  const who = identity();
+  const who = workspaceActor();
   return new Headers({
-    "content-type": "application/json",
-    "x-rakuen-role": who.role,
-    "x-rakuen-user": who.user,
-    "x-rakuen-org": who.org,
+    ...yardHeaders(who, true),
     "x-rakuen-name": who.name,
   });
 }
 
 export function sessionKey(): string {
-  const who = identity();
-  return `${who.role}:${who.user}:${who.org}`;
+  const who = workspaceActor();
+  return `${who.role}:${who.userId}:${who.startedBy ?? ""}`;
 }
 
 export function taskIdFromLocation(): string {
@@ -141,18 +145,4 @@ export async function sendChat(
   });
   if (!response.ok) throw new Error(await errorMessage(response));
   return (await response.json()) as { messages: ChatMessage[]; events: TaskEventRow[] };
-}
-
-export function openEventStream(taskId: string, onEvent: () => void): () => void {
-  const who = identity();
-  const query = new URLSearchParams({ role: who.role, user: who.user, org: who.org });
-  const source = new EventSource(
-    `/api/tasks/${encodeURIComponent(taskId)}/events/stream?${query.toString()}`,
-  );
-  source.addEventListener("task-event", () => {
-    onEvent();
-  });
-  return () => {
-    source.close();
-  };
 }

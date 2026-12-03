@@ -71,8 +71,8 @@ export interface Note {
   id: string;
   projectId: ProjectId;
   body: string;
-  /** Workers suggest. The Captain accepts or rejects during the notes retro. */
-  status: "suggested" | "accepted" | "rejected";
+  /** `active` is readable. `pending_review` stays hidden from yard-mcp. */
+  status: "active" | "pending_review" | "rejected";
   authorTaskId: TaskId | null;
 }
 

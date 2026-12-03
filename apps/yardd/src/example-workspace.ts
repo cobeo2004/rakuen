@@ -7,7 +7,7 @@ export const EXAMPLE_ORG = orgId("org-acme");
 export const EXAMPLE_PROJECT = projectId("proj-rakuen");
 export const EXAMPLE_ROOT = taskId("task-captain");
 export const EXAMPLE_WEB = taskId("task-web");
-export const EXAMPLE_SIMON = userId("user-simon");
+export const EXAMPLE_SIMON = userId("simon");
 
 const budget: Budget = {
   inputTokens: 200_000,

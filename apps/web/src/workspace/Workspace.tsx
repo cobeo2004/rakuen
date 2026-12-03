@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { mountTerminalPane } from "../terminal/mount";
 import {
   type ChatTarget,
   loadChat,
   loadWorkspace,
-  openEventStream,
   sendChat,
   sessionKey,
   taskIdFromLocation,
+  workspaceActor,
 } from "./api";
 import { Composer, EventLog, MessageList, TargetButton, TargetPicker } from "./ChatPane";
 import { HarnessMark, Icon, initials } from "./icons";
@@ -30,12 +31,7 @@ import {
   widthsFor,
   writeLayout,
 } from "./layout";
-
-function clock(totalSeconds: number): string {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
+import { RecordingControls } from "./RecordingControls";
 
 function useViewportWidth(): number {
   const [width, setWidth] = useState(() => window.innerWidth);
@@ -65,7 +61,6 @@ export function Workspace() {
   });
   const [saved, setSaved] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
-  const [elapsed, setElapsed] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(
     () => new URLSearchParams(window.location.search).get("picker") === "1",
   );
@@ -74,6 +69,7 @@ export function Workspace() {
   const [hotHandle, setHotHandle] = useState<PaneId | null>(null);
   const [seenSeq, setSeenSeq] = useState(0);
   const panesRef = useRef<HTMLDivElement>(null);
+  const terminalRef = useRef<HTMLDivElement>(null);
   const [rowWidth, setRowWidth] = useState(0);
 
   const workspace = useQuery({
@@ -85,11 +81,6 @@ export function Workspace() {
     queryFn: () => loadChat(taskId),
     enabled: workspace.isSuccess,
   });
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     try {
@@ -108,13 +99,6 @@ export function Workspace() {
     setRowWidth(node.clientWidth);
     return () => observer.disconnect();
   }, []);
-
-  useEffect(() => {
-    if (!workspace.isSuccess) return;
-    return openEventStream(taskId, () => {
-      void queryClient.invalidateQueries({ queryKey: ["chat", taskId, who] });
-    });
-  }, [workspace.isSuccess, taskId, who, queryClient]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -147,6 +131,27 @@ export function Workspace() {
   const handleCount = Math.max(0, openPanes.length - 1);
   const available = Math.max(0, rowWidth - stripCount * STRIP_WIDTH - handleCount * HANDLE_WIDTH);
   const widths = widthsFor(openPanes, layout.fractions, available);
+  const terminalOpen = resolved.some((pane) => pane.id === "terminal" && pane.mode === "open");
+
+  useEffect(() => {
+    if (!terminalOpen || who.length === 0) return;
+    const node = terminalRef.current;
+    if (!node) return;
+    if (theme === "light") document.documentElement.dataset.theme = "light";
+    const actor = workspaceActor();
+    const endpoint = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`;
+    return mountTerminalPane(node, {
+      taskId,
+      endpoint,
+      role: actor.role,
+      userId: actor.userId,
+      startedBy: actor.startedBy ?? "simon",
+      displayName: actor.name,
+      workspaceLabel: workspace.data?.task
+        ? `${workspace.data.task.workspaceName} · ${workspace.data.task.shell}`
+        : "ws · sh",
+    });
+  }, [terminalOpen, taskId, theme, who, workspace.data?.task]);
 
   const targets = workspace.data?.targets ?? [];
   const selected =
@@ -349,8 +354,8 @@ export function Workspace() {
       <main className="ws-main">
         {workspace.isError ? (
           <p className="banner" role="alert">
-            The workspace API is not reachable ({workspace.error.message}). Start yardd with{" "}
-            <span className="mono">YARDD_WORKSPACE_DEV=1</span>.
+            The workspace API is not reachable ({workspace.error.message}). Start yardd on port
+            8787.
           </p>
         ) : null}
         <div className="ws-head">
@@ -368,27 +373,18 @@ export function Workspace() {
             </span>
           ) : null}
           <span className="grow" />
-          <span
-            className="rec-pill"
-            title="Recording terminal (asciinema cast) and desktop as task evidence. Secrets are redacted before storage. The capture itself lands with the terminal pane."
-          >
-            <span className="rd" />
-            <b>REC</b>
-            terminal + desktop
-            <span className="mono">{clock(elapsed)}</span>
-            {access?.canPauseRecording ? (
-              <button
-                type="button"
-                className="pill-act"
-                title="Pause recording (owners and admins). Server enforcement lands with the terminal pane."
-                onClick={() =>
-                  setNotice("Recording pause is enforced on the server with the terminal pane.")
-                }
-              >
-                <Icon name="pause" className="icon icon-sm" />
-              </button>
-            ) : null}
-          </span>
+          {task ? (
+            <RecordingControls
+              taskId={task.id}
+              canPause={access?.canPauseRecording === true}
+              canRequest={access?.canRequestPause === true}
+            />
+          ) : (
+            <span className="rec-pill">
+              <span className="rd" />
+              <b>REC</b>
+            </span>
+          )}
           {access?.role === "viewer" ? (
             <span className="role-chip">
               <Icon name="eye" className="icon icon-sm" />
@@ -536,48 +532,7 @@ export function Workspace() {
                       setLayout((current) => ({ ...current, focused: "terminal" }))
                     }
                   >
-                    <PaneHead
-                      icon="terminal"
-                      title="Terminal"
-                      meta={
-                        task
-                          ? `${task.workspaceName} · ${task.shell} · ${task.columns}×${task.rows}`
-                          : "waiting for yardd"
-                      }
-                      rec
-                      access={access}
-                      onMaximise={() =>
-                        setLayout((current) => ({
-                          ...current,
-                          preset: "focus",
-                          focused: "terminal",
-                        }))
-                      }
-                      onCollapse={() =>
-                        setLayout((current) => collapsePane(current, "terminal", breakpoint))
-                      }
-                    />
-                    <div className="term-body">
-                      <div className="gutter" aria-hidden="true" />
-                      <div className="term-mount" data-terminal-mount>
-                        <p className="mount-note">
-                          Terminal mounts here. The live PTY is the terminal pane.
-                        </p>
-                      </div>
-                    </div>
-                    <div className={`term-foot${access && !access.canSteer ? " ro" : ""}`}>
-                      <Icon
-                        name={access && !access.canSteer ? "lock" : "terminal"}
-                        className="icon icon-sm"
-                      />
-                      {!access
-                        ? "Connecting…"
-                        : access.canSteer
-                          ? `Typing as ${actorName} · every keystroke is attributed and recorded`
-                          : access.role === "viewer"
-                            ? "Read-only: output streams live; yardd rejects input from viewers. Copy still works."
-                            : "Read-only: output streams live; yardd rejects input without steer on this tree. Copy still works."}
-                    </div>
+                    <div className="term-mount" data-terminal-mount ref={terminalRef} />
                   </section>
                 ) : null}
                 {pane.id === "chat" ? (

@@ -7,5 +7,10 @@
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
   "include": ["src"],
-  "references": [{ "path": "../../packages/core" }, { "path": "../../packages/adapters/fake" }]
+  "references": [
+    { "path": "../../packages/core" },
+    { "path": "../../packages/adapters/fake" },
+    { "path": "../../packages/memory" },
+    { "path": "../../packages/workspaces/docker" }
+  ]
 }

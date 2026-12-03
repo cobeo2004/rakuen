@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
-  AuthPolicy,
-  AuthPrincipal,
+  Actor,
   Bus,
   HarnessAdapter,
   HarnessId,
@@ -11,7 +10,7 @@ import type {
   TaskId,
   Workspace,
 } from "@rakuen/core";
-import { workspaceId } from "@rakuen/core";
+import { terminalMode, workspaceId } from "@rakuen/core";
 import { harnessLabel } from "./chat-view.js";
 import type { SessionBook } from "./sessions.js";
 
@@ -36,7 +35,9 @@ export interface SendChatInput {
   targetTaskId: TaskId;
   text: string;
   mode: ChatMode;
-  principal: AuthPrincipal;
+  actor: Actor;
+  /** Server-side starter for the tree, when the store knows it. */
+  treeStartedBy?: string;
   actorName: string;
 }
 
@@ -64,7 +65,6 @@ export class ChatService {
   constructor(
     private readonly store: Store,
     private readonly bus: Bus,
-    private readonly auth: AuthPolicy,
     private readonly harnesses: HarnessRegistry,
     private readonly sessions: SessionBook,
   ) {}
@@ -76,13 +76,11 @@ export class ChatService {
 
     const open = await this.store.getTask(input.taskId);
     if (!open) throw new ChatError(404, "task not found");
-    const allowed = await this.auth.authorize(input.principal, "run", {
-      resource: "task",
-      orgId: open.orgId,
-      projectId: open.projectId,
-      taskId: open.id,
-    });
-    if (!allowed) {
+    const startedBy = input.treeStartedBy ?? input.actor.startedBy;
+    if (
+      terminalMode({ role: input.actor.role, userId: input.actor.userId, startedBy }) !==
+      "read-write"
+    ) {
       throw new ChatError(403, "steer is required to message the captain or a worker");
     }
 
@@ -118,7 +116,7 @@ export class ChatService {
     const userPayload = {
       speaker: "user",
       text,
-      actorUserId: input.principal.userId ?? "",
+      actorUserId: input.actor.userId,
       actorName: input.actorName,
       targetTaskId: target.id,
       targetTitle: target.title,

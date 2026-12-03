@@ -1,7 +1,6 @@
 import { FakeHarness } from "@rakuen/adapter-fake";
 import type {
-  AuthPolicy,
-  AuthPrincipal,
+  Actor,
   Bus,
   HarnessAdapter,
   HarnessCapabilities,
@@ -15,7 +14,7 @@ import type {
   Usage,
   Workspace,
 } from "@rakuen/core";
-import { HARNESS_CAPABILITIES, taskId } from "@rakuen/core";
+import { HARNESS_CAPABILITIES, taskId, terminalMode } from "@rakuen/core";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { ChatError, type ChatMode, ChatService, type HarnessRegistry } from "./chat.js";
@@ -29,10 +28,8 @@ import {
   seedExampleWorkspace,
 } from "./example-workspace.js";
 import { MemoryBus, MemoryStore } from "./memory.js";
+import { actorFromHeaders } from "./recording-routes.js";
 import { SessionBook } from "./sessions.js";
-import { accessFlags, WorkspaceRolePolicy } from "./workspace-auth.js";
-
-type Vars = { principal: AuthPrincipal | null; actorName: string };
 
 class MapHarnessRegistry implements HarnessRegistry {
   constructor(private readonly adapters: ReadonlyMap<string, HarnessAdapter>) {}
@@ -77,10 +74,23 @@ export class ReportingHarness implements HarnessAdapter {
 export interface WorkspaceAppOptions {
   store?: Store;
   bus?: Bus;
-  auth?: AuthPolicy;
   harnesses?: HarnessRegistry;
   sessions?: SessionBook;
+  /** task id → user id who started that tree. */
+  starters?: ReadonlyMap<string, string>;
   seed?: boolean;
+}
+
+export function accessFlags(role: OrgRole, canSteer: boolean) {
+  const staff = role === "owner" || role === "admin";
+  return {
+    role,
+    canSteer,
+    canPauseRecording: staff,
+    canRequestPause: role === "member" && canSteer,
+    canControlTask: role !== "viewer",
+    canTakeDesktop: canSteer,
+  };
 }
 
 function devHarnesses(): MapHarnessRegistry {
@@ -94,39 +104,6 @@ function devHarnesses(): MapHarnessRegistry {
     adapters.set(id, new ReportingHarness(id, capabilities, fake));
   }
   return new MapHarnessRegistry(adapters);
-}
-
-function headerRecord(headers: Record<string, string>): Record<string, string | undefined> {
-  const out: Record<string, string | undefined> = {};
-  for (const [key, value] of Object.entries(headers)) out[key.toLowerCase()] = value;
-  return out;
-}
-
-function isRole(value: string | undefined): value is OrgRole {
-  return value === "owner" || value === "admin" || value === "member" || value === "viewer";
-}
-
-function devHeaders(
-  auth: AuthPolicy,
-  headers: Record<string, string | undefined>,
-  query: { role?: string; user?: string; org?: string },
-): Record<string, string | undefined> {
-  if (auth.id !== "workspace-dev-auth") return headers;
-  return {
-    ...headers,
-    "x-rakuen-role": headers["x-rakuen-role"] ?? query.role,
-    "x-rakuen-user": headers["x-rakuen-user"] ?? query.user,
-    "x-rakuen-org": headers["x-rakuen-org"] ?? query.org,
-  };
-}
-
-function taskRef(task: Task) {
-  return {
-    resource: "task" as const,
-    orgId: task.orgId,
-    projectId: task.projectId,
-    taskId: task.id,
-  };
 }
 
 const FINISHED = new Set(["succeeded", "failed", "cancelled"]);
@@ -171,21 +148,20 @@ function targetView(
 }
 
 interface LoadedTask {
-  principal: AuthPrincipal;
+  actor: Actor;
   task: Task;
   role: OrgRole;
   canSteer: boolean;
+  treeStartedBy?: string;
 }
 
 async function loadTask(
-  c: { get: (key: "principal") => AuthPrincipal | null; req: { param: (name: string) => string } },
+  c: { req: { header(name: string): string | undefined; param(name: string): string } },
   store: Store,
-  auth: AuthPolicy,
+  starters: ReadonlyMap<string, string>,
 ): Promise<LoadedTask | Response> {
-  const principal = c.get("principal");
-  if (!principal) return Response.json({ error: "authentication required" }, { status: 401 });
-  const role = principal.roles[0];
-  if (!isRole(role)) return Response.json({ error: "authentication required" }, { status: 401 });
+  const actor = actorFromHeaders({ get: (name) => c.req.header(name) });
+  if (!actor) return Response.json({ error: "authentication required" }, { status: 401 });
   let id: ReturnType<typeof taskId>;
   try {
     id = taskId(c.req.param("taskId"));
@@ -194,20 +170,21 @@ async function loadTask(
   }
   const task = await store.getTask(id);
   if (!task) return Response.json({ error: "task not found" }, { status: 404 });
-  const canRead = await auth.authorize(principal, "read", taskRef(task));
-  if (!canRead) return Response.json({ error: "forbidden" }, { status: 403 });
-  const canSteer = await auth.authorize(principal, "run", taskRef(task));
-  return { principal, task, role, canSteer };
+  const treeStartedBy = starters.get(task.rootId) ?? starters.get(task.id);
+  const canSteer =
+    terminalMode({
+      role: actor.role,
+      userId: actor.userId,
+      startedBy: treeStartedBy ?? actor.startedBy,
+    }) === "read-write";
+  return { actor, task, role: actor.role, canSteer, treeStartedBy };
 }
 
 /**
- * Health routes plus the task workspace API.
- * `createApp` does not mount this. `YARDD_WORKSPACE_DEV=1` does, with the
- * header role policy and the fake harness behind the real capability flags.
+ * Task chat routes. Role comes from `actorFromHeaders`, the same stand-in the
+ * recording routes use. Steer uses `terminalMode`.
  */
-export async function createWorkspaceApp(
-  options: WorkspaceAppOptions = {},
-): Promise<Hono<{ Variables: Vars }>> {
+export async function createWorkspaceApp(options: WorkspaceAppOptions = {}): Promise<Hono> {
   const store = options.store ?? new MemoryStore();
   const bus = options.bus ?? new MemoryBus();
   const sessions = options.sessions ?? new SessionBook();
@@ -216,27 +193,15 @@ export async function createWorkspaceApp(
     if (!(store instanceof MemoryStore)) throw new Error("example seed requires MemoryStore");
     await seedExampleWorkspace(store, sessions);
   }
-  const auth =
-    options.auth ?? new WorkspaceRolePolicy(options.seed ? exampleStarters() : new Map());
-  const chat = new ChatService(store, bus, auth, harnesses, sessions);
-  const app = new Hono<{ Variables: Vars }>();
+  const starters = options.starters ?? (options.seed ? exampleStarters() : new Map());
+  const chat = new ChatService(store, bus, harnesses, sessions);
+  const app = new Hono();
 
   app.get("/health", (c) => c.json({ ok: true, service: "yardd" }));
   app.get("/ready", (c) => c.json({ ok: true, service: "yardd", ready: true }));
 
-  app.use("/api/*", async (c, next) => {
-    const headers = devHeaders(auth, headerRecord(c.req.header()), {
-      role: c.req.query("role"),
-      user: c.req.query("user"),
-      org: c.req.query("org"),
-    });
-    c.set("principal", await auth.authenticate(headers));
-    c.set("actorName", headers["x-rakuen-name"] ?? "Simon N.");
-    await next();
-  });
-
   app.get("/api/tasks/:taskId/workspace", async (c) => {
-    const loaded = await loadTask(c, store, auth);
+    const loaded = await loadTask(c, store, starters);
     if (loaded instanceof Response) return loaded;
     const org = await store.getOrg(loaded.task.orgId);
     const project = await store.getProject(loaded.task.projectId);
@@ -270,7 +235,7 @@ export async function createWorkspaceApp(
   });
 
   app.get("/api/tasks/:taskId/chat", async (c) => {
-    const loaded = await loadTask(c, store, auth);
+    const loaded = await loadTask(c, store, starters);
     if (loaded instanceof Response) return loaded;
     const events = await store.listEvents(loaded.task.id);
     const tasks = await treeTasks(store, loaded.task);
@@ -284,7 +249,7 @@ export async function createWorkspaceApp(
   });
 
   app.get("/api/tasks/:taskId/events", async (c) => {
-    const loaded = await loadTask(c, store, auth);
+    const loaded = await loadTask(c, store, starters);
     if (loaded instanceof Response) return loaded;
     const after = c.req.query("afterSeq");
     const afterSeq = after === undefined ? undefined : Number(after);
@@ -298,7 +263,7 @@ export async function createWorkspaceApp(
   });
 
   app.post("/api/tasks/:taskId/chat", async (c) => {
-    const loaded = await loadTask(c, store, auth);
+    const loaded = await loadTask(c, store, starters);
     if (loaded instanceof Response) return loaded;
     const body: unknown = await c.req.json().catch(() => null);
     if (!body || typeof body !== "object") return c.json({ error: "expected a JSON object" }, 400);
@@ -320,8 +285,9 @@ export async function createWorkspaceApp(
         targetTaskId: target,
         text,
         mode,
-        principal: loaded.principal,
-        actorName: c.get("actorName"),
+        actor: loaded.actor,
+        treeStartedBy: loaded.treeStartedBy,
+        actorName: c.req.header("x-rakuen-name") ?? loaded.actor.userId,
       });
     } catch (error) {
       if (error instanceof ChatError) return c.json({ error: error.message }, error.status);
@@ -337,7 +303,7 @@ export async function createWorkspaceApp(
   });
 
   app.get("/api/tasks/:taskId/events/stream", async (c) => {
-    const loaded = await loadTask(c, store, auth);
+    const loaded = await loadTask(c, store, starters);
     if (loaded instanceof Response) return loaded;
     const task = loaded.task;
     return streamSSE(c, async (stream) => {

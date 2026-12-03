@@ -164,6 +164,22 @@
   color: var(--status-failed);
 }
 
+.banner.pause {
+  flex-basis: 100%;
+  background: color-mix(in srgb, var(--status-waiting) 12%, transparent);
+  color: var(--fg-secondary);
+}
+
+.reason {
+  height: 28px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  color: var(--fg-primary);
+  padding: 0 var(--space-2);
+  font: var(--text-caption);
+}
+
 .notice {
   background: var(--bg-overlay);
   color: var(--fg-secondary);
@@ -605,9 +621,17 @@
 }
 
 .term-mount {
-  display: grid;
-  place-items: center;
-  padding: var(--space-4);
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
+
+.term-mount > section {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
 }
 
 .mount-note {

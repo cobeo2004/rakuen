@@ -29,7 +29,8 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
 ## Architecture
 
 - [Overview](architecture/overview.md)
-- [Memory API](architecture/memory.md). Note status, review, and terminal-recording pause. Not implemented yet.
+- [Memory API](architecture/memory.md). Note status, the review queue, and terminal recording pause. Implemented in memory, core, and yardd. Desktop pixel capture is not wired yet.
+- Live terminal: `openPty` on the Docker workspace, a yardd websocket, and `mountTerminalPane` in the web app. Recording and memory review are still the page above.
 
 ## Areas
 

@@ -1,13 +1,12 @@
 import { FakeHarness } from "@rakuen/adapter-fake";
 import type { HarnessId, NormalizedEvent, StartTurnRequest, Workspace } from "@rakuen/core";
-import { HARNESS_CAPABILITIES, orgId, projectId, taskId, userId } from "@rakuen/core";
+import { HARNESS_CAPABILITIES, orgId, projectId, taskId } from "@rakuen/core";
 import { describe, expect, it } from "vitest";
 import type { HarnessRegistry } from "../src/chat.ts";
 import { projectChat } from "../src/chat-view.ts";
 import { MemoryBus, MemoryStore } from "../src/memory.ts";
 import { SessionBook } from "../src/sessions.ts";
 import { createWorkspaceApp, ReportingHarness } from "../src/workspace-app.ts";
-import { WorkspaceRolePolicy } from "../src/workspace-auth.ts";
 
 const org = orgId("org-test");
 const project = projectId("proj-test");
@@ -86,27 +85,26 @@ async function setup(options: { harness: HarnessId; starter: string; running?: b
       return new ReportingHarness(id, HARNESS_CAPABILITIES[id], inner);
     },
   };
-  const starters = new Map([
-    [root, userId(options.starter)],
-    [worker, userId(options.starter)],
+  const starters = new Map<string, string>([
+    [root, options.starter],
+    [worker, options.starter],
   ]);
   const app = await createWorkspaceApp({
     store,
     bus,
-    auth: new WorkspaceRolePolicy(starters),
     harnesses: registry,
     sessions,
+    starters,
     seed: false,
   });
   return { app, store, inner, seen };
 }
 
-function headers(role: string, user = "user-simon"): Record<string, string> {
+function headers(role: string, user = "simon"): Record<string, string> {
   return {
     "content-type": "application/json",
     "x-rakuen-role": role,
     "x-rakuen-user": user,
-    "x-rakuen-org": org,
     "x-rakuen-name": "Simon N.",
   };
 }
@@ -115,7 +113,7 @@ function send(
   app: Awaited<ReturnType<typeof createWorkspaceApp>>,
   role: string,
   body: { text: string; targetTaskId: string; mode: "queue" | "steer" },
-  user = "user-simon",
+  user = "simon",
 ) {
   return app.request(`/api/tasks/${worker}/chat`, {
     method: "POST",
@@ -126,7 +124,7 @@ function send(
 
 describe("task chat", () => {
   it("rejects a viewer and a member who did not start the tree", async () => {
-    const { app, store } = await setup({ harness: "cursor", starter: "user-mai" });
+    const { app, store } = await setup({ harness: "cursor", starter: "mai" });
     const viewer = await send(app, "viewer", {
       text: "hello",
       targetTaskId: worker,
@@ -137,7 +135,7 @@ describe("task chat", () => {
       app,
       "member",
       { text: "hello", targetTaskId: worker, mode: "queue" },
-      "user-other",
+      "other",
     );
     expect(member.status).toBe(403);
     expect(await store.listEvents(worker)).toEqual([]);
@@ -146,12 +144,12 @@ describe("task chat", () => {
   });
 
   it("resumes the worker by the explicit session id and records the reply", async () => {
-    const { app, store, inner, seen } = await setup({ harness: "cursor", starter: "user-mai" });
+    const { app, store, inner, seen } = await setup({ harness: "cursor", starter: "mai" });
     const response = await send(
       app,
       "member",
       { text: "Check the focus ring", targetTaskId: worker, mode: "queue" },
-      "user-mai",
+      "mai",
     );
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
@@ -171,7 +169,7 @@ describe("task chat", () => {
       body.messages.some((message) => message.queued && message.text === "Check the focus ring"),
     ).toBe(true);
     const log = await app.request(`/api/tasks/${worker}/events`, {
-      headers: headers("member", "user-mai"),
+      headers: headers("member", "mai"),
     });
     expect(log.status).toBe(200);
     const listed = (await log.json()) as { events: { type: string }[] };
@@ -181,7 +179,7 @@ describe("task chat", () => {
   });
 
   it("refuses to steer a harness that cannot, and steers one that can", async () => {
-    const cursor = await setup({ harness: "cursor", starter: "user-simon" });
+    const cursor = await setup({ harness: "cursor", starter: "simon" });
     const refused = await send(cursor.app, "owner", {
       text: "now",
       targetTaskId: worker,
@@ -192,7 +190,7 @@ describe("task chat", () => {
     expect(cursor.inner.steers).toEqual([]);
     expect(await cursor.store.listEvents(worker)).toEqual([]);
 
-    const claude = await setup({ harness: "claude-code", starter: "user-simon" });
+    const claude = await setup({ harness: "claude-code", starter: "simon" });
     const steered = await send(claude.app, "admin", {
       text: "use the generic copy",
       targetTaskId: worker,
@@ -207,7 +205,7 @@ describe("task chat", () => {
   });
 
   it("does not message a finished worker", async () => {
-    const { app } = await setup({ harness: "cursor", starter: "user-simon", running: false });
+    const { app } = await setup({ harness: "cursor", starter: "simon", running: false });
     const response = await send(app, "owner", {
       text: "again",
       targetTaskId: worker,
