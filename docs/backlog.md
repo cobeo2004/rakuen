@@ -739,18 +739,20 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W5: evidence
 - **Labels:** `lane:design`, `lane:platform`
 - **Dependencies:** B-06, B-17, B-18, B-28, B-29, B-33, B-36
+- **GitHub:** [#39](https://github.com/cobeo2004/rakuen/issues/39)
+- **Status:** wave 1 in review on `team/web-screens`: every screen on a typed router with fake data behind `DashboardData` (see [Web](areas/web.md) and the [handoff](design/B-38-handoff.md)). Wave 2 is real sign-in, the yardd-backed data source with a tree-level stream, and the `cg.*` data.
 
 **Goal.** Build the dashboard screens in `apps/web` from the design spec. This sits in W5 because the task detail includes evidence and the pull-request link. Sign-in depends on the W4 auth work. The stack (React 19, Vite, Tailwind v4, TanStack Query) and the token theme are already in the app; this issue is the screens.
 
 **Acceptance criteria**
 
-- [ ] Sign-in, including the TOTP step for owners and admins.
-- [ ] Org and project overview for a member of more than one org.
-- [ ] Live task tree that updates from the yard event stream.
-- [ ] Task detail with the log stream, evidence (screenshot, recording, test log), and a link to the pull request.
-- [ ] A memory view and a code-graph view reading the `memory.*` and `cg.*` data.
-- [ ] Colours, type, spacing, and radii come from `apps/web/src/styles/tokens.css`. No second palette.
-- [ ] Empty, running, waiting-on-the-user, and pull-request-with-evidence states from B-06 are represented where that design note exists.
+- [ ] Sign-in, including the TOTP step for owners and admins. _Wave 1: all five steps as local UI state. Wave 2: better-auth (B-27, B-29)._
+- [x] Org and project overview for a member of more than one org. _Fixture `me` has two orgs; the org switcher lists both._
+- [ ] Live task tree that updates from the yard event stream. _Wave 1: updates from the fake `TreeEventSource`, deduped by `seq`. Wave 2: the yardd tree stream._
+- [x] Task detail with the log stream, evidence (screenshot, recording, test log), and a link to the pull request. _On fixtures until the evidence route lands._
+- [ ] A memory view and a code-graph view reading the `memory.*` and `cg.*` data. _Wave 1: both views on fixtures. Wave 2: `/api/memory/notes` and the `cg.*` routes (B-18)._
+- [x] Colours, type, spacing, and radii come from `apps/web/src/styles/tokens.css`. No second palette.
+- [x] Empty, running, waiting-on-the-user, and pull-request-with-evidence states from B-06 are represented where that design note exists. _`?state=empty|running|waiting|pr`._
 
 ### B-40 — Click-through live desktop control from the dashboard
 
