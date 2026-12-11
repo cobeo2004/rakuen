@@ -87,7 +87,7 @@ function toolResultText(content: unknown): unknown {
 }
 
 /**
- * Direct CLI: `claude -p <prompt> --output-format stream-json --verbose`,
+ * Direct CLI: `claude -p --output-format stream-json --verbose … -- <prompt>`,
  * `--session-id <uuid>` on the first turn and `--resume <id>` after.
  * Manager-capable. Mid-turn `steer` is a later issue.
  */
@@ -113,7 +113,10 @@ export class ClaudeCodeAdapter extends StreamJsonCliAdapter {
   }
 
   protected buildArgv(req: StartTurnRequest, ctx: TurnContext): string[] {
-    const argv = ["-p", req.prompt, "--output-format", "stream-json", "--verbose"];
+    // `-p` is a boolean flag; the prompt is positional. It goes last, after
+    // `--`, so task text that starts with `-` is never read as an option and
+    // variadic flags such as `--mcp-config` cannot swallow it.
+    const argv = ["-p", "--output-format", "stream-json", "--verbose"];
     if (req.sessionId === undefined) {
       ctx.sessionId = this.newSessionId();
       argv.push("--session-id", ctx.sessionId);
@@ -128,6 +131,7 @@ export class ClaudeCodeAdapter extends StreamJsonCliAdapter {
     if (this.allowedTools.length > 0) argv.push("--allowedTools", this.allowedTools.join(","));
     if (req.model !== undefined) argv.push("--model", req.model);
     if (req.effort !== undefined) argv.push("--effort", req.effort);
+    argv.push("--", req.prompt);
     return argv;
   }
 

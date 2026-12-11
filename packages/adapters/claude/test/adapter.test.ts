@@ -83,13 +83,8 @@ describe("argv", () => {
     expect(call?.cmd).toBe("claude");
     expect(call?.opts.cwd).toBe("/workspace/repo");
     const argv = call?.args ?? [];
-    expect(argv.slice(0, 5)).toEqual([
-      "-p",
-      "Summarise the readme",
-      "--output-format",
-      "stream-json",
-      "--verbose",
-    ]);
+    expect(argv.slice(0, 4)).toEqual(["-p", "--output-format", "stream-json", "--verbose"]);
+    expect(argv.slice(-2)).toEqual(["--", "Summarise the readme"]);
     expect(flag(argv, "--session-id")).toBe(FIRST_SESSION);
     expect(argv).not.toContain("--resume");
     expect(flag(argv, "--permission-mode")).toBe("acceptEdits");
@@ -98,6 +93,16 @@ describe("argv", () => {
     expect(argv).not.toContain("--effort");
     expect(argv).not.toContain("--allowedTools");
     expect(argv).not.toContain("--dangerously-skip-permissions");
+  });
+
+  it("puts a prompt that starts with -- after the -- separator, never as a flag", async () => {
+    const { spawner, adapter } = setup("success.jsonl");
+    await collect(adapter.startTurn(ws, req({ prompt: "--help --model=x" })));
+    const argv = spawner.calls[0]?.args ?? [];
+    expect(argv.slice(-2)).toEqual(["--", "--help --model=x"]);
+    expect(argv.indexOf("--help --model=x")).toBe(argv.length - 1);
+    expect(argv.filter((arg) => arg === "--")).toHaveLength(1);
+    expect(argv).not.toContain("--model");
   });
 
   it("generates a UUID session id when none is injected", async () => {
@@ -338,6 +343,23 @@ describe("failures", () => {
 });
 
 describe("usage", () => {
+  it("records usage and the run when the consumer stops at turn.completed", async () => {
+    const { adapter } = setup("success.jsonl");
+    let runId = "";
+    for await (const event of adapter.startTurn(ws, req())) {
+      if (event.type === "turn.completed") {
+        runId = String(event.payload.runId);
+        break;
+      }
+    }
+    expect(adapter.runResult(runId)).toMatchObject({ runId, status: "completed" });
+    expect(adapter.usage({ runId, status: "completed" })).toMatchObject({
+      inputTokens: 150,
+      outputTokens: 42,
+      costUsd: 0.0123,
+    });
+  });
+
   it("maps the result line: input/output tokens, total_cost_usd, and the model", async () => {
     const { adapter } = setup("success.jsonl");
     const events = await collect(adapter.startTurn(ws, req()));

@@ -40,8 +40,8 @@ The base owns the rest:
 - `turn.started` is always first. It is emitted with the first mapped line, so the CLI's init data (session id, model, MCP names) lands in its payload. If nothing maps, it is emitted before the failure.
 - `turn.completed` needs a clean result and exit 0. Otherwise `turn.failed` with a typed `reason`: `interrupted`, `empty` (exit 0, nothing mapped), `error` (CLI error result), `exit` (non-zero exit or signal), `no-result` (events but no final result), `invalid-output` (only with `invalidLines: "fail"`), `spawn`, or `config`. Failures carry `exitCode`, `signal`, and a redacted stderr tail.
 - Non-JSON stdout lines are ignored by default and never crash the turn. A `mapLine` that throws is treated the same way.
-- `interrupt(runId)` sends SIGTERM to the child; the stream ends with `turn.failed` reason `interrupted`. Unknown or finished run ids are a no-op. `runningRunIds()` lets a controller interrupt before the CLI prints anything. A consumer that stops reading early also kills the child.
-- `usage(run)` returns the usage recorded when the run finished (completed, failed, or interrupted), zero when unknown. `runResult(runId)` returns the recorded `RunResult`.
+- `interrupt(runId)` sends SIGTERM to the child, then SIGKILL if it has not exited after `killGraceMs` (default 5000). The stream ends with `turn.failed` reason `interrupted`. Unknown or finished run ids are a no-op. `runningRunIds()` lets a controller interrupt before the CLI prints anything. A consumer that stops reading early also kills the child, with the same escalation. SIGKILL reaches the CLI only, not grandchildren (for example stdio MCP servers) that may still hold its stdout; process-group kill belongs with B-11.
+- `usage(run)` returns the usage recorded when the run finished (completed, failed, or interrupted), zero when unknown. `runResult(runId)` returns the recorded `RunResult`. The run is recorded before the terminal event is yielded, so a consumer that breaks out of the loop on `turn.completed` or `turn.failed` still gets the usage.
 
 ### Spawner seam
 
@@ -57,18 +57,23 @@ Hard rule 6 and the [auth design](../harnesses/auth.md). The child env is `req.e
 
 Adapters default to `auth: "subscription"`. In that mode `stripApiKeys` removes `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `CURSOR_API_KEY`, `GROK_BUILD_API_KEY`, and any other `*_API_KEY`, from either side. With `auth: "api-key"`, a key in `req.env` reaches the child; a host key never does, because it is not on the allowlist. Env values are never logged. The `--mcp-config` argument can carry an MCP server's `env`, so do not log argv either.
 
+Known limitation: argv is visible to other local users through `ps` and `/proc/<pid>/cmdline`. Claude's `--mcp-config` is passed inline, so an MCP server `env` (for example a yard-mcp token) in `req.mcp` is exposed that way on a shared host. Until B-11 moves execution into the container, run workers on a single-user host or keep tokens out of MCP `env`. The fix is a 0600 config file passed by path, which the matrix says `--mcp-config` accepts.
+
 ## Claude Code adapter
 
 `ClaudeCodeAdapter` (backlog B-12) takes `ClaudeCodeAdapterOptions`: `spawner` (default `nodeSpawner`), `auth`, `hostEnv`, `permissionMode`, `allowedTools`, `newSessionId`. Argv, per the [CLI matrix §2](../harnesses/cli-matrix.md):
 
 ```sh
-claude -p "<prompt>" --output-format stream-json --verbose \
+claude -p --output-format stream-json --verbose \
   --session-id <uuid>            # first turn; generated when req.sessionId is unset
   --resume <sessionId>           # later turns, instead of --session-id
   --permission-mode acceptEdits --permission-prompts none \
   --mcp-config '{"mcpServers":{...}}' --strict-mcp-config \
-  [--allowedTools Read,Edit,Bash] [--model <m>] [--effort <e>]
+  [--allowedTools Read,Edit,Bash] [--model <m>] [--effort <e>] \
+  -- "<prompt>"
 ```
+
+- `-p` is a boolean flag and the prompt is positional. It goes last, after `--`, so task text that starts with `-` is never parsed as an option and variadic flags such as `--mcp-config` cannot swallow it.
 
 - Permission flags live in `CLAUDE_PERMISSION_FLAGS`. `acceptEdits` plus `--permission-prompts none` never hangs. `bypassPermissions` is opt-in: it is refused as root and too wide for a host worktree.
 - `--mcp-config` and `--strict-mcp-config` are always passed, with an empty server map when `req.mcp` is empty, so `-p` never loads an untrusted repo's `.mcp.json`. They are re-passed on resume.

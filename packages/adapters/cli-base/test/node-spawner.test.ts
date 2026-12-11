@@ -67,6 +67,36 @@ describe("nodeSpawner", () => {
     });
   });
 
+  it("escalates to SIGKILL when the child ignores SIGTERM", async () => {
+    const adapter = new GenericCliAdapter({
+      spawner: nodeSpawner,
+      command: NODE,
+      argv: [
+        "-e",
+        'process.on("SIGTERM", () => {});' +
+          'process.stdout.write(JSON.stringify({type:"start",session:"session-node-2"})+"\\n");' +
+          'process.stdout.write(JSON.stringify({type:"text",text:"tick"})+"\\n");' +
+          "setInterval(() => {}, 1000);",
+      ],
+      hostEnv: {},
+      killGraceMs: 200,
+    });
+    const events: NormalizedEvent[] = [];
+    for await (const event of adapter.startTurn(
+      { ...workspace(), cwd: process.cwd() },
+      request(),
+    )) {
+      events.push(event);
+      if (event.type === "turn.delta") await adapter.interrupt(String(event.payload.runId));
+    }
+    expect(events.map((event) => event.type)).toEqual([
+      "turn.started",
+      "turn.delta",
+      "turn.failed",
+    ]);
+    expect(events.at(-1)?.payload).toMatchObject({ reason: "interrupted", signal: "SIGKILL" });
+  });
+
   it("fails a real non-zero exit with reason exit", async () => {
     const adapter = new GenericCliAdapter({
       spawner: nodeSpawner,

@@ -72,6 +72,8 @@ export interface StreamJsonCliOptions {
   hostEnv?: Readonly<Record<string, string | undefined>>;
   /** What to do with a non-JSON stdout line. Default `ignore`. */
   invalidLines?: "ignore" | "fail";
+  /** How long a SIGTERM'd child gets before SIGKILL. Default 5000 ms. */
+  killGraceMs?: number;
 }
 
 interface ActiveRun {
@@ -81,6 +83,7 @@ interface ActiveRun {
 
 const MAX_STDERR_TAIL = 2_000;
 const MAX_REMEMBERED_RUNS = 500;
+const DEFAULT_KILL_GRACE_MS = 5_000;
 
 /**
  * Base for harnesses whose headless CLI prints one JSON object per line.
@@ -101,6 +104,7 @@ export abstract class StreamJsonCliAdapter implements HarnessAdapter {
   protected readonly auth: AuthMode;
   private readonly hostEnv: Readonly<Record<string, string | undefined>>;
   private readonly invalidLines: "ignore" | "fail";
+  private readonly killGraceMs: number;
   private readonly seqByTask = new Map<TaskId, number>();
   private readonly active = new Map<string, ActiveRun>();
   private readonly results = new Map<string, { run: RunResult; usage: Usage }>();
@@ -110,6 +114,7 @@ export abstract class StreamJsonCliAdapter implements HarnessAdapter {
     this.auth = options.auth ?? "subscription";
     this.hostEnv = options.hostEnv ?? process.env;
     this.invalidLines = options.invalidLines ?? "ignore";
+    this.killGraceMs = options.killGraceMs ?? DEFAULT_KILL_GRACE_MS;
   }
 
   /** Arguments after the binary name. May set `ctx.sessionId` (for a pre-assigned id). */
@@ -173,9 +178,10 @@ export abstract class StreamJsonCliAdapter implements HarnessAdapter {
       argv = this.buildArgv(req, ctx);
       env = this.buildEnv(req);
     } catch (error) {
+      // Record before yielding: a consumer may stop reading at the terminal event.
+      finish("failed");
       yield event("turn.started", startedPayload());
       yield event("turn.failed", { reason: "config", detail: errorMessage(error) });
-      finish("failed");
       return;
     }
 
@@ -183,9 +189,9 @@ export abstract class StreamJsonCliAdapter implements HarnessAdapter {
     try {
       child = this.spawner.spawn(this.command, argv, { cwd: ws.cwd, env });
     } catch (error) {
+      finish("failed");
       yield event("turn.started", startedPayload());
       yield event("turn.failed", { reason: "spawn", detail: errorMessage(error) });
-      finish("failed");
       return;
     }
 
@@ -244,47 +250,66 @@ export abstract class StreamJsonCliAdapter implements HarnessAdapter {
         });
       };
 
+      let status: RunResult["status"] = "failed";
+      let terminal: NormalizedEvent;
       if (run.interrupted) {
-        yield failed("interrupted");
-        finish("interrupted");
+        status = "interrupted";
+        terminal = failed("interrupted");
       } else if (exit.error !== undefined) {
-        yield failed("spawn", { detail: exit.error.message });
-        finish("failed");
+        terminal = failed("spawn", { detail: exit.error.message });
       } else if (verdict !== undefined && !verdict.ok) {
-        yield failed("error", { detail: verdict.detail, ...verdict.payload });
-        finish("failed");
+        terminal = failed("error", { detail: verdict.detail, ...verdict.payload });
       } else if (exit.code !== 0) {
-        yield failed("exit");
-        finish("failed");
+        terminal = failed("exit");
       } else if (invalid > 0 && this.invalidLines === "fail") {
-        yield failed("invalid-output", { invalidLines: invalid });
-        finish("failed");
+        terminal = failed("invalid-output", { invalidLines: invalid });
       } else if (verdict?.ok === true || (this.completesWithoutResult && mapped > 0)) {
-        yield event("turn.completed", { sessionId: ctx.sessionId, ...verdict?.payload });
-        finish("completed");
+        status = "completed";
+        terminal = event("turn.completed", { sessionId: ctx.sessionId, ...verdict?.payload });
       } else {
-        yield failed(mapped === 0 ? "empty" : "no-result");
-        finish("failed");
+        terminal = failed(mapped === 0 ? "empty" : "no-result");
       }
+      // Record before yielding: a consumer that stops at the terminal event
+      // returns the generator at this `yield`, and `usage(run)` must still work.
+      finish(status);
+      yield terminal;
     } finally {
       this.active.delete(ctx.runId);
       // The consumer stopped early (or the loop threw): do not leave the CLI running.
       if (exit === undefined) {
-        child.kill("SIGTERM");
+        this.terminate(child);
         if (!this.results.has(ctx.runId)) finish(run.interrupted ? "interrupted" : "failed");
       }
     }
   }
 
   /**
-   * Kill the run's child with SIGTERM. The turn's stream then ends with
-   * `turn.failed` reason `interrupted`. Unknown or finished run ids are a no-op.
+   * Kill the run's child with SIGTERM, then SIGKILL after the grace period if
+   * it has not exited. The turn's stream then ends with `turn.failed` reason
+   * `interrupted`. Unknown or finished run ids are a no-op.
    */
   async interrupt(runId: string): Promise<void> {
     const run = this.active.get(runId);
     if (run === undefined || run.interrupted) return;
     run.interrupted = true;
-    run.child.kill("SIGTERM");
+    this.terminate(run.child);
+  }
+
+  /** SIGTERM now; SIGKILL if `exited` has not resolved within `killGraceMs`. */
+  private terminate(child: ChildHandle): void {
+    child.kill("SIGTERM");
+    let exited = false;
+    const timer = setTimeout(() => {
+      if (!exited) child.kill("SIGKILL");
+    }, this.killGraceMs);
+    timer.unref?.();
+    void child.exited.then(
+      () => {
+        exited = true;
+        clearTimeout(timer);
+      },
+      () => clearTimeout(timer),
+    );
   }
 
   /** Usage recorded when the run finished (completed, failed, or interrupted). Zero if unknown. */
