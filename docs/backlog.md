@@ -386,8 +386,9 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [x] Usage is parsed through a per-harness mapper.
 - [x] Interrupt signals the child process.
 
-**Status.** Landed as `packages/adapters/cli-base` (`@rakuen/adapter-cli-base`, issue #22). Claude Code already runs on it. See [harness adapters](areas/harness-adapters.md#stream-json-cli-base).
 - [ ] The fake conformance cases that apply to a subprocess pass through this base.
+
+**Status.** Landed as `packages/adapters/cli-base` (`@rakuen/adapter-cli-base`, issue #22). Claude Code already runs on it. The conformance criterion waits for B-05. See [harness adapters](areas/harness-adapters.md#stream-json-cli-base).
 
 ### B-22 — Codex adapter
 
