@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "../router/Router";
 import { mountTerminalPane } from "../terminal/mount";
 import {
   type ChatTarget,
@@ -43,8 +44,18 @@ function useViewportWidth(): number {
   return width;
 }
 
-export function Workspace() {
-  const taskId = taskIdFromLocation();
+export interface WorkspaceProps {
+  /** From the route param. Falls back to `?task=` for the legacy `/` entry. */
+  taskId?: string;
+  /** Base path for rail links, e.g. `/o/acme-labs/p/rakuen`. */
+  basePath?: string;
+}
+
+export function Workspace({
+  taskId: routeTaskId,
+  basePath = "/o/acme-labs/p/rakuen",
+}: WorkspaceProps = {}) {
+  const taskId = routeTaskId ?? taskIdFromLocation();
   const who = sessionKey();
   const queryClient = useQueryClient();
   const viewport = useViewportWidth();
@@ -314,19 +325,34 @@ export function Workspace() {
         <span className="rail-org" title="Acme Labs (example org)">
           AL
         </span>
-        <button type="button" className="rail-item" title="Overview">
+        <Link to={basePath.replace(/\/p\/[^/]+$/, "")} className="rail-item" title="Overview">
           <Icon name="home" />
-        </button>
-        <button type="button" className="rail-item active" title="Task trees" aria-current="page">
+        </Link>
+        <Link
+          to={`${basePath}/tasks/${taskId}`}
+          className="rail-item active"
+          title="Task trees"
+          aria-current="page"
+        >
           <Icon name="tree" />
-        </button>
-        <button type="button" className="rail-item" title="Needs you">
+        </Link>
+        <Link
+          to={`${basePath.replace(/\/p\/[^/]+$/, "")}#needs-you`}
+          className="rail-item"
+          title="Needs you"
+        >
           <Icon name="inbox" />
           <span className="rail-dot" />
-        </button>
-        <button type="button" className="rail-item" title="Evidence">
+        </Link>
+        <span className="rail-item" title="Evidence" aria-disabled="true">
           <Icon name="image" />
-        </button>
+        </span>
+        <Link to={`${basePath}/memory?view=memory`} className="rail-item" title="Memory">
+          <Icon name="notes" />
+        </Link>
+        <Link to={`${basePath}/memory?view=graph`} className="rail-item" title="Code graph">
+          <Icon name="graph" />
+        </Link>
         <button
           type="button"
           className="rail-item theme"

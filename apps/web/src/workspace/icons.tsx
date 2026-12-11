@@ -1,4 +1,4 @@
-type IconName =
+export type IconName =
   | "terminal"
   | "message"
   | "monitor"
@@ -18,7 +18,28 @@ type IconName =
   | "inbox"
   | "image"
   | "sun"
-  | "moon";
+  | "moon"
+  | "plus"
+  | "play"
+  | "branch"
+  | "pr"
+  | "shield"
+  | "key"
+  | "gear"
+  | "bell"
+  | "external"
+  | "filter"
+  | "graph"
+  | "notes"
+  | "plug"
+  | "clock"
+  | "x"
+  | "pin"
+  | "bolt"
+  | "alert"
+  | "back"
+  | "record"
+  | "camera";
 
 const PATHS: Record<IconName, string> = {
   terminal: "M4 6h16M4 12h8M4 18h12",
@@ -41,6 +62,29 @@ const PATHS: Record<IconName, string> = {
   image: "M4 5h16v14H4zM8 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM20 16l-5-5-8 8",
   sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19",
   moon: "M16 3a8 8 0 1 0 5 14A8 8 0 0 1 16 3z",
+  plus: "M12 5v14M5 12h14",
+  play: "M7 5v14l12-7z",
+  branch:
+    "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9",
+  pr: "M6 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 6v12M18 18V9a3 3 0 0 0-3-3h-3M14 4l-2 2 2 2",
+  shield: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM9 12l2 2 4-4",
+  key: "M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7z",
+  gear: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L5 8.5 3 8 2 11l2 1v2l-2 1 1 3 2-.5 1.5 1.5-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+  external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  filter: "M4 5h16l-6 8v6l-4-2v-4z",
+  graph:
+    "M6 6m-2 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0M18 6m-2 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0M12 18m-2 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7.5 7.5l3.5 8.5M16.5 7.5 13 16",
+  notes: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
+  plug: "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
+  x: "M6 6l12 12M18 6 6 18",
+  pin: "M9 4h6l-1 6 3 3H7l3-3zM12 13v7",
+  bolt: "M13 3 5 14h6l-1 7 8-11h-6z",
+  alert: "M12 4 2 20h20zM12 10v4M12 17v.5",
+  back: "m15 6-6 6 6 6",
+  record: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z",
+  camera: "M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
 };
 
 export function Icon({ name, className }: { name: IconName; className?: string }) {
@@ -56,8 +100,8 @@ export function HarnessMark({ id, theme }: { id: string; theme: "light" | "dark"
   const src =
     id === "cursor"
       ? light
-        ? "/harness/cursor-cube-2d-dark.svg"
-        : "/harness/cursor-cube-2d-light.svg"
+        ? "/harness/cursor-cube-2d-light.svg"
+        : "/harness/cursor-cube-2d-dark.svg"
       : id === "codex"
         ? light
           ? "/harness/openai-blossom-black.svg"
@@ -66,8 +110,8 @@ export function HarnessMark({ id, theme }: { id: string; theme: "light" | "dark"
           ? "/harness/gemini-sparkle-aurora.svg"
           : id === "opencode"
             ? light
-              ? "/harness/opencode-logo-transparent-dark.svg"
-              : "/harness/opencode-logo-transparent-light.svg"
+              ? "/harness/opencode-logo-transparent-light.svg"
+              : "/harness/opencode-logo-transparent-dark.svg"
             : "/harness/claude-spark-clay.svg";
   return <img className="harness-logo" src={src} alt="" />;
 }
