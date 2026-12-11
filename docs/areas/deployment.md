@@ -7,6 +7,7 @@ Self-hosted, which is what runs today:
 - `docker-compose.yml` starts Postgres 17 (`pgvector/pgvector:pg17`), `yardd`, and `web`.
 - `docker/postgres/init/01-vector.sql` creates the `vector` extension on first boot. The local password is `yard` and is not a secret.
 - CI job `CI / postgres pgvector` boots that service and checks the extension.
+- Schema migrations are Kysely modules in `packages/store-pg` ([ADR 0008](../adr/0008-kysely-for-postgres.md)). Compose does not run them. After `docker compose up -d --wait postgres`, run `pnpm db:migrate` with `DATABASE_URL` set to the compose database (the default in `.env.example`). It is idempotent. The migration does not touch the `vector` extension, which the init script owns. CI does not run migrations yet; that needs a `.github/` change. See [yardd](yardd.md#migrate).
 - CI job `CI / install, typecheck, lint, test` is install, typecheck, lint, build, and test on Ubuntu.
 - CI job `CI / docs gate` fails a pull request that changes behaviour without a docs update.
 - CI job `CI / evidence gate` fails a pull request whose before/after block is missing or empty.

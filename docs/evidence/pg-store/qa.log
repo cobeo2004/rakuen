@@ -1,0 +1,117 @@
+# QA log: team/pg-store (B-07, B-08, B-09 stretch)
+# Date: 2026-12-11. Branch HEAD: 88f17cd. Connection strings redacted to <scratch-socket>.
+# Throwaway cluster: PostgreSQL 16.15, initdb under the session scratchpad, port 55442, unix socket only. Stopped after QA.
+
+## 1. pnpm typecheck / lint / build / test (TEST_DATABASE_URL unset)
+pnpm typecheck: exit 0
+pnpm lint: Checked 195 files in 70ms. No fixes applied. (exit 0)
+pnpm build: exit 0 (vite: built in 1.46s)
+ ↓ packages/bus-pg/test/bus.db.test.ts (5 tests | 5 skipped)
+ ↓ packages/store-pg/test/store.db.test.ts (8 tests | 8 skipped)
+ ✓ packages/bus-pg/test/wire.test.ts (5 tests) 4ms
+ ✓ packages/store-pg/test/mapping.test.ts (9 tests) 5ms
+ ✓ packages/store-pg/test/migrations.test.ts (6 tests) 5ms
+ ✓ packages/store-pg/test/errors.test.ts (3 tests) 3ms
+ Test Files  28 passed | 2 skipped (30)
+      Tests  104 passed | 13 skipped (117)
+
+## 2. pnpm db:migrate against a fresh database (DATABASE_URL=postgresql://postgres@localhost/rakuen_qa?host=<scratch-socket>&port=55442)
+run 1: store-pg migrate: applied 0001_init        exit=0
+run 2: store-pg migrate: already up to date       exit=0
+run 3 (pnpm --filter @rakuen/store-pg migrate): already up to date  exit=0
+DATABASE_URL unset: 'store-pg migrate: DATABASE_URL is not set'  exit=2
+grep -i 'create extension' packages/store-pg/src/migrations/: packages/store-pg/src/migrations/index.ts:0 packages/store-pg/src/migrations/0001_init.ts:0 
+
+## 3. Schema after migrate
+                 List of relations
+ Schema |         Name          | Type  |  Owner   
+--------+-----------------------+-------+----------
+ public | event                 | table | postgres
+ public | evidence              | table | postgres
+ public | note                  | table | postgres
+ public | org                   | table | postgres
+ public | project               | table | postgres
+ public | rakuen_migration      | table | postgres
+ public | rakuen_migration_lock | table | postgres
+ public | task                  | table | postgres
+ public | turn                  | table | postgres
+(9 rows)
+                          Table "public.event"
+   Column   |           Type           | Collation | Nullable | Default 
+------------+--------------------------+-----------+----------+---------
+ id         | text                     |           | not null | 
+ task_id    | text                     |           | not null | 
+ root_id    | text                     |           | not null | 
+ project_id | text                     |           | not null | 
+ seq        | bigint                   |           | not null | 
+ type       | text                     |           | not null | 
+ ts         | timestamp with time zone |           | not null | 
+ payload    | jsonb                    |           | not null | 
+Indexes:
+    "event_pkey" PRIMARY KEY, btree (id)
+    "event_root_id_idx" btree (root_id)
+    "event_task_id_seq_key" UNIQUE CONSTRAINT, btree (task_id, seq)
+Check constraints:
+    "event_seq_nonnegative" CHECK (seq >= 0)
+Foreign-key constraints:
+    "event_project_id_fkey" FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE
+    "event_task_id_fkey" FOREIGN KEY (task_id) REFERENCES task(id) ON DELETE CASCADE
+ extname 
+---------
+ plpgsql
+(1 row)
+                               obj_description                                
+------------------------------------------------------------------------------
+ Org API keys are not stored here: better-auth owns the api_key table (B-30).
+(1 row)
+task columns present: depth parent_id root_id
+
+## 4-6. DB suites with TEST_DATABASE_URL set (executed, not skipped)
+ ✓ packages/store-pg/test/store.db.test.ts > PgStore against Postgres > migrates into the per-run schema only 3ms
+ ✓ packages/store-pg/test/store.db.test.ts > PgStore against Postgres > reads orgs and projects, and returns null for unknown ids 3ms
+ ✓ packages/store-pg/test/store.db.test.ts > PgStore against Postgres > round-trips the task tree and starts tasks queued 6ms
+ ✓ packages/store-pg/test/store.db.test.ts > PgStore against Postgres > persists status updates and rejects unknown statuses and tasks 9ms
+ ✓ packages/store-pg/test/store.db.test.ts > PgStore against Postgres > rejects a duplicate (task_id, seq) with DuplicateEventError 5ms
+ ✓ packages/store-pg/test/store.db.test.ts > PgStore against Postgres > lists events after a seq, in order, with payloads intact 5ms
+ ✓ packages/store-pg/test/store.db.test.ts > PgStore against Postgres > round-trips evidence 3ms
+ ✓ packages/store-pg/test/store.db.test.ts > PgStore against Postgres > round-trips notes 3ms
+ ✓ packages/bus-pg/test/bus.db.test.ts > PgBus against Postgres > loads an event too big for NOTIFY from the event table 16ms
+ ✓ packages/bus-pg/test/bus.db.test.ts > PgBus against Postgres > delivers to subscribers filtered by taskId and by rootId 162ms
+ ✓ packages/bus-pg/test/bus.db.test.ts > PgBus against Postgres > does not surface a replayed seq twice through dedupeBySeq 2ms
+ ✓ packages/bus-pg/test/bus.db.test.ts > PgBus against Postgres > stops delivery after unsubscribe 161ms
+ ✓ packages/bus-pg/test/bus.db.test.ts > PgBus against Postgres > listens again after the LISTEN connection is killed 131ms
+ Test Files  2 passed (2)
+      Tests  13 passed (13)
+
+## Edge cases (QA script outside the repo, per-run schema, dropped afterwards)
+PASS concurrent migrate applies exactly once [{"applied":[]},{"applied":["0001_init"]}]
+PASS third migrate is no-op 
+PASS budget float 0.1+0.2 exact 
+PASS listEvents numeric order (0,1,2,10 not lexicographic) 
+PASS afterSeq=0 excludes seq 0 
+PASS afterSeq beyond last returns [] 
+PASS payload deep-equal incl unicode/max-safe int 
+PASS ts with +02:00 offset round-trips to same instant 2026-12-11T08:00:00.123Z
+PASS dup (task_id,seq) w/ new id -> DuplicateEventError DuplicateEventError
+PASS dup PK id w/ new seq -> rejected, not mislabelled 23505 event_pkey
+PASS failed appends left no rows 
+PASS ts without offset rejected 
+PASS updateTaskStatus unknown id throws 
+PASS updateTaskStatus persists 
+PASS getTask unknown -> null 
+PASS listChildTasks none -> [] 
+PASS listEvidence/listNotes empty -> [] 
+PASS evidence empty claims round-trip 
+PASS note null author round-trip 
+PASS injected pool still usable after close() 
+PASS conn-string store works 
+PASS conn-string close() idempotent 
+
+## 7-8. Docs and secrets
+docs/adr/0008-kysely-for-postgres.md: Accepted, Kysely + pg chosen over Drizzle.
+docs/areas/yardd.md: store-pg tables, 'pnpm db:migrate', TEST_DATABASE_URL documented. docs/areas/deployment.md: compose migrate step.
+pnpm docs:check: docs gate: ok
+Connection strings added in diff: only placeholders (postgres://USER:PASSWORD@localhost:5432/DB, postgres://USER@localhost:5432/rakuen_test).
+process.env in store-pg/bus-pg src: only packages/store-pg/src/bin/migrate.ts (DATABASE_URL).
+Sensitive/unowned paths in diff (.github, docker*, .env*, packages/core): none. Migrations path is sensitive -> needs-owner-approval.
+PR body: no PR opened at QA time; owner-approval statement must be added by the lead when the PR is opened.

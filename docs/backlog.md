@@ -2,7 +2,7 @@
 
 GitHub issue creation is not available to the token on this repo (`403 Resource not accessible by integration` for labels, milestones, and issues). This file is that backlog. Each entry is one pull request. File them in order, then replace the dependency ids below with the GitHub issue numbers.
 
-Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and §7–§14. ADRs 0001–0007 are already in the tree.
+Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and §7–§14. ADRs 0001–0008 are in the tree.
 
 ## Milestones
 
@@ -157,46 +157,49 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** none
+- **Status:** implemented in `packages/store-pg` (`team/pg-store`), waiting for owner review because it adds a migrations path. Kysely, [ADR 0008](adr/0008-kysely-for-postgres.md).
 
 **Goal.** Tables for `org`, `project`, `task` (the tree), `turn`, `event`, `evidence`, `note`, and `api_key`, migrated with Drizzle or Kysely against the compose Postgres.
 
 **Acceptance criteria**
 
-- [ ] The PR records the Drizzle-or-Kysely choice.
-- [ ] `task` has `parent_id`, `depth`, and `root_id`.
-- [ ] `event` has a monotonic `seq` per task and a unique `(task_id, seq)`.
-- [ ] `pnpm` migration command applies cleanly on `docker compose up postgres`. The `vector` extension stays installed. An embedding column may wait for B-17.
-- [ ] `api_key` is either better-auth's table or a comment that says better-auth will own it in B-30, so we do not invent a second key store.
+- [x] The PR records the Drizzle-or-Kysely choice.
+- [x] `task` has `parent_id`, `depth`, and `root_id`.
+- [x] `event` has a monotonic `seq` per task and a unique `(task_id, seq)`.
+- [ ] `pnpm` migration command applies cleanly on `docker compose up postgres`. The `vector` extension stays installed. An embedding column may wait for B-17. (`pnpm db:migrate` applies and re-runs cleanly on a local Postgres 16; not yet run against the compose Postgres 17 image.)
+- [x] `api_key` is either better-auth's table or a comment that says better-auth will own it in B-30, so we do not invent a second key store.
 
 ### B-08 — `store-pg` implements `Store`
 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07
+- **Status:** implemented in `packages/store-pg` (`team/pg-store`) with B-07. Follow-up: set `TEST_DATABASE_URL` in `CI / postgres pgvector` so the DB tests run in CI (a `.github/` change).
 
 **Goal.** `packages/store-pg` is the Postgres adapter for the `Store` port.
 
 **Acceptance criteria**
 
-- [ ] `insertTask` / `getTask` / `listChildTasks` round-trip, including `parent_id` and `depth`.
-- [ ] `appendEvent` rejects a duplicate `(task_id, seq)`.
-- [ ] `listEvents(taskId, afterSeq)` returns only newer rows, in order.
-- [ ] The test runs against the compose Postgres, not an in-memory fake.
+- [x] `insertTask` / `getTask` / `listChildTasks` round-trip, including `parent_id` and `depth`.
+- [x] `appendEvent` rejects a duplicate `(task_id, seq)`.
+- [x] `listEvents(taskId, afterSeq)` returns only newer rows, in order.
+- [ ] The test runs against the compose Postgres, not an in-memory fake. (It runs against real Postgres when `TEST_DATABASE_URL` is set, and was run on Postgres 16; CI wiring is the follow-up above.)
 
 ### B-09 — `bus-pg` with LISTEN/NOTIFY
 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07, B-08
+- **Status:** implemented in `packages/bus-pg` (`team/pg-store`, stretch with B-07/B-08). The DB tests share B-08's `TEST_DATABASE_URL` follow-up.
 
 **Goal.** Publish a task event and wake subscribers. Replays are safe because consumers use `dedupeBySeq`.
 
 **Acceptance criteria**
 
-- [ ] `publish` then `subscribe` delivers a `TaskEvent` filtered by `taskId` and by `rootId`.
-- [ ] A duplicate `seq` is not surfaced twice when the subscriber uses `dedupeBySeq`.
-- [ ] Unsubscribe stops delivery.
-- [ ] No new broker. Postgres is the bus.
+- [x] `publish` then `subscribe` delivers a `TaskEvent` filtered by `taskId` and by `rootId`.
+- [x] A duplicate `seq` is not surfaced twice when the subscriber uses `dedupeBySeq`.
+- [x] Unsubscribe stops delivery.
+- [x] No new broker. Postgres is the bus.
 
 ### B-10 — Durable scheduler in `yardd`
 
