@@ -11,9 +11,15 @@
   },
   "scripts": {
     "build": "tsc -b tsconfig.json",
-    "typecheck": "tsc -b tsconfig.json --pretty false"
+    "typecheck": "tsc -b tsconfig.json --pretty false",
+    "migrate": "tsc -b tsconfig.json && node dist/bin/migrate.js"
   },
   "dependencies": {
-    "@rakuen/core": "workspace:*"
+    "@rakuen/core": "workspace:*",
+    "kysely": "^0.29.9",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
   }
 }
