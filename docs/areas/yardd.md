@@ -12,6 +12,51 @@ What runs today:
 - The image is `apps/yardd/Dockerfile`. It compiles with `tsc -b` and listens on `YARDD_PORT` (8787).
 - `GET` is unchanged. A websocket at `/pty` attaches `WorkspaceProvider.openPty`. Query params `taskId`, `role`, `userId`, and `startedBy` are a stand-in until better-auth. Owners and admins steer any tree. A member steers a tree they started. Viewers get output, and an `input` message is answered with `rejected` without writing the PTY. Output is passed through `redactSecrets` before scrollback or the socket. Reconnect replays the scrollback. `resize` updates the session. If the socket buffer passes 256KB, the hub pauses the PTY. Keystroke audits store the user id and the byte count, not the text. Closing the task closes the PTY. Terminal output is also offered to the recording controller, which drops it while recording is paused. `/api/recording` and `/api/memory` implement pause, pause requests, the cast, org recording settings, and the memory review queue. Role is the `x-rakuen-role` header until better-auth. A viewer pause returns 403. Pending notes are omitted from `?as=agent`.
 
-`packages/store-pg` and `packages/bus-pg` are the Postgres adapters for this process. Both classes extend the unimplemented bases in core and throw. Migrations do not exist yet. When they do, `docs/docs-map.json` points `**/migrations/**` at this page.
+`packages/store-pg` and `packages/bus-pg` are the Postgres adapters for this process. `bus-pg` still extends the unimplemented base in core and throws (B-09). yardd itself still runs on the in-memory store; wiring `PgStore` in comes with the durable scheduler (B-10).
 
-Related: [core ports](core.md), [deployment](deployment.md), ADR 0002.
+## `store-pg`
+
+`PgStore` implements every method of the `Store` port with Kysely and the `pg` driver. [ADR 0008](../adr/0008-kysely-for-postgres.md) records why Kysely and not Drizzle.
+
+- The constructor takes a `pg.Pool` (shared, the caller closes it) or a connection string (the store owns the pool and `close()` ends it). The store never reads `process.env`.
+- `insertTask` always writes `status: 'queued'`. `updateTaskStatus` throws when the task does not exist.
+- `appendEvent` maps the Postgres unique violation (`23505`) on `event_task_id_seq_key` to `DuplicateEventError`, exported from the package. Other errors are rethrown unchanged.
+- `listEvents(taskId, afterSeq)` returns rows with `seq > afterSeq`, ascending. `budget` and `payload` are `jsonb` and round-trip as written. `seq` is `bigint` in Postgres and a JS number in the domain.
+- `src/mapping.ts` is the only place snake_case columns become camelCase fields.
+
+### Tables (migration `0001_init`)
+
+| Table      | Notes                                                                                                                              |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `org`      | `id`, `name`, unique `slug`.                                                                                                       |
+| `project`  | FK to `org`, `repo_url`.                                                                                                           |
+| `task`     | The tree: `parent_id` (nullable self-FK), `root_id`, `depth >= 0`. `budget` jsonb, `needs_gui`. See below.                         |
+| `turn`     | One harness turn: `task_id`, `run_id`, `session_id`, `harness`, `status`, `usage` jsonb, timestamps. No port method writes it yet. |
+| `event`    | `seq` bigint, `type`, `ts` timestamptz, `payload` jsonb, `root_id`, `project_id`. `UNIQUE (task_id, seq)`.                         |
+| `evidence` | The `Evidence` fields, `kind` checked against `EvidenceKind`, `claims text[]`.                                                     |
+| `note`     | `status` is `active`, `pending_review`, or `rejected`. `author_task_id` is nullable.                                               |
+
+`task.parent_id` is null exactly when `depth = 0`. `role` and `status` have check constraints over `TaskRole` and `TaskStatus`. `task` is indexed on `parent_id`, `root_id`, and `(status, created_at)` for the B-10 FIFO claim.
+
+There is no `api_key` table. better-auth owns it in B-30 (ADR 0006), and the migration says so in a SQL comment. The migration does not create the `vector` extension: the compose init script does, and the embedding column waits for B-17. Kysely's bookkeeping tables are `rakuen_migration` and `rakuen_migration_lock`.
+
+### Migrate
+
+```sh
+DATABASE_URL=postgres://USER:PASSWORD@localhost:5432/DB pnpm db:migrate
+# same as: pnpm --filter @rakuen/store-pg migrate
+```
+
+It builds the package, applies pending migrations, and prints each one applied. A second run prints `already up to date` and exits 0. `src/bin/migrate.ts` is the only code in the package that reads `DATABASE_URL`. To add a migration, add `src/migrations/NNNN_name.ts`, register it in `src/migrations/index.ts`, and update `src/schema.ts`. Never edit a shipped migration. `docs/docs-map.json` points `**/migrations/**` at this page, and the path needs owner approval to merge.
+
+### Tests
+
+`packages/store-pg/test/` has pure tests (row mapping, the `23505` mapping, migration order, and the compiled migration SQL) that always run. `store.db.test.ts` runs only when `TEST_DATABASE_URL` is set. It creates a unique schema, migrates into it through `search_path`, runs the round-trip checks, and drops the schema. Point it at a throwaway database, never a shared one:
+
+```sh
+TEST_DATABASE_URL=postgres://USER@localhost:5432/rakuen_test pnpm vitest run packages/store-pg
+```
+
+CI does not set `TEST_DATABASE_URL` yet, so the unit job reports those tests as skipped. Running them in `CI / postgres pgvector` needs a `.github/` change and is a follow-up.
+
+Related: [core ports](core.md), [deployment](deployment.md), ADR 0002, [ADR 0008](../adr/0008-kysely-for-postgres.md).

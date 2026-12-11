@@ -16,6 +16,7 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
   - [0005 cua behind WorkspaceProvider](adr/0005-cua-sandbox-workspace-provider.md)
   - [0006 better-auth, multi-org from the start](adr/0006-better-auth.md)
   - [0007 Self-hosted and Cloudflare](adr/0007-self-hosted-and-cloudflare.md)
+  - [0008 Kysely for the Postgres schema and store](adr/0008-kysely-for-postgres.md)
 
 ## Harnesses
 
