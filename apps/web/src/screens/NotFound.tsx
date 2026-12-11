@@ -10,6 +10,7 @@ export function NotFoundScreen({ path }: { path: string }) {
       org={DEFAULT_ORG}
       crumbs={[{ label: "Acme Labs", to: `/o/${DEFAULT_ORG}` }, { label: "Not found" }]}
     >
+      <h1 className="sr-only">Page not found</h1>
       <Card className="mx-auto mt-10 max-w-xl">
         <EmptyState
           title="Page not found"
