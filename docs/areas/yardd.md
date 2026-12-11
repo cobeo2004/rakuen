@@ -21,7 +21,7 @@ What runs today:
 - The constructor takes a `pg.Pool` (shared, the caller closes it) or a connection string (the store owns the pool and `close()` ends it). The store never reads `process.env`.
 - `insertTask` always writes `status: 'queued'`. `updateTaskStatus` throws when the task does not exist.
 - `appendEvent` maps the Postgres unique violation (`23505`) on `event_task_id_seq_key` to `DuplicateEventError`, exported from the package. Other errors are rethrown unchanged.
-- `listEvents(taskId, afterSeq)` returns rows with `seq > afterSeq`, ascending. `budget` and `payload` are `jsonb` and round-trip as written. `seq` is `bigint` in Postgres and a JS number in the domain.
+- `listEvents(taskId, afterSeq)` returns rows with `seq > afterSeq`, ascending. `budget` and `payload` are `jsonb` and round-trip as written. `seq` is `bigint` in Postgres and a JS number in the domain. `ts` must be an ISO 8601 time with `Z` or an offset (`appendEvent` throws a `RangeError` otherwise, since Postgres would read a bare time in the session TimeZone). It comes back as millisecond UTC in `toISOString()` form, so send `new Date().toISOString()` and expect sub-millisecond digits to be dropped.
 - `src/mapping.ts` is the only place snake_case columns become camelCase fields.
 
 ### Tables (migration `0001_init`)
@@ -38,7 +38,7 @@ What runs today:
 
 `task.parent_id` is null exactly when `depth = 0`. `role` and `status` have check constraints over `TaskRole` and `TaskStatus`. `task` is indexed on `parent_id`, `root_id`, and `(status, created_at)` for the B-10 FIFO claim.
 
-There is no `api_key` table. better-auth owns it in B-30 (ADR 0006), and the migration says so in a SQL comment. The migration does not create the `vector` extension: the compose init script does, and the embedding column waits for B-17. Kysely's bookkeeping tables are `rakuen_migration` and `rakuen_migration_lock`.
+There is no `api_key` table. better-auth owns it in B-30 (ADR 0006), and the migration says so in a SQL comment. The migration does not create the `vector` extension: the compose init script does, and the embedding column waits for B-17. Kysely's bookkeeping tables are `rakuen_migration` and `rakuen_migration_lock`. They are created unqualified, so they land in the first schema on the connection's `search_path`, next to the tables. A `DATABASE_URL` with `options=-c search_path=rakuen` keeps both in `rakuen`. `migrate({ schema })` pins the bookkeeping to one schema; only pass it when that schema is also first on `search_path`.
 
 ### Migrate
 
@@ -63,7 +63,7 @@ CI does not set `TEST_DATABASE_URL` yet, so the unit job reports those tests as 
 
 `PgBus` implements the `Bus` port with LISTEN/NOTIFY (B-09). There is no broker.
 
-- The constructor takes a `pg.Pool` and an optional `channel` (default `rakuen_events`). `subscribe` opens one dedicated LISTEN connection on first use; `ready()` resolves once it is listening. `close()` releases that connection and leaves the pool open.
+- The constructor takes a `pg.Pool` and an optional `channel` (default `rakuen_events`). `subscribe` opens one dedicated LISTEN connection on first use; `ready()` resolves once it is listening. `close()` releases that connection and leaves the pool open. If the LISTEN connection errors or ends, it is discarded, the error goes to `onError`, and the bus listens again on a fresh connection with doubling backoff (`reconnectDelayMs`, default 100ms, capped by `maxReconnectDelayMs`, default 5s) while subscribers remain. Events published while it was down are not replayed; catch up with `listEvents`.
 - `publish` sends the whole event as JSON on the channel. An event too big for NOTIFY (about 7.9KB) goes as a pointer `{ id, taskId, rootId }`, and subscribers read the row from the `event` table, so append it with `PgStore.appendEvent` before publishing.
 - Handlers are filtered by `taskId` and `rootId`. `unsubscribe` stops delivery. A throwing handler is reported to `onError` and does not stop the others.
 - Delivery is at-least-once and nothing is replayed for a late subscriber: consumers dedupe with `dedupeBySeq` and catch up with `Store.listEvents(taskId, afterSeq)`.

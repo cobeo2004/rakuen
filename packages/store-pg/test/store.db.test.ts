@@ -71,9 +71,9 @@ describe.skipIf(!url)("PgStore against Postgres", () => {
     await admin.query(`CREATE SCHEMA "${schema}"`);
     pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}` });
     store = new PgStore(pool);
-    const first = await store.migrate({ schema });
+    const first = await store.migrate();
     expect(first.applied).toEqual(["0001_init"]);
-    const second = await store.migrate({ schema });
+    const second = await store.migrate();
     expect(second.applied).toEqual([]);
     await pool.query("INSERT INTO org (id, name, slug) VALUES ($1, 'Acme', 'acme')", [org]);
     await pool.query(

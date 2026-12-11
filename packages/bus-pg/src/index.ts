@@ -16,8 +16,15 @@ export const DEFAULT_CHANNEL = "rakuen_events";
 export interface PgBusOptions {
   /** NOTIFY channel. Lowercase letters, digits, and underscores. */
   channel?: string;
-  /** Called when a handler throws or a `ref` row cannot be loaded. Defaults to console.error. */
+  /**
+   * Called when a handler throws, a `ref` row cannot be loaded, or the LISTEN
+   * connection drops. Defaults to console.error.
+   */
   onError?: (err: unknown) => void;
+  /** First reconnect delay after the LISTEN connection drops. Default 100ms. */
+  reconnectDelayMs?: number;
+  /** Cap for the doubling reconnect delay. Default 5000ms. */
+  maxReconnectDelayMs?: number;
 }
 
 interface Subscriber {
@@ -40,7 +47,13 @@ export class PgBus implements Bus {
   readonly #pool: pg.Pool;
   readonly #onError: (err: unknown) => void;
   readonly #subscribers = new Set<Subscriber>();
+  readonly #baseDelay: number;
+  readonly #maxDelay: number;
   #listener: Promise<pg.PoolClient> | null = null;
+  #retryDelay: number;
+  #retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Idempotent release for each LISTEN client; it also detaches our handlers. */
+  readonly #release = new WeakMap<pg.PoolClient, (err?: Error | boolean) => void>();
   #closed = false;
 
   constructor(pool: pg.Pool, options: PgBusOptions = {}) {
@@ -51,6 +64,9 @@ export class PgBus implements Bus {
     this.channel = channel;
     this.#pool = pool;
     this.#onError = options.onError ?? ((err) => console.error("bus-pg:", err));
+    this.#baseDelay = options.reconnectDelayMs ?? 100;
+    this.#maxDelay = options.maxReconnectDelayMs ?? 5000;
+    this.#retryDelay = this.#baseDelay;
   }
 
   async publish(event: TaskEvent): Promise<void> {
@@ -61,7 +77,8 @@ export class PgBus implements Bus {
     if (this.#closed) throw new Error("bus-pg is closed");
     const subscriber: Subscriber = { filter: { ...filter }, handler };
     this.#subscribers.add(subscriber);
-    this.#ensureListener().catch((err: unknown) => this.#onError(err));
+    // Connect failures are reported to onError and retried inside #ensureListener.
+    this.#ensureListener().catch(() => undefined);
     return { unsubscribe: () => void this.#subscribers.delete(subscriber) };
   }
 
@@ -75,35 +92,94 @@ export class PgBus implements Bus {
     if (this.#closed) return;
     this.#closed = true;
     this.#subscribers.clear();
+    if (this.#retryTimer) clearTimeout(this.#retryTimer);
+    this.#retryTimer = null;
     const listener = this.#listener;
     this.#listener = null;
     if (!listener) return;
     const client = await listener.catch(() => null);
     if (!client) return;
+    let broken = false;
     try {
       await client.query(`UNLISTEN ${this.channel}`);
-    } finally {
-      client.release();
+    } catch {
+      // The connection is gone or unusable: destroy it rather than pool it.
+      broken = true;
     }
+    this.#release.get(client)?.(broken);
   }
 
   #ensureListener(): Promise<pg.PoolClient> {
+    if (this.#closed) return Promise.reject(new Error("bus-pg is closed"));
     if (!this.#listener) {
-      this.#listener = (async () => {
-        const client = await this.#pool.connect();
-        client.on("notification", (msg) => {
-          if (msg.channel !== this.channel) return;
-          void this.#dispatch(decodeMessage(msg.payload));
-        });
-        client.on("error", (err) => this.#onError(err));
-        await client.query(`LISTEN ${this.channel}`);
-        return client;
-      })();
-      this.#listener.catch(() => {
-        this.#listener = null;
-      });
+      const listener = this.#connect();
+      this.#listener = listener;
+      listener.then(
+        () => {
+          this.#retryDelay = this.#baseDelay;
+        },
+        (err: unknown) => {
+          if (this.#listener !== listener) return;
+          this.#listener = null;
+          this.#onError(err);
+          this.#scheduleReconnect();
+        },
+      );
     }
     return this.#listener;
+  }
+
+  async #connect(): Promise<pg.PoolClient> {
+    const client = await this.#pool.connect();
+    let released = false;
+    const onNotification = (msg: pg.Notification) => {
+      if (msg.channel !== this.channel) return;
+      void this.#dispatch(decodeMessage(msg.payload));
+    };
+    // An error or end on the LISTEN connection means no more notifications.
+    // Throw the client away and listen again on a fresh one.
+    const onError = (err: Error) => drop(err);
+    const onEnd = () => drop(new Error("bus-pg: LISTEN connection ended"));
+    const release = (err?: Error | boolean) => {
+      if (released) return;
+      released = true;
+      client.off("notification", onNotification);
+      client.off("error", onError);
+      client.off("end", onEnd);
+      client.release(err);
+    };
+    const drop = (err: Error) => {
+      if (released) return;
+      release(err);
+      if (this.#closed) return;
+      this.#listener = null;
+      this.#onError(err);
+      this.#scheduleReconnect();
+    };
+    this.#release.set(client, release);
+    client.on("notification", onNotification);
+    client.on("error", onError);
+    client.on("end", onEnd);
+    try {
+      await client.query(`LISTEN ${this.channel}`);
+    } catch (err) {
+      release(err instanceof Error ? err : true);
+      throw err;
+    }
+    return client;
+  }
+
+  #scheduleReconnect(): void {
+    if (this.#closed || this.#retryTimer || this.#subscribers.size === 0) return;
+    const delay = this.#retryDelay;
+    this.#retryDelay = Math.min(this.#retryDelay * 2, this.#maxDelay);
+    this.#retryTimer = setTimeout(() => {
+      this.#retryTimer = null;
+      if (this.#closed || this.#subscribers.size === 0) return;
+      // Failures are reported and rescheduled inside #ensureListener.
+      this.#ensureListener().catch(() => undefined);
+    }, delay);
+    this.#retryTimer.unref?.();
   }
 
   async #dispatch(message: BusMessage | null): Promise<void> {

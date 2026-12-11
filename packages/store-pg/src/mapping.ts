@@ -112,7 +112,22 @@ export function eventFromRow(row: EventRow): TaskEvent {
   };
 }
 
+/** An ISO 8601 timestamp that ends in `Z` or a `+HH:MM` / `-HH:MM` offset. */
+const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i;
+
+/**
+ * `ts` must carry an offset. Without one, Postgres would read it in the
+ * session TimeZone. It comes back as millisecond UTC (`toISOString()` form),
+ * so callers should send `new Date().toISOString()`.
+ */
+export function assertEventTs(ts: string): void {
+  if (!ISO_WITH_OFFSET.test(ts) || Number.isNaN(Date.parse(ts))) {
+    throw new RangeError(`event ts ${JSON.stringify(ts)} is not an ISO 8601 time with an offset`);
+  }
+}
+
 export function eventToRow(event: TaskEvent): Insertable<EventTable> {
+  assertEventTs(event.ts);
   return {
     id: event.id,
     task_id: event.taskId,

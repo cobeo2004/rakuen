@@ -2,6 +2,7 @@ import type { Budget, NewTask, TaskEvent } from "@rakuen/core";
 import { orgId, projectId, taskId } from "@rakuen/core";
 import { describe, expect, it } from "vitest";
 import {
+  assertEventTs,
   eventFromRow,
   eventToRow,
   evidenceFromRow,
@@ -123,6 +124,45 @@ describe("row mapping", () => {
         payload: {},
       }),
     ).toThrow(RangeError);
+  });
+
+  it("accepts ts with Z or an offset and rejects ts without one", () => {
+    for (const ok of [
+      "2026-12-11T10:00:00.000Z",
+      "2026-12-11T10:00:00Z",
+      "2026-12-11T10:00:00.123456+10:00",
+      "2026-12-11T10:00:00-0530",
+    ]) {
+      expect(() => assertEventTs(ok)).not.toThrow();
+    }
+    for (const bad of ["2026-12-11T10:00:00", "2026-12-11 10:00:00", "yesterday", ""]) {
+      expect(() => assertEventTs(bad)).toThrow(RangeError);
+    }
+    const event: TaskEvent = {
+      id: "e1",
+      taskId: taskId("t1"),
+      rootId: taskId("t1"),
+      projectId: projectId("p1"),
+      seq: 1,
+      type: "status",
+      ts: "2026-12-11T10:00:00",
+      payload: {},
+    };
+    expect(() => eventToRow(event)).toThrow(RangeError);
+  });
+
+  it("returns ts as millisecond UTC ISO", () => {
+    const event = eventFromRow({
+      id: "e1",
+      task_id: "t1",
+      root_id: "t1",
+      project_id: "p1",
+      seq: "1",
+      type: "status",
+      ts: new Date("2026-12-11T20:00:00.123+10:00"),
+      payload: {},
+    });
+    expect(event.ts).toBe("2026-12-11T10:00:00.123Z");
   });
 
   it("writes an event payload as JSON", () => {

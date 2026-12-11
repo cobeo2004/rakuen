@@ -11,9 +11,10 @@ export const migrationProvider: MigrationProvider = {
 
 export interface MigrateOptions {
   /**
-   * Schema that holds the migration bookkeeping tables. Defaults to `public`.
-   * The tables themselves land in the first schema on the connection's
-   * `search_path`, so tests point both at the same per-run schema.
+   * Schema that holds the migration bookkeeping tables. When unset, the
+   * bookkeeping tables are unqualified, so they land in the first schema on the
+   * connection's `search_path`, next to the tables the migrations create.
+   * Set it only when that is also the schema first on `search_path`.
    */
   schema?: string;
 }
@@ -42,7 +43,8 @@ export function createMigrator<DB>(db: Kysely<DB>, options: MigrateOptions = {})
     provider: migrationProvider,
     migrationTableName: MIGRATION_TABLE,
     migrationLockTableName: MIGRATION_LOCK_TABLE,
-    migrationTableSchema: options.schema ?? "public",
+    // Unset means unqualified: bookkeeping follows search_path, like the tables.
+    ...(options.schema === undefined ? {} : { migrationTableSchema: options.schema }),
   });
 }
 

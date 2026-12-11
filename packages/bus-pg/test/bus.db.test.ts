@@ -122,4 +122,39 @@ describe.skipIf(!url)("PgBus against Postgres", () => {
     await settle();
     expect(seen.map((e) => e.seq)).toEqual([1]);
   });
+
+  it("listens again after the LISTEN connection is killed", async () => {
+    const errors: unknown[] = [];
+    const channel = `bus_test_${randomUUID().replaceAll("-", "")}`;
+    const local = new PgBus(pool, {
+      channel,
+      onError: (err) => errors.push(err),
+      reconnectDelayMs: 20,
+    });
+    const seen: TaskEvent[] = [];
+    const sub = local.subscribe({ taskId: taskId("revive") }, (e) => seen.push(e));
+    await local.ready();
+    await local.publish(event("revive", "root-6", 1));
+    await until(() => seen.length === 1);
+
+    const killed = await admin.query<{ ok: boolean }>(
+      "SELECT pg_terminate_backend(pid) AS ok FROM pg_stat_activity WHERE query = $1",
+      [`LISTEN ${channel}`],
+    );
+    expect(killed.rows.map((r) => r.ok)).toEqual([true]);
+    await until(() => errors.length > 0);
+
+    // Publish until the fresh LISTEN connection picks one up.
+    let seq = 2;
+    const deadline = Date.now() + 5000;
+    while (seen.length < 2) {
+      if (Date.now() > deadline) throw new Error("delivery did not come back");
+      await local.publish(event("revive", "root-6", seq++));
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await local.ready();
+    expect(seen[1]?.taskId).toBe("revive");
+    sub.unsubscribe();
+    await local.close();
+  });
 });
