@@ -11,11 +11,15 @@ import { SettingsScreen } from "./screens/Settings";
 import { SignInScreen } from "./screens/SignIn";
 import { TaskDetailScreen } from "./screens/TaskDetail";
 import { TreeScreen } from "./screens/TaskTree";
+import { Loading } from "./ui/primitives";
 import { Workspace } from "./workspace/Workspace";
 
 /** `/tasks/:id`: a root task shows its tree, any other task shows its detail. */
 function TaskRoute({ route }: { route: Extract<Route, { name: "task" }> }) {
   const detail = useTaskDetail(route.taskId);
+  // Wait for the task before choosing a screen, so a root task does not flash
+  // the detail screen first.
+  if (detail.isPending) return <Loading rows={6} height={56} />;
   if (detail.data && detail.data.task.parentId === null) {
     return (
       <TreeScreen org={route.org} project={route.project} treeKey={route.taskId} view="tree" />

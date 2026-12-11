@@ -171,10 +171,17 @@ export function parseRoute(pathname: string, search: string): Route {
   const notFound: Route = { name: "not-found", path: pathname };
 
   if (first === undefined) {
-    // Legacy `/?task=` keeps opening the workspace for existing evidence links.
+    // Legacy `/?task=` and `/?picker=1` keep opening the workspace for existing
+    // preview and evidence links (PR #61, SPEC section 7).
     const task = params.get("task");
-    if (task)
-      return { name: "workspace", org: DEFAULT_ORG, project: DEFAULT_PROJECT, taskId: task };
+    if (task || params.get("picker") === "1") {
+      return {
+        name: "workspace",
+        org: DEFAULT_ORG,
+        project: DEFAULT_PROJECT,
+        taskId: task ?? DEFAULT_TASK,
+      };
+    }
     return { name: "overview", org: DEFAULT_ORG, project: null };
   }
 

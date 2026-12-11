@@ -382,7 +382,7 @@ export function TreeScreen({
                 <Icon name="tree" className="icon icon-sm" />
                 {snapshot?.treeKey ?? treeKey}
               </span>
-              {root ? <StatusPill tone={statusTone(root)}>Running</StatusPill> : null}
+              {root ? <StatusPill tone={statusTone(root)}>{root.statusLabel}</StatusPill> : null}
               {snapshot
                 ? `started ${snapshot.startedAgo} by ${snapshot.startedBy} via ${snapshot.source}`
                 : null}

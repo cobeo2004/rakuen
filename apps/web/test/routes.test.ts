@@ -113,6 +113,16 @@ describe("parseRoute", () => {
     expect(parseRoute("/", "?pane=unknown").name).toBe("overview");
   });
 
+  it("keeps legacy /?picker=1 opening the workspace", () => {
+    expect(parseRoute("/", "?picker=1&role=member&startedBy=alex")).toEqual({
+      name: "workspace",
+      org: O,
+      project: P,
+      taskId: "task-web",
+    });
+    expect(parseRoute("/", "?picker=0")).toEqual({ name: "overview", org: O, project: null });
+  });
+
   it("keeps legacy /?task= opening the workspace", () => {
     expect(parseRoute("/", "?task=task-api&role=viewer")).toEqual({
       name: "workspace",

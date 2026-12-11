@@ -154,6 +154,14 @@ export function SignInScreen({ step: forced }: { step: SignInStep | null }) {
     if (forced) setStep(forced);
   }, [forced]);
 
+  const verifyTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (verifyTimer.current !== null) window.clearTimeout(verifyTimer.current);
+    },
+    [],
+  );
+
   const go = (next: SignInStep) => {
     setStep(next);
     if (forced) setQuery("step", next);
@@ -163,7 +171,8 @@ export function SignInScreen({ step: forced }: { step: SignInStep | null }) {
     if (busy || step === "lockout") return;
     setBusy(true);
     // Local fixture only: no request leaves the page.
-    window.setTimeout(() => {
+    verifyTimer.current = window.setTimeout(() => {
+      verifyTimer.current = null;
       setBusy(false);
       setDigits(Array.from({ length: 6 }, () => ""));
       if (code === EXAMPLE_CODE) {
