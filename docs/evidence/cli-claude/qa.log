@@ -1,0 +1,79 @@
+# QA log: team/cli-claude (B-21 stream-json CLI base, B-12 Claude Code adapter)
+# Worktree HEAD 6bac985, base 9b87626. Offline. No harness CLI, no network, no API key.
+# Paths shortened to <worktree>. Session ids are fixture placeholders.
+
+## 1. Gates (pnpm install --frozen-lockfile first)
+pnpm typecheck  exit=0
+pnpm lint       exit=0   (biome: Checked 192 files, no fixes)
+pnpm build      exit=0   (vite chunk-size warning only)
+pnpm test       exit=0   Test Files 28 passed (28) | Tests 135 passed (135)   (baseline 81)
+pnpm docs:check -> docs gate: ok (docs or AGENTS.md changed in the same pull request)
+
+New/changed suites:
+ ✓ packages/adapters/cli-base/test/base.test.ts         (17 tests)
+ ✓ packages/adapters/cli-base/test/node-spawner.test.ts  (5 tests)
+ ✓ packages/adapters/cli-base/test/lines-env.test.ts     (7 tests)
+ ✓ packages/adapters/claude/test/adapter.test.ts         (24 tests)
+ ✓ packages/adapters/claude/test/capabilities.test.ts    (3 tests)
+ ✓ codex / cursor / gemini / opencode capabilities: "refuses to start a turn until the CLI adapter is built" (NotImplementedError)
+
+## 2. No harness binary is ever invoked
+# `claude` IS installed on this host (/opt/node22/bin/claude). Shims for claude, codex, gemini,
+# cursor-agent, opencode were put first on PATH; each appends to a marker file and exits 99.
+PATH=<shim>:$PATH pnpm vitest run packages/adapters  ->  Test Files 10 passed | Tests 69 passed
+marker file: absent  ->  "no harness binary invoked"
+nodeSpawner tests spawn process.execPath (node -e) only.
+
+## 3. process.env never spread into the child env
+grep '...process.env' packages/adapters/{cli-base,claude}  ->  none
+Only use: adapter.ts:115 `this.hostEnv = options.hostEnv ?? process.env` — read by name for the
+allowlist (PATH, HOME, LANG, CLAUDE_CONFIG_DIR) in env.ts buildChildEnv. nodeSpawner passes
+`env: { ...opts.env }` (the built child env), not process.env.
+
+## 4. Acceptance-criterion tests (vitest --reporter=verbose, excerpt)
+ ✓ base > drives start, delta, and completed from a recorded JSONL file
+ ✓ base > fails a non-zero exit with reason exit, the code, and a redacted stderr tail
+ ✓ base > fails empty output with exit 0 as reason empty
+ ✓ base > maps usage through the per-harness mapper and records the run
+ ✓ base > interrupt > kills the child with SIGTERM and ends the stream with reason interrupted
+ ✓ nodeSpawner > interrupts a real child with SIGTERM through the adapter
+ ✓ nodeSpawner > escalates to SIGKILL when the child ignores SIGTERM
+ ✓ claude argv > first turn: -p, stream-json, --verbose, and a pre-assigned --session-id
+ ✓ claude argv > later turn: --resume <id> and no --session-id, with MCP re-passed
+ ✓ claude argv > builds --mcp-config from req.mcp with --strict-mcp-config
+ ✓ claude mapping > maps the success fixture in order with strictly increasing seq
+ ✓ claude mapping > ignores keep_alive, stream_event, other system subtypes, unknown types, and junk
+ ✓ claude mapping > parses a JSON line split across two chunks
+ ✓ claude usage > maps the result line: input/output tokens, total_cost_usd, and the model
+ ✓ claude failures > error_during_execution -> reason error; empty -> empty; non-zero -> exit; interrupt -> interrupted
+ ✓ claude env > subscription mode: allowlist plus req.env, with every API-key variable stripped
+ ✓ capabilities > reports the capabilities from the plan (toEqual HARNESS_CAPABILITIES['claude-code'])
+
+## 5. QA edge cases (throwaway vitest file, deleted after the run)
+QA: E1 ClaudeCodeAdapter + real `node -e` child printing system/init then hanging;
+       consumer reads runId from turn.started and calls interrupt():
+    1:turn.started 2:turn.failed reason=interrupted signal=SIGTERM
+    run {"status":"interrupted","sessionId":"00000000-0000-4000-8000-0000000000aa"}  usage {0,0,0,model:"m"}
+QA: E2 two concurrent turns on the same task, delayed fixture: seqs 1,2,3,4,5,6 (unique, increasing per stream)
+QA: E3 multi-byte text replayed at chunkSize=1: turn.started,turn.delta,turn.completed text "héllo ✓ 日本";
+       prompt with newline and " -- " is the last argv element after `--`;
+       interrupt() after completion: kills [] (no-op), usage {3,4,0.5} kept
+QA: E4 hostile host env (ANTHROPIC_API_KEY, AWS_SECRET_ACCESS_KEY, GITHUB_TOKEN, SLACK_TOKEN) and req.env
+       (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, ANTHROPIC_AUTH_TOKEN, MY_SERVICE_API_KEY, anthropic_api_key, FOO)
+       in subscription mode -> child env keys: CLAUDE_CONFIG_DIR,FOO,HOME,LANG,PATH,anthropic_api_key
+       (note: lowercase `anthropic_api_key` from req.env is not stripped; the pattern is case-sensitive.
+        Claude reads the uppercase name, so low risk.)
+QA: E5 result subtype success with is_error:true -> turn.failed reason=error;
+       success result then exit 1 -> turn.failed reason=exit
+QA: E6 stdio MCP server env is serialised into the --mcp-config argv value
+       {"mcpServers":{"yard":{"type":"stdio","command":"yard-mcp","args":[],"env":{"YARD_TOKEN":"REDACTED-PLACEHOLDER"}}}}
+       (documented in harness-adapters.md: "do not log argv"; argv is visible in ps. Follow-up note.)
+ ✓ zz-qa.test.ts (6 tests) — all pass
+
+## 6. Fixtures, docs, paths
+fixtures grep for /home/, /Users/, emails, sk-ant, sk-…, ghp_, xox -> clean
+fixture session ids: 00000000-0000-4000-8000-000000000001 / ...0002 (placeholders)
+sensitive paths (.github, docker-compose*, Dockerfile, deploy, wrangler, apps/yard-cf, packages/auth, migrations, env files) -> none
+packages/core, apps/** -> untouched
+docs/areas/harness-adapters.md: Stream-json CLI base, Spawner seam, Child env rule, Claude Code adapter argv + mapping table
+docs/backlog.md B-21/B-12 status, docs/index.md what-exists line, cli-matrix "Used by adapter" note

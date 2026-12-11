@@ -242,10 +242,12 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 **Acceptance criteria**
 
-- [ ] Capabilities stay manager-capable, matching `HARNESS_CAPABILITIES["claude-code"]`.
+- [x] Capabilities stay manager-capable, matching `HARNESS_CAPABILITIES["claude-code"]`.
 - [ ] The conformance suite passes against a fixture stream in CI with no API key.
 - [ ] A live turn inside `yard-ws` passes when `ANTHROPIC_API_KEY` (or a Claude subscription path the spike documented) is set, and skips when it is not.
-- [ ] `usage()` maps the CLI's token counts into `Usage`.
+- [x] `usage()` maps the CLI's token counts into `Usage`.
+
+**Status.** Partly landed (issue #13). `ClaudeCodeAdapter` runs on the B-21 base against hand-written fixture streams in CI: argv, mapping, usage, interrupt, and the env rule are tested. Still open: the conformance suite run (needs B-05), the live `yard-ws` turn (needs a key and B-11's Docker streaming), and mid-turn `steer`.
 
 ### B-13 — `yard run` CLI
 
@@ -383,10 +385,12 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 **Acceptance criteria**
 
-- [ ] A fixture process drives start, delta, completed, and a non-zero exit.
-- [ ] Usage is parsed through a per-harness mapper.
-- [ ] Interrupt signals the child process.
+- [x] A fixture process drives start, delta, completed, and a non-zero exit.
+- [x] Usage is parsed through a per-harness mapper.
+- [x] Interrupt signals the child process.
 - [ ] The fake conformance cases that apply to a subprocess pass through this base.
+
+**Status.** Landed as `packages/adapters/cli-base` (`@rakuen/adapter-cli-base`, issue #22). Claude Code already runs on it. The conformance criterion waits for B-05. See [harness adapters](areas/harness-adapters.md#stream-json-cli-base).
 
 ### B-22 — Codex adapter
 

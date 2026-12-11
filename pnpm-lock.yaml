@@ -91,6 +91,15 @@ importers:
 
   packages/adapters/claude:
     dependencies:
+      '@rakuen/adapter-cli-base':
+        specifier: workspace:*
+        version: link:../cli-base
+      '@rakuen/core':
+        specifier: workspace:*
+        version: link:../../core
+
+  packages/adapters/cli-base:
+    dependencies:
       '@rakuen/core':
         specifier: workspace:*
         version: link:../../core
