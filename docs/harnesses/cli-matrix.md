@@ -59,6 +59,8 @@
 
 ## 2. Claude Code (`claude`) — v2.1.333
 
+*Used by adapter:* `packages/adapters/claude` builds its argv and line mapping from this section (see [harness adapters](../areas/harness-adapters.md#claude-code-adapter)). The research text below is unchanged.
+
 Main sources: [headless](https://code.claude.com/docs/en/headless) (spot-checked), [cli-reference](https://code.claude.com/docs/en/cli-reference), [permission-modes](https://code.claude.com/docs/en/permission-modes), [agent-sdk/typescript](https://code.claude.com/docs/en/agent-sdk/typescript), [sessions](https://code.claude.com/docs/en/sessions), [mcp](https://code.claude.com/docs/en/mcp), [authentication](https://code.claude.com/docs/en/authentication) (spot-checked), [env-vars](https://code.claude.com/docs/en/env-vars) (spot-checked), [devcontainer](https://code.claude.com/docs/en/devcontainer), [changelog](https://code.claude.com/docs/en/changelog), [npm](https://registry.npmjs.org/@anthropic-ai/claude-code) (2.1.333 spot-checked). `docs.anthropic.com/en/docs/claude-code/*` now redirects to code.claude.com.
 
 **1. Headless and permission flags**

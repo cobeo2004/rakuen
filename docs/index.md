@@ -20,7 +20,8 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
 ## Harnesses
 
 - [CLI matrix](harnesses/cli-matrix.md). Headless flags, streams, sessions, and auth for the five CLIs, with the source links from 1 Dec 2026.
-- [Auth design](harnesses/auth.md). Approved credential rules for doctor, login, onboarding, and the self-hosted runner. Not implemented yet.
+- [Auth design](harnesses/auth.md). Approved credential rules for doctor, login, onboarding, and the self-hosted runner. Not implemented yet, apart from the adapter env rule (allowlist plus API-key strip) in the stream-json base.
+- Adapters: Claude Code runs on the shared stream-json CLI base against fixture streams; no live CLI turn yet. Codex, Cursor, Gemini, and OpenCode still throw. See [harness adapters](areas/harness-adapters.md).
 
 ## Design
 
