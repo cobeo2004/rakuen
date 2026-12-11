@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000001","model":"claude-fixture-model","mcp_servers":[]}
+{"type":"assistant","message":{"id":"msg_fixture_04","type":"message","role":"assistant","content":[{"type":"text","text":"Partial output before the crash."}]},"parent_tool_use_id":null,"session_id":"00000000-0000-4000-8000-000000000001"}
