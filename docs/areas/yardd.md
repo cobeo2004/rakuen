@@ -12,7 +12,7 @@ What runs today:
 - The image is `apps/yardd/Dockerfile`. It compiles with `tsc -b` and listens on `YARDD_PORT` (8787).
 - `GET` is unchanged. A websocket at `/pty` attaches `WorkspaceProvider.openPty`. Query params `taskId`, `role`, `userId`, and `startedBy` are a stand-in until better-auth. Owners and admins steer any tree. A member steers a tree they started. Viewers get output, and an `input` message is answered with `rejected` without writing the PTY. Output is passed through `redactSecrets` before scrollback or the socket. Reconnect replays the scrollback. `resize` updates the session. If the socket buffer passes 256KB, the hub pauses the PTY. Keystroke audits store the user id and the byte count, not the text. Closing the task closes the PTY. Terminal output is also offered to the recording controller, which drops it while recording is paused. `/api/recording` and `/api/memory` implement pause, pause requests, the cast, org recording settings, and the memory review queue. Role is the `x-rakuen-role` header until better-auth. A viewer pause returns 403. Pending notes are omitted from `?as=agent`.
 
-`packages/store-pg` and `packages/bus-pg` are the Postgres adapters for this process. `bus-pg` still extends the unimplemented base in core and throws (B-09). yardd itself still runs on the in-memory store; wiring `PgStore` in comes with the durable scheduler (B-10).
+`packages/store-pg` and `packages/bus-pg` are the Postgres adapters for this process. yardd itself still runs on the in-memory store and bus; wiring them in comes with the durable scheduler (B-10).
 
 ## `store-pg`
 
@@ -58,5 +58,15 @@ TEST_DATABASE_URL=postgres://USER@localhost:5432/rakuen_test pnpm vitest run pac
 ```
 
 CI does not set `TEST_DATABASE_URL` yet, so the unit job reports those tests as skipped. Running them in `CI / postgres pgvector` needs a `.github/` change and is a follow-up.
+
+## `bus-pg`
+
+`PgBus` implements the `Bus` port with LISTEN/NOTIFY (B-09). There is no broker.
+
+- The constructor takes a `pg.Pool` and an optional `channel` (default `rakuen_events`). `subscribe` opens one dedicated LISTEN connection on first use; `ready()` resolves once it is listening. `close()` releases that connection and leaves the pool open.
+- `publish` sends the whole event as JSON on the channel. An event too big for NOTIFY (about 7.9KB) goes as a pointer `{ id, taskId, rootId }`, and subscribers read the row from the `event` table, so append it with `PgStore.appendEvent` before publishing.
+- Handlers are filtered by `taskId` and `rootId`. `unsubscribe` stops delivery. A throwing handler is reported to `onError` and does not stop the others.
+- Delivery is at-least-once and nothing is replayed for a late subscriber: consumers dedupe with `dedupeBySeq` and catch up with `Store.listEvents(taskId, afterSeq)`.
+- `test/bus.db.test.ts` uses the same `TEST_DATABASE_URL` gate and a per-run schema and channel.
 
 Related: [core ports](core.md), [deployment](deployment.md), ADR 0002, [ADR 0008](../adr/0008-kysely-for-postgres.md).

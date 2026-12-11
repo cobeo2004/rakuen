@@ -190,15 +190,16 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07, B-08
+- **Status:** implemented in `packages/bus-pg` (`team/pg-store`, stretch with B-07/B-08). The DB tests share B-08's `TEST_DATABASE_URL` follow-up.
 
 **Goal.** Publish a task event and wake subscribers. Replays are safe because consumers use `dedupeBySeq`.
 
 **Acceptance criteria**
 
-- [ ] `publish` then `subscribe` delivers a `TaskEvent` filtered by `taskId` and by `rootId`.
-- [ ] A duplicate `seq` is not surfaced twice when the subscriber uses `dedupeBySeq`.
-- [ ] Unsubscribe stops delivery.
-- [ ] No new broker. Postgres is the bus.
+- [x] `publish` then `subscribe` delivers a `TaskEvent` filtered by `taskId` and by `rootId`.
+- [x] A duplicate `seq` is not surfaced twice when the subscriber uses `dedupeBySeq`.
+- [x] Unsubscribe stops delivery.
+- [x] No new broker. Postgres is the bus.
 
 ### B-10 — Durable scheduler in `yardd`
 
