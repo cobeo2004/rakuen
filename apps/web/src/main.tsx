@@ -5,6 +5,8 @@ import { App } from "./App";
 import { mountRecordingPreview } from "./recording/mount";
 import "./styles/theme.css";
 import "./styles/workspace.css";
+import "./styles/dashboard.css";
+import { parseRoute } from "./router/routes";
 import { mountTerminalPane } from "./terminal/mount";
 
 const queryClient = new QueryClient();
@@ -18,7 +20,9 @@ const theme = params.get("theme");
 if (theme === "light") document.documentElement.dataset.theme = "light";
 if (theme === "dark") delete document.documentElement.dataset.theme;
 
-const yardPane = params.get("pane");
+// The router decides; legacy `?pane=` previews still mount outside React's app tree.
+const route = parseRoute(location.pathname, location.search);
+const yardPane = route.name === "legacy-pane" ? route.pane : null;
 if (
   yardPane === "workspace" ||
   yardPane === "review" ||

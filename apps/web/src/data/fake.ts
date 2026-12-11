@@ -13,6 +13,11 @@ import {
 import type { DemoState } from "../router/routes";
 import type { DashboardData, TreeEvent, TreeEventSource } from "./types";
 
+export interface Timers {
+  set: (fn: () => void, ms: number) => number;
+  clear: (handle: number) => void;
+}
+
 /**
  * Plays a script of events on a timer, one per tick. The script may contain
  * replays on purpose; consumers dedupe by `seq`.
@@ -20,9 +25,10 @@ import type { DashboardData, TreeEvent, TreeEventSource } from "./types";
 export function scriptedEventSource(
   script: readonly TreeEvent[],
   intervalMs: number,
-  timers: { set: typeof setInterval; clear: typeof clearInterval } = {
-    set: setInterval,
-    clear: clearInterval,
+  timers: Timers = {
+    // Bound wrappers: calling the bare globals as methods throws "Illegal invocation".
+    set: (fn, ms) => window.setInterval(fn, ms),
+    clear: (handle) => window.clearInterval(handle),
   },
 ): TreeEventSource {
   return {

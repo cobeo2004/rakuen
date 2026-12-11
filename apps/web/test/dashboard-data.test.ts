@@ -224,13 +224,13 @@ describe("live tree reducer", () => {
   it("the fake source plays the fixture script, and the replay never duplicates a seq", () => {
     let tick: (() => void) | null = null;
     const source = scriptedEventSource(scriptedEvents("running"), 10, {
-      set: ((fn: () => void) => {
+      set: (fn) => {
         tick = fn;
         return 1;
-      }) as unknown as typeof setInterval,
-      clear: (() => {
+      },
+      clear: () => {
         tick = null;
-      }) as typeof clearInterval,
+      },
     });
     const tree = fixtureTree("running");
     let state = initialLiveState(tree.tasks, tree.events);
