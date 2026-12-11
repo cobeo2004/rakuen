@@ -95,6 +95,12 @@ importers:
         specifier: workspace:*
         version: link:../../core
 
+  packages/adapters/cli-base:
+    dependencies:
+      '@rakuen/core':
+        specifier: workspace:*
+        version: link:../../core
+
   packages/adapters/codex:
     dependencies:
       '@rakuen/core':
