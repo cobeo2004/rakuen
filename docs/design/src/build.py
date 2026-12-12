@@ -2,7 +2,7 @@
 """Assemble a self-contained mockup from src/screens/<name>.html.
 
 The pass-5 build script was not committed with the design pack. This is a
-partial replacement, written for B-50. It supports the macros the screens use:
+partial replacement, written for B-52. It supports the macros the screens use:
 
   {{SIDEBAR:<key>}}        full 232px sidebar with <key> active
                            (overview, trees, needs-you, evidence, memory, graph, settings)
