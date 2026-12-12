@@ -60,6 +60,17 @@
 .claim .ac { font: var(--text-mono-sm); color: var(--fg-tertiary); }
 .det-foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-subtle); }
 .det-foot .caption { color: var(--fg-tertiary); }
+.det[hidden] { display: none; }
+.det .stale-banner { margin: var(--space-3) var(--space-4) 0; }
+.det .stale-banner .grow { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
+.dlg-scrim { position: fixed; inset: 0; z-index: 20; background: var(--scrim); display: grid; place-items: center; }
+.dlg-scrim[hidden] { display: none; }
+.dlg { width: 420px; background: var(--bg-raised); border: 1px solid var(--border-default); border-radius: var(--radius-lg); box-shadow: var(--shadow-md), 0 16px 40px rgba(0,0,0,.24); padding: var(--space-4) var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
+.dlg .body { font: var(--text-body-sm); color: var(--fg-secondary); }
+.dlg .what { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-inset); border: 1px solid var(--border-subtle); font: var(--text-body-sm); color: var(--fg-primary); }
+.dlg .what .mono { font: var(--text-mono-sm); color: var(--fg-tertiary); margin-left: auto; }
+.dlg .ta { min-height: 44px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-inset); padding: var(--space-2) var(--space-3); font: var(--text-body-sm); color: var(--fg-tertiary); }
+.dlg .acts { display: flex; gap: var(--space-2); justify-content: flex-end; }
 .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-10); text-align: center; }
 .empty .tile { width: 48px; height: 48px; border-radius: var(--radius-full); display: grid; place-items: center; background: var(--bg-overlay); color: var(--fg-secondary); box-shadow: inset 0 0 0 1px var(--border-default); }
 .empty .body { max-width: 460px; font: var(--text-body-sm); color: var(--fg-secondary); }
@@ -88,7 +99,7 @@
           <div class="grp-h">{{ICON:pr:icon icon-sm}}<span class="num">#49</span><span class="t ellipsis">Web: two-factor sign-in screens</span><span class="status cancelled">Draft</span><span class="grow"></span><span class="meta">rakuen · LIN-142 · on <span class="mono">a41c9e2</span></span><span class="crit pend">2 of 3 criteria</span></div>
           <div class="ev-grid">
             <div class="thumb"><div class="shot"><div class="bar"><i></i><i></i><i></i></div><div class="mini"><i style="width:60%"></i><div class="boxes"><i></i><i></i><i></i><i></i><i></i><i></i></div><i class="acc"></i></div></div><div class="lbl">{{ICON:camera:icon icon-sm}}<span class="ellipsis">totp-step</span><span class="mono">AC1</span></div></div>
-            <div class="thumb sel" aria-selected="true"><div class="shot"><div class="bar"><i></i><i></i><i></i></div><div class="mini"><i style="width:60%"></i><div class="boxes err"><i></i><i></i><i></i><i></i><i></i><i></i></div><i class="err"></i><i class="acc"></i></div></div><div class="lbl">{{ICON:camera:icon icon-sm}}<span class="ellipsis">totp-error-state</span><span class="mono">AC2</span></div></div>
+            <div class="thumb sel" aria-selected="true" data-thumb="default"><div class="shot"><div class="bar"><i></i><i></i><i></i></div><div class="mini"><i style="width:60%"></i><div class="boxes err"><i></i><i></i><i></i><i></i><i></i><i></i></div><i class="err"></i><i class="acc"></i></div></div><div class="lbl">{{ICON:camera:icon icon-sm}}<span class="ellipsis">totp-error-state</span><span class="mono">AC2</span></div></div>
             <div class="thumb"><div class="shot"><div class="bar"><i></i><i></i><i></i></div><div class="mini"><i style="width:50%"></i><i></i><i class="acc"></i></div><div class="play"><span>{{ICON:play}}</span></div><span class="dur">0:42</span></div><div class="lbl">{{ICON:video:icon icon-sm}}<span class="ellipsis">recovery-code-flow</span><span class="mono">AC3</span></div></div>
             <div class="thumb"><div class="ftile">{{ICON:terminal}}<span class="big ok">4 passed</span><span>1 pending · 0 failed</span><span class="ellipsis">two-factor.spec.ts</span></div><div class="lbl">{{ICON:file:icon icon-sm}}<span class="ellipsis">Playwright run</span><span class="mono">AC1 AC2</span></div></div>
             <div class="thumb"><div class="ftile">{{ICON:file}}<span class="big">trace.zip</span><span>Playwright trace · 3.1 MB</span></div><div class="lbl">{{ICON:file:icon icon-sm}}<span class="ellipsis">playwright-trace</span><span class="mono">trace</span></div></div>
@@ -107,7 +118,7 @@
           <div class="ev-grid">
             <div class="thumb"><div class="ftile">{{ICON:terminal}}<span class="big ok">18 passed</span><span>0 failed</span><span class="ellipsis">totp.test.ts</span></div><div class="lbl">{{ICON:file:icon icon-sm}}<span class="ellipsis">API tests</span><span class="mono">AC1 AC2</span></div></div>
             <div class="thumb"><div class="ftile">{{ICON:file}}<span class="big">87.4%</span><span>lines · auth/totp</span></div><div class="lbl">{{ICON:file:icon icon-sm}}<span class="ellipsis">Coverage</span><span class="mono">coverage</span></div></div>
-            <div class="thumb is-stale"><div class="ftile">{{ICON:terminal}}<span class="stale-tag status cancelled">Stale</span><span class="big ok">6 passed</span><span>on 9f1c0d2, 2 commits behind</span><span class="ellipsis">rate-limit.test.ts</span></div><div class="lbl">{{ICON:file:icon icon-sm}}<span class="ellipsis">Rate-limit tests</span><span class="mono">AC3</span></div></div>
+            <div class="thumb is-stale" data-thumb="stale"><div class="ftile">{{ICON:terminal}}<span class="stale-tag status cancelled">Stale</span><span class="big ok">6 passed</span><span>on 9f1c0d2, 2 commits behind</span><span class="ellipsis">rate-limit.test.ts</span></div><div class="lbl">{{ICON:file:icon icon-sm}}<span class="ellipsis">Rate-limit tests</span><span class="mono">AC3</span></div></div>
           </div>
         </section>
         <section class="grp" role="listitem">
@@ -120,8 +131,8 @@
       </div>
     </div>
 
-    <aside class="card det" aria-label="Selected evidence">
-      <div class="card-head">{{ICON:camera:icon icon-sm}}<span class="h3 ellipsis grow">totp-error-state</span><button class="btn sm ghost icon-only" aria-label="Close">{{ICON:x}}</button></div>
+    <aside class="card det" aria-label="Selected evidence" data-panel="default">
+      <div class="card-head">{{ICON:camera:icon icon-sm}}<span class="h3 ellipsis grow">totp-error-state</span><button class="btn sm ghost icon-only danger" aria-label="Delete evidence" title="Delete evidence" data-owner>{{ICON:trash}}</button><button class="btn sm ghost icon-only" aria-label="Close">{{ICON:x}}</button></div>
       <div class="preview"><div class="shot"><div class="bar"><i></i><i></i><i></i></div><div class="mini"><i style="width:60%"></i><div class="boxes err"><i></i><i></i><i></i><i></i><i></i><i></i></div><i class="err"></i><i class="acc"></i></div></div></div>
       <dl class="kv">
         <dt>Kind</dt><dd>Screenshot<span class="mono">1440 × 900 · PNG</span></dd>
@@ -141,6 +152,29 @@
         <span class="caption">Links are signed and stop working after 15 minutes.</span>
       </div>
     </aside>
+
+    <aside class="card det" aria-label="Selected evidence" data-panel="stale" hidden>
+      <div class="card-head">{{ICON:terminal:icon icon-sm}}<span class="h3 ellipsis grow">Rate-limit tests</span><span class="status cancelled">Stale</span><button class="btn sm ghost icon-only danger" aria-label="Delete evidence" title="Delete evidence" data-owner>{{ICON:trash}}</button><button class="btn sm ghost icon-only" aria-label="Close">{{ICON:x}}</button></div>
+      <div class="banner warn stale-banner">{{ICON:alert}}<div class="grow"><span>This ran on <span class="mono">9f1c0d2</span>, 2 commits behind the pull request. It may no longer prove AC3.</span><button class="btn sm" data-recap>{{ICON:refresh:icon icon-sm}}Request re-capture</button></div></div>
+      <dl class="kv">
+        <dt>Kind</dt><dd>Test log<span class="mono">rate-limit.test.ts</span></dd>
+        <dt>Result</dt><dd><span class="ok">6 passed</span><span class="caption faint">0 failed</span></dd>
+        <dt>Task</dt><dd><a href="task.html" class="ellipsis">API: rate-limit TOTP attempts</a>{{HC:claude}}</dd>
+        <dt>Tree</dt><dd><a href="tree.html" class="ellipsis">LIN-142 · Add two-factor sign-in</a></dd>
+        <dt>Pull request</dt><dd><span class="mono">#48</span><span class="status review">In review</span></dd>
+        <dt>Commit</dt><dd><span class="mono">9f1c0d2</span><span class="caption" style="color:var(--status-waiting)">2 commits behind</span></dd>
+        <dt>Captured</dt><dd>3 h ago<span class="caption faint">by the worker</span></dd>
+        <dt>sha256</dt><dd><span class="mono">41d07be2…9a3c</span><button class="btn sm ghost icon-only" aria-label="Copy sha256">{{ICON:copy}}</button></dd>
+      </dl>
+      <div class="claims">
+        <div class="micro">Proves</div>
+        <div class="claim"><span class="ac">AC3</span><span>Five wrong codes lock the account for 15 minutes</span><span class="faint">{{ICON:clock:icon icon-sm}}</span></div>
+      </div>
+      <div class="det-foot">
+        <div class="row"><button class="btn primary grow">{{ICON:maximize}}Open full size</button><button class="btn">{{ICON:copy}}Copy link</button><button class="btn">{{ICON:external}}Open task</button></div>
+        <span class="caption">Links are signed and stop working after 15 minutes.</span>
+      </div>
+    </aside>
   </div>
 
   <div class="card gal" data-step="empty" hidden>
@@ -151,6 +185,30 @@
       <div class="row" style="justify-content:center"><a class="btn" href="trees.html">{{ICON:tree}}Go to task trees</a></div>
     </div>
   </div>
+  <div class="dlg-scrim" data-del hidden>
+    <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="del-h" aria-describedby="del-b">
+      <div class="h3" id="del-h">Delete this evidence?</div>
+      <div class="what">{{ICON:camera:icon icon-sm}}<span class="ellipsis">totp-error-state</span><span class="mono">#49 · AC2</span></div>
+      <div class="body" id="del-b">The file is removed from storage and links to it stop working. PR #49 will show AC2 as unproven until a worker captures it again. This can't be undone. The audit log keeps who deleted it, when, and why.</div>
+      <div class="ta">Reason (optional), for example: shows a secret</div>
+      <div class="acts"><button class="btn">Cancel</button><button class="btn danger">{{ICON:trash:icon icon-sm}}Delete evidence</button></div>
+    </div>
+  </div>
 </main>
 </div>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  if (q.get("panel") === "stale") {
+    document.querySelector('[data-panel="default"]').hidden = true;
+    document.querySelector('[data-panel="stale"]').hidden = false;
+    const a = document.querySelector('[data-thumb="default"]'), b = document.querySelector('[data-thumb="stale"]');
+    a.classList.remove("sel"); a.removeAttribute("aria-selected"); b.classList.add("sel"); b.setAttribute("aria-selected", "true");
+  }
+  if (q.get("delete") === "1") document.querySelector("[data-del]").hidden = false;
+  const role = q.get("role");
+  if (role === "member" || role === "viewer") document.querySelectorAll("[data-owner]").forEach(el => el.remove());
+  if (role === "viewer") document.querySelectorAll("[data-recap]").forEach(el => el.remove());
+})();
+</script>
 </body>

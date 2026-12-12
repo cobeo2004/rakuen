@@ -4,7 +4,7 @@ Product design, 12 Dec 2026. Covers backlog B-52. Adds two screens to the B-38 s
 
 **Sources read:** `docs/design/SPEC.md` (pass 5), [B-38 handoff](B-38-handoff.md) with its wave 1 implementation notes, the mockups `docs/design/*.html`, `docs/design/src/{tokens,components}.css`, the renders in `docs/design/screens/`, `docs/backlog.md` (B-33 to B-36, B-38), `docs/areas/web.md`, `apps/web/src` (router, `AppShell`, `data/types.ts`, `fixtures/acme.ts`), and `packages/core/src/store.ts`.
 
-**Mockups:** [`trees.html`](trees.html) and [`evidence.html`](evidence.html), 1440×900. `?theme=light` gives light, `?step=empty` gives the empty state. Sources are `src/screens/trees.html` and `src/screens/evidence.html`; rebuild with `python3 docs/design/src/build.py trees evidence` (see §7).
+**Mockups:** [`trees.html`](trees.html) and [`evidence.html`](evidence.html), 1440×900. `?theme=light` gives light, `?step=empty` gives the empty state. On `evidence.html`, `?panel=stale` selects the stale test log (with "Request re-capture"), `?delete=1` opens the delete confirmation, and `?role=member` or `?role=viewer` hides what those roles don't get. Sources are `src/screens/trees.html` and `src/screens/evidence.html`; rebuild with `python3 docs/design/src/build.py trees evidence` (see §7).
 
 **Ground rules** are the B-38 ones, unchanged:
 
@@ -184,7 +184,7 @@ Groups (`role="list"`, each group a `listitem` section, `border-subtle` between)
 
 **Detail panel** (right card, `aside` labelled "Selected evidence"):
 
-- Head: kind icon, label as h3, close (ghost icon-only, `aria-label="Close"`) which clears `item`.
+- Head: kind icon, label as h3, a "Stale" pill when the item is stale, then two ghost icon-only buttons: delete (trash icon, `danger` tone, `aria-label="Delete evidence"`, owners and admins only, see below) and close (`aria-label="Close"`), which clears `item`.
 - Preview: the item at 16:10 inside `space-4` padding. Recording: an inline player with controls. Test log: the log tail in a `bg-inset` mono block (max 12 lines, "Open full log" link) *(derived; only the screenshot is drawn)*.
 - Facts (`dl`, 88px label column, `text-caption` labels, `text-body-sm` values):
   - "Kind": "Screenshot" + "1440 × 900 · PNG" in mono.
@@ -197,6 +197,26 @@ Groups (`role="list"`, each group a `listitem` section, `border-subtle` between)
 - "Proves" (`micro` label) then one claim row per criterion, the task detail claim grid: "AC2", "Wrong code shows attempts left", check icon. A pending claim uses the clock icon and `status-waiting`.
 - Footer: "Open full size" (primary, maximize icon), "Copy link" (secondary, copy icon), "Open task" (secondary, external icon); caption "Links are signed and stop working after 15 minutes." *(draft; the 15 minutes is the artifact store's signed-URL lifetime, to be confirmed in B-33)*.
 - For a screenshot or recording, "Open full size" opens a lightbox (`role="dialog"`, Esc closes, ←/→ step through the group) *(derived)*.
+
+**Stale item and "Request re-capture"** (decided 12 Dec, §8; drawn at `?panel=stale`):
+
+- Under the head, a `Banner tone="warn"` (alert icon): "This ran on 9f1c0d2, 2 commits behind the pull request. It may no longer prove AC3." *(draft)*, with a secondary sm button "Request re-capture" (refresh icon) under the text.
+- The "Commit" fact shows "2 commits behind" in `status-waiting`, and the claim row uses the clock icon, because a stale item no longer counts toward "n of m criteria".
+- Pressing it calls `POST /api/evidence/:id/recapture`. If the task's worker is still running, yardd sends it a message to capture the same claim again on the PR head. If the task has finished, yardd starts a short follow-up task in the same tree to do that *(derived; the eng lead owns how)*. The button then reads "Re-capture requested" (disabled) with the caption "Requested by you just now" *(draft)*. A second request for the same item while one is pending is refused by the server.
+- When the new item lands, it joins the group as usual and the stale one stays, still marked stale, until someone deletes it.
+- Owners, admins and members see it. Viewers don't (hidden), since it starts work.
+
+**Delete** (decided 12 Dec, §8; drawn at `?delete=1`):
+
+- Owners and admins only. For members and viewers the trash button is **hidden**, not disabled. The server enforces it.
+- The button opens a confirmation, centred over a `scrim`: `role="alertdialog"`, `aria-modal="true"`, 420 wide, `bg-raised`, `radius-lg`, `shadow-md`.
+  - Title (h3): "Delete this evidence?"
+  - The item: kind icon, label, and "#49 · AC2" in mono, in a `bg-inset` row.
+  - Body: "The file is removed from storage and links to it stop working. PR #49 will show AC2 as unproven until a worker captures it again. This can't be undone. The audit log keeps who deleted it, when, and why." *(draft)*
+  - An optional reason field, placeholder "Reason (optional), for example: shows a secret" *(draft)*.
+  - "Cancel" (secondary, gets focus first) and "Delete evidence" (`danger`, trash icon).
+- On confirm: `DELETE /api/evidence/:id` with `{ reason? }`. The thumb leaves the grid, the panel clears `item`, the group's criteria count updates, and a toast says "Evidence deleted" *(draft)*. There is no undo, because the file is gone.
+- Esc or Cancel closes the dialog and returns focus to the trash button.
 
 **Breakpoints:**
 
@@ -219,11 +239,12 @@ Groups (`role="list"`, each group a `listitem` section, `border-subtle` between)
 |---|---|---|---|
 | Evidence listed | all projects | granted projects | granted projects |
 | Preview, facts, "Open full size" | yes | yes | yes |
-| "Copy link" (signed URL) | yes | yes | open, see §8 item 1; drawn as shown |
+| "Copy link" (signed URL) | yes | yes | yes (decided 12 Dec, §8) |
 | "Open task" | yes | yes | yes (d applies its own gating) |
-| Delete, re-capture | not in this pass (§8 items 2, 3) | — | — |
+| "Request re-capture" (stale items) | yes | yes | hidden |
+| Delete (trash button and confirmation) | yes | hidden | hidden |
 
-A signed URL is issued per request by yardd, for one reader; it is never stored in the page's data or the `item` param.
+A signed URL is issued per request by yardd, for one reader; it is never stored in the page's data or the `item` param. A viewer may copy one; it still stops working after 15 minutes.
 
 **Data:**
 
@@ -234,6 +255,8 @@ A signed URL is issued per request by yardd, for one reader; it is never stored 
 | `EvidenceSummary` | core `Evidence` has `id, taskId, commitSha, kind, label, uri, sha256, createdBy, claims[]`; web `EvidenceItem` has `id, kind, label, duration?, passed?, failed?, stale?` | add `createdAt` (core has none), `stale` (commit ≠ PR head, computed server-side), `thumbUrl` (signed, short-lived), test-log `passed/failed/pending` and file name, recording `durationSec`, screenshot `width/height`, other-kind `headline` + `detail` |
 | PR link per evidence | none on `Evidence`; the PR comes from the task's branch (B-20, B-36) | yardd joins task → PR; **fixture** until B-36 |
 | Signed link | `ArtifactStore.signedUrl` (B-33) | `POST /api/evidence/:id/link` → `{ url, expiresAt }`, called on "Copy link" and "Open full size", gated by project grant |
+| Re-capture | none | `POST /api/evidence/:id/recapture` (owner, admin, member; project grant) → `{ requestedAt, requestedBy }`; `EvidenceSummary.recapture?: { requestedAt, requestedBy }` so the button shows "Re-capture requested" after a reload |
+| Delete | none | `DELETE /api/evidence/:id` with `{ reason? }`, owner or admin only. Removes the blob from the artifact store and keeps the row as a tombstone (`deletedAt`, `deletedBy`, `reason`) that the listing leaves out, plus an `evidence.deleted` audit event |
 | Kinds | core `EvidenceKind` = screenshot, recording, test-log, coverage, trace, har; web adds `desktop` | the "desktop" live tile stays task-detail only and is never listed here |
 | Fixtures | evidence exists only for "Web: 2FA screens" (desktop, shot_31, shot_32, rec_7, log_12) | **fixture** the 13 items in the mockup: keep the existing ids, add trace_4, PR #45's three, PR #48's three (one stale), and LIN-139's two |
 
@@ -256,11 +279,13 @@ On top of B-38 §6:
 
 - **Focus order, g:** header "New task" → segmented → chip → Project → Started by → filter → sort → grid → footer "Load more".
 - **Grid, g:** `role="grid"` with roving tabindex on rows. ↑/↓ move rows, Home/End first/last, Enter opens the live tree. Group rows are `role="row"` with one `rowheader` cell and are skipped by ↑/↓. The Nodes bar is `role="img"` with the counts as its name. The row's accessible name is "LIN-142, Add two-factor sign-in, Needs input, rakuen, updated 1 minute ago".
-- **Focus order, h:** header (Project → filter) → kind segmented → chips → first group's thumbs (one tab stop per group; arrows move inside the grid) → next group → detail panel (close → links → copy → footer buttons).
+- **Focus order, h:** header (Project → filter) → kind segmented → chips → first group's thumbs (one tab stop per group; arrows move inside the grid) → next group → detail panel (delete → close → "Request re-capture" → links → copy → footer buttons).
 - **Thumbs, h:** each thumb is a `button` named "totp-error-state, screenshot, proves AC2, stale" (stale only when it is). ←/→/↑/↓ move within a group's grid, Enter or Space selects, and selection moves focus to nothing (the panel updates; `aria-live="polite"` on the panel head announces the new label).
 - **Images:** screenshots get `alt` = label + "screenshot of" the task title; recordings get a text alternative from the label and duration. Test-log tiles are text already.
 - **Status is never colour-only:** "Stale" carries its word; criteria counts are words ("2 of 3 criteria"); the selected ring is paired with `aria-selected`.
 - **Contrast:** the stale thumb's 60% opacity applies to the image only, never to its label or pill.
+- **Delete confirmation, h:** `role="alertdialog"`, `aria-modal="true"`, labelled by its title and described by its body. Focus goes to "Cancel" first and stays inside the dialog; Esc cancels; focus returns to the trash button.
+- **Re-capture, h:** after the press the button is disabled and its new name ("Re-capture requested") is announced through the panel head's `aria-live="polite"`.
 - Chips are toggle buttons (`aria-pressed`). Segmented controls follow wave 1 (`fieldset` + `legend`, `aria-pressed`).
 
 ---
@@ -281,11 +306,13 @@ Each PR carries dark and light screenshots at 1440, 1100 and 390 as evidence and
 
 ## 8. Choices for Simon (product scope)
 
-Still open:
+Nothing is open.
 
-1. **Viewers and signed links.** Can a viewer copy a signed link to a screenshot? It lets the image leave Rakuen for 15 minutes. Drawn as allowed.
-2. **Re-capture.** Should a stale item offer "Request re-capture", which messages the task's worker? Not drawn.
-3. **Delete.** Can evidence be deleted (for a leaked secret in a screenshot, say), and by whom? I suggest owner/admin only, with an audit event. Not drawn.
+Decided by Simon, 12 Dec 2026 ("Go with design's picks"), applied to the mockups and this handoff:
+
+1. **Viewers and signed links.** Viewers can copy a signed link. It lets the file leave Rakuen for 15 minutes.
+2. **Re-capture.** A stale item offers "Request re-capture" (§4, stale item). Viewers don't see it.
+3. **Delete.** Owners and admins can delete evidence, after a confirmation, with an audit event (§4, delete). Members and viewers don't see the button.
 
 Decided in design review, 12 Dec (applied to the mockups and this handoff):
 
@@ -320,5 +347,7 @@ Decided in design review, 12 Dec (applied to the mockups and this handoff):
 | h no selection | "Select a screenshot, recording or log to see what it proves." |
 | h empty | "No evidence yet" / "When a worker proves an acceptance criterion, its screenshots, recordings and test logs land here, grouped by pull request. Start a task and its evidence shows up as the work runs." / "Go to task trees" |
 | h empty filter | "Nothing matches these filters" |
+| h stale detail | "This ran on 9f1c0d2, 2 commits behind the pull request. It may no longer prove AC3.", "Request re-capture", "Re-capture requested", "Requested by you just now" |
+| h delete | "Delete evidence", "Delete this evidence?", "The file is removed from storage and links to it stop working. PR #49 will show AC2 as unproven until a worker captures it again. This can't be undone. The audit log keeps who deleted it, when, and why.", "Reason (optional), for example: shows a secret", "Cancel", "Evidence deleted" |
 | h errors | "Couldn't load evidence.", "Preview unavailable", "That evidence isn't available to you." |
 | Task detail | "See all" on the Evidence card |

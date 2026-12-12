@@ -1,4 +1,4 @@
-"""24-grid stroke icons used by the mockups (copied from the pass-5 builds; sort, grid, list and chev-right are new for B-52)."""
+"""24-grid stroke icons used by the mockups (copied from the pass-5 builds; sort, grid, list, chev-right, refresh and trash are new for B-52)."""
 
 ICONS = {
     'alert': '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.2v.3"/>',
@@ -38,6 +38,7 @@ ICONS = {
     'play': '<path d="M7 4.5v15l12-7.5z"/>',
     'plus': '<path d="M12 5v14M5 12h14"/>',
     'pr': '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10M18 17V9a3 3 0 0 0-3-3h-4M13 3.5 10.5 6 13 8.5"/>',
+    'refresh': '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
     'record': '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="currentColor"/>',
     'search': '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
     'send': '<path d="M4 12l16-7-6 15-2.5-6.5z"/>',
@@ -48,6 +49,7 @@ ICONS = {
     'sparkle': '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
     'stop': '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
     'terminal': '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15H17"/>',
+    'trash': '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.5 11v5.5M13.5 11v5.5"/>',
     'tree': '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>',
     'undo': '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
     'video': '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10.5 5-3v9l-5-3z"/>',
