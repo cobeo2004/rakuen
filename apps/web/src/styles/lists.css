@@ -615,7 +615,13 @@
   color: var(--fg-tertiary);
   white-space: nowrap;
 }
+/*
+ * Positioned so absolute children (the sr-only "met"/"pending" and
+ * "re-capture requested" labels) stay inside this scroll box. Without it they
+ * escape main and scroll the whole page below 1024.
+ */
 .ev-det {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -711,6 +717,7 @@
   border-top: 1px solid var(--border-subtle);
 }
 .ev-claim {
+  position: relative;
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center;
