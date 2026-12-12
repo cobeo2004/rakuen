@@ -854,7 +854,7 @@ Follow-ups:
 - **Milestone:** MVP W5: evidence
 - **Labels:** `lane:design`, `lane:platform`
 - **Dependencies:** B-38
-- **Status:** designed in the [B-51 handoff](design/B-51-responsive-handoff.md) with mockups in `docs/design/responsive/`. Not built. QA renders in `docs/design/responsive/screens/`. Simon decided full parity on 12 Dec: everything desktop can do works on phones and tablets (handoff §6).
+- **Status:** built on branch `claude/project-thread-yfbedh` (no PR yet), from the [B-51 handoff](design/B-51-responsive-handoff.md) with mockups in `docs/design/responsive/`. QA renders of the mockups are in `docs/design/responsive/screens/`; the built screens still need QA's browser pass. Simon decided full parity on 12 Dec: everything desktop can do works on phones and tablets (handoff §6). Open: the approve-merge 2FA step-up sheet and touch Take control (touchpad mode, input bar, Release control) are not built, because desktop has no step-up and its Take control is a placeholder until B-40.
 
 **Goal.** The B-38 screens were designed at 1440 only, and the rules below 1024 were derived. At 390 they don't hold: the task tree table overprints, task detail loses its log, titles wrap word by word, the rail takes a quarter of the width, and controls are mouse-sized. Replace the derived rules with a designed phone and tablet layout.
 
