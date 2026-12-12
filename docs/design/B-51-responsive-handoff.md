@@ -94,7 +94,7 @@ Applies below 1024 **and** under `@media (pointer: coarse)` at any width (a touc
 
 ### 2.4 Rows that would overflow
 
-Never wrap or clip a tab row or a chip row. Make it one horizontal scrolling row (`overflow-x: auto`, scrollbar hidden, `scroll-snap-type: x proximity` with items snapping to their start) with a 24px fade at the right edge (`mask-image` gradient), so it's clear there's more. Once the row is scrolled away from its start, the left edge gets the same 24px fade. The active tab scrolls into view on load, stopping at the start of an item so the left edge never shows half a label. Applies to: task detail tabs, memory tabs, review reason chips, settings sub-nav, tree filter chips.
+Never wrap or clip a tab row or a chip row. Make it one horizontal scrolling row (`overflow-x: auto`, scrollbar hidden, `scroll-snap-type: x proximity` with items snapping to their start) with a 24px fade at the right edge (`mask-image` gradient), so it's clear there's more. Once the row is scrolled away from its start, the left edge gets the same 24px fade. Set `scroll-padding-inline` to the row's own side padding (16px for tab rows, `--content-pad` for the extra-keys row, 0 for chip rows with no padding); otherwise snapping lands 16px in and cuts the first label when the active item is already first. The active tab scrolls into view on load, stopping at the start of an item so the left edge never shows half a label. Applies to: task detail tabs, memory tabs, review reason chips, settings sub-nav, tree filter chips.
 
 ### 2.5 Page headers
 

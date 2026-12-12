@@ -405,7 +405,10 @@ body { overflow-x: hidden; }
 /* Horizontal scroll rows (tabs, filter chips) instead of wrapping or clipping. */
 .hscroll { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, var(--fg-primary) calc(100% - 24px), transparent); }
 .hscroll::-webkit-scrollbar { display: none; }
-.hscroll { scroll-snap-type: x proximity; }
+/* scroll-padding matches the row's own side padding, so snapping to the first item lands at scrollLeft 0. */
+.hscroll { scroll-snap-type: x proximity; --row-pad: 0px; scroll-padding-inline: var(--row-pad); }
+.tabs.hscroll { --row-pad: var(--space-4); }
+.keyrow.hscroll { --row-pad: var(--content-pad); }
 .hscroll > * { scroll-snap-align: start; }
 /* Once scrolled, fade the left edge too, so a cut item reads as "more this way". */
 .hscroll.scrolled, .tabs.hscroll.scrolled { mask-image: linear-gradient(to right, transparent, var(--fg-primary) 24px, var(--fg-primary) calc(100% - 24px), transparent); }
@@ -724,9 +727,9 @@ body { overflow-x: hidden; }
 .gest { margin: var(--space-3) var(--content-pad) 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--bg-surface); border: 1px solid var(--border-subtle); display: grid; grid-template-columns: auto 1fr; gap: var(--space-1-5) var(--space-3); font: var(--text-body-sm); }
 .gest dt { color: var(--fg-primary); font-weight: 500; margin: 0; }
 .gest dd { color: var(--fg-secondary); margin: 0; }
-.ctl-foot { margin: var(--space-3) var(--content-pad) 0; padding: var(--space-3); border-radius: var(--radius-md); background: color-mix(in srgb, var(--status-waiting) 8%, transparent); font: var(--text-body-sm); color: var(--fg-secondary); }
+.ctl-foot { margin: var(--space-3) var(--content-pad) var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: color-mix(in srgb, var(--status-waiting) 8%, transparent); font: var(--text-body-sm); color: var(--fg-secondary); }
 .ctl-foot .mono { display: block; margin-top: var(--space-1); font: var(--text-mono-sm); color: var(--fg-tertiary); }
-.ws-pg .actbar { bottom: 0; margin: var(--space-3) 0 0; padding: var(--space-3) var(--content-pad) calc(var(--space-3) + env(safe-area-inset-bottom)); }
+.ws-pg .actbar { bottom: 0; margin: auto 0 0; padding: var(--space-3) var(--content-pad) calc(var(--space-3) + env(safe-area-inset-bottom)); }
 @media (min-width: 768px) {
   .ws-pg .actbar { position: sticky; bottom: 0; border-radius: 0; }
   .ws-pg .actbar .btn { flex: none; }
@@ -810,7 +813,7 @@ body { overflow-x: hidden; }
       </div>
     </div>
     <div class="touchbar">
-      <div class="keyrow hscroll" role="toolbar" aria-label="Desktop input" style="padding:0;background:transparent;border:0">
+      <div class="keyrow hscroll" role="toolbar" aria-label="Desktop input" style="padding:0;--row-pad:0px;background:transparent;border:0">
         <span class="key wide"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h1M10 10h1M13.5 10h1M17 10h.5M7 14h10"/></svg>Keyboard</span>
         <span class="key wide latch" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="3" width="11" height="18" rx="5.5"/><path d="M12 3v7.5h5.5"/><path d="M12.5 3.5h3.5v6.5h-3.5z" fill="currentColor" stroke="none"/></svg>Right-click</span>
         <span class="key latch" aria-pressed="true">ctrl</span><span class="key">alt</span><span class="key lock" aria-pressed="true">shift</span><span class="key">super</span>
