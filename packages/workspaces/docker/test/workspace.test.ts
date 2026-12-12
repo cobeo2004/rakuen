@@ -148,7 +148,20 @@ describe("docker workspace argv", () => {
     expect(() => createArgs({ ...baseArgs, pidsLimit: 0 })).toThrow(/pidsLimit/);
     expect(() => createArgs({ ...baseArgs, memory: "--x" })).toThrow(/memory/);
     expect(() => createArgs({ ...baseArgs, cpus: "1; rm" })).toThrow(/cpus/);
-    for (const user of ["root", "0", "00", "000:0", "0:0", "root:root", "", "a b", "1:2:3"]) {
+    for (const user of [
+      "root",
+      "0",
+      "00",
+      "000:0",
+      "0:0",
+      "root:root",
+      "yard:0",
+      "1000:00",
+      "yard:root",
+      "",
+      "a b",
+      "1:2:3",
+    ]) {
       expect(() => createArgs({ ...baseArgs, user })).toThrow(/root/);
     }
     expect(() => assertNonRootUser("1000:1000")).not.toThrow();
@@ -342,6 +355,24 @@ describe("DockerWorkspaceProvider with a scripted docker CLI", () => {
     await expect(provider.create(spec)).resolves.toMatchObject({ taskId: spec.taskId });
   });
 
+  it("refuses a concurrent second create for the same task", async () => {
+    const { calls, docker } = fakeDocker();
+    const provider = new DockerWorkspaceProvider({ docker, ...quiet });
+    const results = await Promise.allSettled([provider.create(spec), provider.create(spec)]);
+    expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(
+      (results.find((result) => result.status === "rejected") as PromiseRejectedResult).reason,
+    ).toMatchObject({ message: expect.stringMatching(/being created/) });
+    expect(calls.filter((call) => call.args[0] === "run")).toHaveLength(1);
+    // The reservation is released whether create succeeds or fails.
+    const failing = new DockerWorkspaceProvider({
+      docker: fakeDocker((args) => (args[0] === "run" ? fail("boom") : ok())).docker,
+      ...quiet,
+    });
+    await expect(failing.create(spec)).rejects.toThrow(/boom/);
+    await expect(failing.create(spec)).rejects.toThrow(/boom/);
+  });
+
   it("rejects desktop workspaces, repo clones, and bad images before calling docker", async () => {
     const { calls, docker } = fakeDocker();
     const provider = new DockerWorkspaceProvider({ docker, ...quiet });
@@ -483,10 +514,42 @@ describe("DockerWorkspaceProvider with a scripted docker CLI", () => {
       /not a Docker workspace/,
     );
 
-    await expect(provider.adopt(stranger)).rejects.toThrow(/not a Docker workspace made by/);
-    const adopted = await provider.adopt(workspaceId("rakuen-ws-mine-1"));
+    const project = projectId("proj-1");
+    await expect(provider.adopt(stranger, project)).rejects.toThrow(
+      /not a Docker workspace made by/,
+    );
+    await expect(
+      provider.adopt(workspaceId("rakuen-ws-mine-1"), projectId("proj-2")),
+    ).rejects.toThrow(/belongs to project proj-1/);
+    const adopted = await provider.adopt(workspaceId("rakuen-ws-mine-1"), project);
     expect(adopted.taskId).toBe("mine");
     await expect(provider.exec(adopted.id, "id")).resolves.toMatchObject({ exitCode: 0 });
+    await expect(
+      provider.adopt(workspaceId("rakuen-ws-mine-1"), projectId("proj-2")),
+    ).rejects.toThrow(/belongs to project proj-1/);
+  });
+
+  it("does not let adopt replace a task's live workspace", async () => {
+    const { docker } = fakeDocker((args) =>
+      args[0] === "inspect"
+        ? ok(
+            JSON.stringify({
+              "dev.rakuen.provider": "docker",
+              "dev.rakuen.task": "Task 42",
+              "dev.rakuen.project": "proj-1",
+            }),
+          )
+        : ok(),
+    );
+    const provider = new DockerWorkspaceProvider({ docker, ...quiet, nameSuffix: () => "live" });
+    const live = await provider.create(spec);
+    await expect(
+      provider.adopt(workspaceId("rakuen-ws-task-42-old"), spec.projectId),
+    ).rejects.toThrow(/already has a workspace/);
+    await provider.destroy(live.id);
+    await expect(
+      provider.adopt(workspaceId("rakuen-ws-task-42-old"), spec.projectId),
+    ).resolves.toMatchObject({ taskId: "Task 42" });
   });
 
   it("treats a container that is already gone as destroyed", async () => {

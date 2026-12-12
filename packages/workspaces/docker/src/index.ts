@@ -6,6 +6,7 @@ import {
   assertPtySize,
   taskId as asTaskId,
   type ExecResult,
+  type ProjectId,
   type PtySession,
   type PtySize,
   type TaskId,
@@ -189,6 +190,8 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
   private readonly containers = new Map<string, string>();
   /** Container name to what the provider knows about it. */
   private readonly workspaces = new Map<string, KnownWorkspace>();
+  /** Tasks whose `create` is in flight, so a second concurrent create is refused. */
+  private readonly creating = new Set<string>();
   private readonly options: DockerWorkspaceOptions;
   private readonly docker: DockerRunner;
   private readonly user: string;
@@ -225,6 +228,20 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
     if (existing && this.workspaces.has(existing)) {
       throw new Error(`task ${spec.taskId} already has workspace ${existing}; destroy it first`);
     }
+    if (this.creating.has(spec.taskId)) {
+      throw new Error(`task ${spec.taskId} already has a workspace being created`);
+    }
+    // Reserve the task before the first await, so two concurrent creates
+    // for one task cannot both pass the check above.
+    this.creating.add(spec.taskId);
+    try {
+      return await this.createReserved(spec);
+    } finally {
+      this.creating.delete(spec.taskId);
+    }
+  }
+
+  private async createReserved(spec: WorkspaceSpec): Promise<Workspace> {
     const env = spec.env ?? {};
     const envFile = envFileContents(env);
     const image = spec.image ?? this.options.image ?? DEFAULT_WORKSPACE_IMAGE;
@@ -281,11 +298,17 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
 
   /**
    * Takes back a workspace container this provider made earlier, for example
-   * after a restart. Refuses a container without this provider's label.
+   * after a restart. Refuses a container without this provider's label, one
+   * labelled for another project, and one whose task already has a different
+   * live workspace on this provider.
    */
-  async adopt(workspace: WorkspaceId): Promise<Workspace> {
+  async adopt(workspace: WorkspaceId, projectId: ProjectId): Promise<Workspace> {
+    assertWorkspaceName(workspace);
     const known = this.workspaces.get(workspace);
     if (known) {
+      if (known.projectId !== projectId) {
+        throw new Error(`${workspace} belongs to project ${known.projectId}, not ${projectId}`);
+      }
       return { id: workspace, level: "container", cwd: this.workdir, taskId: known.taskId };
     }
     const result = assertOk("inspect", await this.docker(inspectLabelsArgs(workspace)));
@@ -300,7 +323,14 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
     if (labels[PROVIDER_LABEL] !== "docker" || !task || !project) {
       throw new Error(`${workspace} is not a Docker workspace made by this provider`);
     }
+    if (project !== projectId) {
+      throw new Error(`${workspace} belongs to project ${project}, not ${projectId}`);
+    }
     const taskId = asTaskId(task);
+    const bound = this.containers.get(taskId);
+    if ((bound && this.workspaces.has(bound)) || this.creating.has(taskId)) {
+      throw new Error(`task ${taskId} already has a workspace on this provider; destroy it first`);
+    }
     this.workspaces.set(workspace, { taskId, projectId: project });
     this.bindContainer(taskId, workspace);
     return { id: workspace, level: "container", cwd: this.workdir, taskId };

@@ -237,6 +237,8 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 Follow-ups:
 
 - Exec timeouts, and streaming exec output (B-12's live turn needs streaming).
+- When an exec passes the output cap, the provider kills the `docker exec` client, but the process inside the container may keep running. Fix it with the timeouts work (kill the process in the container too).
+- B-13's wiring must pass `runtime: "require-runsc"` in production, so a host without gVisor refuses to run workspaces instead of falling back.
 - Default `memory` and `cpus` limits for workspaces (settings exist, no default yet).
 - `snapshot` is still unimplemented.
 - Run the daemon suite in CI (a `.github` change, needs Simon's approval).
