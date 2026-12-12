@@ -1,0 +1,54 @@
+<!--title:Task workspace · desktop control-->
+<body>
+<div class="r-shell ws-pg">
+{{RAIL:trees}}
+{{PBACK:Web: 2FA screens|Workspace}}
+{{TB:LIN-142|Web: 2FA screens|Workspace}}
+<main class="r-main" id="content">
+  <div class="tabs ws-tabs" role="tablist" aria-label="Workspace pane">
+    <span class="tab" role="tab">{{ICON:terminal:icon icon-sm}}Terminal <span class="mini-rec">REC</span></span>
+    <span class="tab" role="tab">{{ICON:message:icon icon-sm}}Chat <span class="cpill">2</span></span>
+    <span class="tab active" role="tab" aria-selected="true">{{ICON:monitor:icon icon-sm}}Desktop <span class="dot" style="--c:var(--status-waiting);width:6px;height:6px"></span></span>
+  </div>
+  <section class="ws-pane" aria-label="Desktop">
+    <div class="ctlbar-top">
+      <div class="seg" role="radiogroup" aria-label="Desktop mode" style="flex:0 0 180px"><span>View</span><span class="on">Control</span></div>
+      <span class="who"><span class="avatar xs">SN</span>You have control</span>
+      <span class="lat">38 ms · 24 fps</span>
+    </div>
+    <div class="stage">
+      <div class="frame ctl" role="application" aria-label="Remote desktop, you have control. Touchpad mode.">
+        <span class="app"><i class="b"></i><i></i><i style="width:70%"></i><i style="width:55%"></i></span>
+        <span class="ptr"></span>
+        <span class="cap-pill">{{ICON:mouse-r:icon icon-sm}}Touchpad · right-click next</span>
+      </div>
+    </div>
+    <div class="touchbar">
+      <div class="keyrow hscroll" role="toolbar" aria-label="Desktop input" style="padding:0;background:transparent;border:0">
+        <span class="key wide">{{ICON:keyboard}}Keyboard</span>
+        <span class="key wide latch" aria-pressed="true">{{ICON:mouse-r}}Right-click</span>
+        <span class="key latch" aria-pressed="true">ctrl</span><span class="key">alt</span><span class="key lock" aria-pressed="true">shift</span><span class="key">super</span>
+        <span class="key">esc</span><span class="key">tab</span>
+        <span class="key wide">Keys…</span>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Touch input" style="margin-top:var(--space-2)"><span class="on">Touchpad</span><span>Direct touch</span></div>
+    </div>
+    <dl class="gest" aria-label="Gestures in touchpad mode">
+      <dt>Tap</dt><dd>Click</dd>
+      <dt>Two-finger tap</dt><dd>Right-click</dd>
+      <dt>Drag</dt><dd>Move the pointer</dd>
+      <dt>Long-press, drag</dt><dd>Drag or select</dd>
+      <dt>Two-finger drag</dt><dd>Scroll</dd>
+      <dt>Pinch</dt><dd>Zoom your view only</dd>
+    </dl>
+    <div class="ctl-foot">Agent paused at turn 5 after read RecoveryStep.tsx. On hand-back it resumes with a summary of your session: 3 clicks, 14 keystrokes, 1 URL change.<span class="mono">audit · desktop.control.take · 14:07:12</span></div>
+    <div class="actbar">
+      <button class="btn">Release control</button>
+      <span class="grow-sp"></span>
+      <button class="btn primary">{{ICON:play:icon icon-sm}}Hand back to agent</button>
+    </div>
+  </section>
+</main>
+{{MORE}}
+</div>
+</body>

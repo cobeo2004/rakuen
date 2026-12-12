@@ -1,0 +1,34 @@
+<!--title:Approve merge-->
+<body>
+<div class="r-shell">
+{{RAIL:overview}}
+{{PTOP:Overview}}
+{{TB:Acme Labs|Overview}}
+<main class="r-main" id="content" aria-hidden="true">
+  <header class="r-head"><div class="t"><h1 class="h1">Good afternoon, Simon</h1></div></header>
+  <section class="card" aria-label="Needs you">
+    <div class="card-head">{{ICON:pr}}<span class="h3 grow">Needs you</span></div>
+    <div class="card-body"><b class="sm">Approve merge of PR #45 into main</b><p class="caption faint" style="margin:var(--space-1) 0 0">docs-site · evidence 3/3 criteria · needs 2FA step-up</p></div>
+  </section>
+</main>
+{{BNAV:needs-you}}
+<div data-sheet="stepup"><div class="scrim"></div>
+<div class="stepup" role="dialog" aria-modal="true" aria-labelledby="su-t">
+  <div class="su-head"><button class="ibtn" aria-label="Cancel">{{ICON:x}}</button><span class="ttl" id="su-t">Confirm it's you</span></div>
+  <div class="su-body">
+    <div class="su-what"><span class="ic">{{ICON:pr}}</span><span><b>Approve merge of PR #45 into main</b><span class="caption faint">docs-site · evidence 3 of 3 criteria · checks passed · +128 −14 in 4 files</span></span></div>
+    <div style="display:flex;flex-direction:column;gap:var(--space-3)">
+      <p class="sm" style="margin:0">Enter the 6-digit code from your authenticator app.</p>
+      <div class="otp" role="group" aria-label="Authentication code"><span class="filled">4</span><span class="filled">8</span><span class="filled">2</span><i class="sp"></i><span class="filled">9</span><span class="focus"></span><span></span></div>
+      <p class="caption faint" style="margin:0;text-align:center">Your phone can fill this from your authenticator or a pasted code.</p>
+      <a class="linkbtn" href="#">Use a recovery code</a>
+    </div>
+  </div>
+  <div class="su-foot">
+    <button class="btn primary" aria-disabled="true">{{ICON:shield:icon icon-sm}}Approve and merge</button>
+    <button class="btn tab-only">Cancel</button>
+  </div>
+</div>
+</div>
+</div>
+</body>

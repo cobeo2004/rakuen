@@ -33,7 +33,7 @@ import build  # noqa: E402  (build.py, next to this file)
 from icons import ICONS  # noqa: E402
 
 OUT = SRC.parent / "responsive"
-PAGES = ["overview", "tree", "task", "review", "review-detail"]
+PAGES = ["overview", "tree", "task", "review", "review-detail", "workspace", "workspace-control", "approve"]
 
 # Icons the phone shell needs that the pass-5 set does not have.
 EXTRA_ICONS = {
@@ -41,6 +41,9 @@ EXTRA_ICONS = {
     "more": '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
     "bell": '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     "chev-left": '<path d="m15 6-6 6 6 6"/>',
+    "log-out": '<path d="M9 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4"/><path d="m16 16 4-4-4-4M20 12H9"/>',
+    "keyboard": '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h1M10 10h1M13.5 10h1M17 10h.5M7 14h10"/>',
+    "mouse-r": '<rect x="6.5" y="3" width="11" height="18" rx="5.5"/><path d="M12 3v7.5h5.5"/><path d="M12.5 3.5h3.5v6.5h-3.5z" fill="currentColor" stroke="none"/>',
     "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
 }
 ALL_ICONS = {**ICONS, **EXTRA_ICONS}
@@ -156,6 +159,9 @@ def more(brand: str) -> str:
         + '<div class="sidebar-foot"><span class="avatar lg">SN</span><div class="grow">'
         '<div class="sm" style="font-weight:500">Simon N.</div><div class="caption faint">2FA on</div></div>'
         f'<button class="ibtn" aria-label="Switch theme">{icon("sun")}</button></div>'
+        + row("log-out", "Sign out")
+        + '<div class="sheet-foot"><span class="example">Example data</span>'
+        '<span class="caption faint">Fixture content, not your org</span></div>'
         "</div></div>"
     )
 
@@ -167,6 +173,13 @@ SHEET_JS = """
   const q = new URLSearchParams(location.search);
   const s = q.get("sheet");
   if (s) document.querySelectorAll("[data-sheet]").forEach(el => { el.hidden = el.dataset.sheet !== s; });
+  // Handoff §2.4: the active tab or chip in a sideways-scrolling row is scrolled into view on load.
+  document.querySelectorAll(".hscroll").forEach(r => {
+    const a = r.querySelector(".active, .on");
+    if (!a) return;
+    const right = a.offsetLeft - r.offsetLeft + a.offsetWidth + 32;
+    if (right > r.clientWidth) r.scrollLeft = right - r.clientWidth;
+  });
   document.querySelectorAll(".scrim").forEach(el => el.addEventListener("click", () => { el.parentElement.hidden = true; }));
 })();
 </script>
@@ -227,6 +240,9 @@ def build_board(css: str) -> Path:
         "task": "d · Task detail",
         "review": "f · Memory review (queue)",
         "review-detail": "f · Memory review (one note, phone)",
+        "workspace": "Task workspace · Terminal pane with the extra-keys row",
+        "workspace-control": "Task workspace · Desktop pane in control (touch input)",
+        "approve": "Approve merge · 2FA step-up",
     }
     rows = []
     for name in PAGES:

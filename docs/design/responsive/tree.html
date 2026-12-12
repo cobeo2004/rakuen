@@ -405,6 +405,8 @@ body { overflow-x: hidden; }
 /* Horizontal scroll rows (tabs, filter chips) instead of wrapping or clipping. */
 .hscroll { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, var(--fg-primary) calc(100% - 24px), transparent); }
 .hscroll::-webkit-scrollbar { display: none; }
+/* End spacer so the last item can scroll clear of the fade. */
+.hscroll::after { content: ""; flex: none; width: var(--space-4); }
 .tabs.hscroll { gap: var(--space-5); mask-image: linear-gradient(to right, var(--fg-primary) calc(100% - 24px), transparent); }
 
 /* ---------- Page header ---------- */
@@ -444,6 +446,8 @@ body { overflow-x: hidden; }
 .sheet .nav-item .icon { width: 18px; height: 18px; }
 .sheet .nav-label { padding: var(--space-3) var(--space-2) var(--space-1); }
 .sheet .org-switch { margin-bottom: var(--space-1); min-height: 52px; }
+.sheet .sidebar-foot { margin-top: var(--space-2); }
+.sheet-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-2) 0; margin-top: var(--space-1); border-top: 1px solid var(--border-subtle); }
 @media (min-width: 768px) {
   /* Tablet: the same content opens as the 232px sidebar drawer from the rail's menu button. */
   .sheet { right: auto; top: 0; width: var(--sidebar-w); max-height: none; border-radius: 0; border-top: 0; border-right: 1px solid var(--border-default); padding: var(--space-3); }
@@ -516,7 +520,7 @@ body { overflow-x: hidden; }
 .trow .lg { flex: none; padding-top: var(--space-3); }
 .trow .body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--space-1-5); padding: var(--space-2) 0; }
 .trow .l1 { display: flex; align-items: flex-start; gap: var(--space-2); }
-.trow .l1 .tt { flex: 1; min-width: 0; font: var(--text-body-sm); font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.trow .l1 .tt { flex: 1; min-width: 0; font: var(--text-body-sm); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .trow .l1 .tok { font: var(--text-mono-sm); color: var(--fg-secondary); padding-top: 2px; white-space: nowrap; }
 .trow .l2 { display: flex; align-items: center; gap: var(--space-2); }
 .trow .l2 .progress { flex: 1; max-width: 160px; }
@@ -646,13 +650,13 @@ body { overflow-x: hidden; }
 .toggle.lg.on::after { left: 21px; }
 .notebox { min-height: 96px; padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-inset); font: 400 16px / 24px var(--font-sans); color: var(--fg-primary); }
 .actbar { position: sticky; bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom)); z-index: 5; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--content-pad); margin: 0 calc(var(--content-pad) * -1) calc(var(--content-pad) * -1); background: var(--bg-surface); border-top: 1px solid var(--border-subtle); }
-.actbar .btn { flex: 1; }
+.rv-detail > .card-body { display: flex; flex-direction: column; }
+.actbar .btn { flex: 1; min-width: 0; }
 .actbar .ibtn { flex: none; }
 .detail-pg .actbar { bottom: 0; }
 @media (min-width: 768px) {
   .actbar { position: static; margin: 0; padding: var(--space-3) var(--space-4); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
-  .actbar .btn { flex: none; }
-  .actbar .grow-sp { flex: 1; }
+  .actbar .btn { flex: 1; }
 }
 
 .avatar.xs { width: 20px; height: 20px; font-size: 9px; }
@@ -663,6 +667,91 @@ body { overflow-x: hidden; }
   .detail-pg .rv-detail { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
   .detail-pg .rv-detail > .card-head, .detail-pg .rv-detail > .card-body { padding-left: 0; padding-right: 0; }
   .detail-pg .actbar { margin-bottom: 0; }
+}
+
+
+/* ---------- Task workspace (phone and tablet) ---------- */
+/* One pane at a time below 1024 (SPEC §7.1); the three tabs switch it. No bottom nav on this route. */
+.ws-pg .r-main { padding: 0; gap: 0; padding-bottom: 0; }
+.ws-tabs { position: sticky; top: var(--topbar-h); z-index: 5; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 0; background: var(--bg-canvas); }
+.ws-tabs .tab { justify-content: center; }
+.ws-tabs .tab.active { color: var(--fg-primary); border-bottom-color: var(--accent); }
+.mini-rec { display: inline-flex; align-items: center; gap: var(--space-1); height: 18px; padding: 0 var(--space-1-5); border-radius: var(--radius-xs); font: var(--text-mono-sm); color: var(--status-failed); background: color-mix(in srgb, var(--status-failed) 12%, transparent); }
+.mini-rec::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--status-failed); }
+.ws-meta { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--content-pad); font: var(--text-caption); color: var(--fg-tertiary); border-bottom: 1px solid var(--border-subtle); }
+.ws-meta .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term { flex: 1; min-height: 0; margin: 0; padding: var(--space-3) var(--content-pad); background: var(--bg-inset); font: var(--text-mono); color: var(--fg-secondary); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; }
+.term .p { color: var(--status-succeeded); }
+.term .ok { color: var(--status-succeeded); }
+.term .w { color: var(--status-waiting); }
+.term .c { color: var(--fg-primary); }
+.term .cur { display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--fg-primary); }
+.term-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--content-pad); font: var(--text-caption); color: var(--fg-tertiary); background: var(--bg-surface); border-top: 1px solid var(--border-subtle); }
+/* Extra-keys row: keys a phone keyboard lacks. Sits on top of the on-screen keyboard while the terminal has focus. */
+.keyrow { display: flex; gap: var(--space-1-5); padding: var(--space-1-5) var(--content-pad); background: var(--bg-raised); border-top: 1px solid var(--border-subtle); }
+.key { flex: none; min-width: var(--hit-min); height: var(--hit-min); padding: 0 var(--space-2); display: inline-grid; place-items: center; border-radius: var(--radius-md); border: 1px solid var(--border-default); border-bottom-width: 2px; background: var(--bg-overlay); color: var(--fg-primary); font: var(--text-mono); font-weight: 500; }
+.key .icon { width: 18px; height: 18px; }
+.key.latch { border-color: var(--accent); color: var(--accent-text); background: color-mix(in srgb, var(--accent) 10%, var(--bg-overlay)); }
+.key.lock { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
+.key.wide { padding: 0 var(--space-3); font: var(--text-body-sm); font-weight: 500; gap: var(--space-1-5); grid-auto-flow: column; }
+/* Docked chat composer (SPEC §7.1): message the worker without leaving the terminal. */
+.dock { position: sticky; bottom: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--content-pad) calc(var(--space-2) + env(safe-area-inset-bottom)); background: var(--bg-surface); border-top: 1px solid var(--border-subtle); }
+.dock .to { font: var(--text-caption); color: var(--fg-tertiary); display: flex; align-items: center; gap: var(--space-1); }
+.dock .row { flex-wrap: nowrap; }
+.dock .input { flex: 1; min-width: 0; }
+.ws-pane { display: flex; flex-direction: column; min-height: calc(100dvh - var(--topbar-h) - var(--hit-min)); }
+/* Desktop pane */
+.ctlbar-top { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--content-pad); flex-wrap: wrap; }
+.ctlbar-top .who { display: flex; align-items: center; gap: var(--space-1-5); font: var(--text-body-sm); font-weight: 500; flex: 1; min-width: 0; }
+.ctlbar-top .lat { font: var(--text-mono-sm); color: var(--fg-tertiary); }
+.stage { padding: 0 var(--content-pad); }
+.frame { position: relative; aspect-ratio: 16 / 10; border-radius: var(--radius-md); border: 1px solid var(--border-default); background: var(--bg-inset); overflow: hidden; touch-action: none; }
+.frame.ctl { border: 2px solid var(--status-waiting); box-shadow: 0 0 0 4px color-mix(in srgb, var(--status-waiting) 18%, transparent); }
+.frame .app { position: absolute; inset: 8% 6% 6% 6%; border-radius: var(--radius-sm); background: var(--bg-surface); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 6%; padding: 5%; }
+.frame .app i { display: block; height: 9%; border-radius: var(--radius-xs); background: var(--bg-overlay); }
+.frame .app i.b { width: 40%; height: 14%; background: var(--accent); opacity: .7; }
+.frame .ptr { position: absolute; left: 58%; top: 52%; width: 14px; height: 14px; border-left: 2px solid var(--fg-primary); border-top: 2px solid var(--fg-primary); transform: rotate(-12deg); }
+.frame .ptr::after { content: ""; position: absolute; left: 6px; top: 6px; width: 18px; height: 2px; background: var(--fg-primary); transform: rotate(45deg); transform-origin: 0 0; }
+.cap-pill { position: absolute; left: var(--space-2); top: var(--space-2); display: inline-flex; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-full); font: var(--text-caption); font-weight: 500; color: var(--fg-primary); background: color-mix(in srgb, var(--status-waiting) 22%, var(--bg-canvas)); box-shadow: inset 0 0 0 1px var(--status-waiting); }
+.touchbar { margin: var(--space-3) 0 0; padding: 0 var(--content-pad); }
+.gest { margin: var(--space-3) var(--content-pad) 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--bg-surface); border: 1px solid var(--border-subtle); display: grid; grid-template-columns: auto 1fr; gap: var(--space-1-5) var(--space-3); font: var(--text-body-sm); }
+.gest dt { color: var(--fg-primary); font-weight: 500; margin: 0; }
+.gest dd { color: var(--fg-secondary); margin: 0; }
+.ctl-foot { margin: var(--space-3) var(--content-pad) 0; padding: var(--space-3); border-radius: var(--radius-md); background: color-mix(in srgb, var(--status-waiting) 8%, transparent); font: var(--text-body-sm); color: var(--fg-secondary); }
+.ctl-foot .mono { display: block; margin-top: var(--space-1); font: var(--text-mono-sm); color: var(--fg-tertiary); }
+.ws-pg .actbar { bottom: 0; margin: var(--space-3) 0 0; padding: var(--space-3) var(--content-pad) calc(var(--space-3) + env(safe-area-inset-bottom)); }
+@media (min-width: 768px) {
+  .ws-pg .actbar { position: sticky; bottom: 0; border-radius: 0; }
+  .ws-pg .actbar .btn { flex: none; }
+  .ws-pg .actbar .grow-sp { flex: 1; }
+  .stage { max-width: 720px; }
+  .gest { grid-template-columns: auto 1fr auto 1fr; }
+}
+
+/* ---------- 2FA step-up (approve merge) ---------- */
+/* Phone: a full-screen sheet. Tablet: a centred 420 dialog over a scrim. */
+.stepup { position: fixed; inset: 0; z-index: 21; display: flex; flex-direction: column; background: var(--bg-canvas); }
+.stepup .su-head { display: flex; align-items: center; gap: var(--space-1); height: var(--topbar-h); padding: 0 var(--space-1); border-bottom: 1px solid var(--border-subtle); flex: none; }
+.stepup .su-head .ttl { flex: 1; font: var(--text-h3); }
+.stepup .su-body { flex: 1; overflow-y: auto; padding: var(--space-5) var(--content-pad); display: flex; flex-direction: column; gap: var(--space-5); }
+.su-what { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius-md); background: var(--bg-surface); border: 1px solid var(--border-subtle); }
+.su-what .ic { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: var(--radius-md); background: var(--bg-overlay); color: var(--fg-secondary); }
+.su-what b { display: block; font: var(--text-body); font-weight: 600; }
+.su-what .caption { display: block; margin-top: var(--space-1); }
+.otp { display: flex; gap: var(--space-2); justify-content: center; }
+.otp .sp { width: var(--space-2); flex: none; }
+.otp span { width: 48px; height: 56px; display: grid; place-items: center; font: 600 22px / 28px var(--font-mono); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-inset); color: var(--fg-primary); }
+.otp span.filled { border-color: var(--border-strong); }
+.otp span.focus { box-shadow: var(--ring-focus); }
+.stepup .su-foot { flex: none; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--content-pad) calc(var(--space-3) + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-subtle); background: var(--bg-surface); }
+.stepup .su-foot .btn { width: 100%; height: var(--hit-min); }
+.btn[aria-disabled="true"] { opacity: .5; }
+.linkbtn { display: inline-flex; align-items: center; min-height: var(--hit-min); font: var(--text-body-sm); font-weight: 500; color: var(--accent-text); align-self: center; }
+@media (min-width: 768px) {
+  .stepup { inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: 420px; max-height: calc(100dvh - var(--space-10)); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-raised); box-shadow: var(--shadow-md); overflow: hidden; }
+  .stepup .su-head { padding-left: var(--space-4); }
+  .stepup .su-foot { flex-direction: row-reverse; background: transparent; }
+  .stepup .su-foot .btn { width: auto; flex: 1; }
 }
 
 /* ---------- Board (index.html) ---------- */
@@ -769,7 +858,7 @@ body { overflow-x: hidden; }
   </section>
 </main>
 <nav class="bnav" aria-label="Main"><a href="overview.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Overview</a><a href="tree.html" class="active" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg>Trees</a><a href="overview.html#needs-you"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Needs you<span class="cpill" aria-label="2 items need you">2</span></a><a href="review.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>Memory<span class="cpill" aria-label="4 notes waiting for review">4</span></a><a href="?sheet=more"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More</a></nav>
-<div data-sheet="more" hidden><div class="scrim"></div><div class="sheet" role="dialog" aria-label="More"><span class="grab"></span><div class="org-switch"><span class="rail-org" style="margin:0">AL</span><div class="grow"><div class="sm" style="font-weight:500">Acme Labs</div><div class="caption faint">Example org · Owner</div></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg>Task trees<span class="count">7</span></a><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Evidence</a><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.2 7.2 15.6 8M7 8.4l1.4 7.2M16.5 10.1 11 16.4"/></svg>Code graph</a><div class="nav-label micro">Projects</div><a class="nav-item" href="#"><span class="dot" style="--c:var(--status-running)"></span>rakuen</a><a class="nav-item" href="#"><span class="dot" style="--c:var(--status-running)"></span>yard-runner</a><a class="nav-item" href="#"><span class="dot" style="--c:var(--status-waiting)"></span>docs-site</a><a class="nav-item" href="#"><span class="dot" style="--c:var(--status-succeeded)"></span>mobile-companion</a><div class="nav-label micro">Org</div><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9.5 4.5v15M15 4.5v15"/></svg>Integrations</a><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Settings</a><div class="sidebar-foot"><span class="avatar lg">SN</span><div class="grow"><div class="sm" style="font-weight:500">Simon N.</div><div class="caption faint">2FA on</div></div><button class="ibtn" aria-label="Switch theme"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></button></div></div></div>
+<div data-sheet="more" hidden><div class="scrim"></div><div class="sheet" role="dialog" aria-label="More"><span class="grab"></span><div class="org-switch"><span class="rail-org" style="margin:0">AL</span><div class="grow"><div class="sm" style="font-weight:500">Acme Labs</div><div class="caption faint">Example org · Owner</div></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg>Task trees<span class="count">7</span></a><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Evidence</a><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.2 7.2 15.6 8M7 8.4l1.4 7.2M16.5 10.1 11 16.4"/></svg>Code graph</a><div class="nav-label micro">Projects</div><a class="nav-item" href="#"><span class="dot" style="--c:var(--status-running)"></span>rakuen</a><a class="nav-item" href="#"><span class="dot" style="--c:var(--status-running)"></span>yard-runner</a><a class="nav-item" href="#"><span class="dot" style="--c:var(--status-waiting)"></span>docs-site</a><a class="nav-item" href="#"><span class="dot" style="--c:var(--status-succeeded)"></span>mobile-companion</a><div class="nav-label micro">Org</div><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9.5 4.5v15M15 4.5v15"/></svg>Integrations</a><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Settings</a><div class="sidebar-foot"><span class="avatar lg">SN</span><div class="grow"><div class="sm" style="font-weight:500">Simon N.</div><div class="caption faint">2FA on</div></div><button class="ibtn" aria-label="Switch theme"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></button></div><a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4"/><path d="m16 16 4-4-4-4M20 12H9"/></svg>Sign out</a><div class="sheet-foot"><span class="example">Example data</span><span class="caption faint">Fixture content, not your org</span></div></div></div>
 </div>
 </body>
 
@@ -857,6 +946,13 @@ body { overflow-x: hidden; }
   const q = new URLSearchParams(location.search);
   const s = q.get("sheet");
   if (s) document.querySelectorAll("[data-sheet]").forEach(el => { el.hidden = el.dataset.sheet !== s; });
+  // Handoff §2.4: the active tab or chip in a sideways-scrolling row is scrolled into view on load.
+  document.querySelectorAll(".hscroll").forEach(r => {
+    const a = r.querySelector(".active, .on");
+    if (!a) return;
+    const right = a.offsetLeft - r.offsetLeft + a.offsetWidth + 32;
+    if (right > r.clientWidth) r.scrollLeft = right - r.clientWidth;
+  });
   document.querySelectorAll(".scrim").forEach(el => el.addEventListener("click", () => { el.parentElement.hidden = true; }));
 })();
 </script>

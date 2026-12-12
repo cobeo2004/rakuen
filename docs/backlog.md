@@ -837,7 +837,7 @@ Follow-ups:
 - **Milestone:** MVP W5: evidence
 - **Labels:** `lane:design`, `lane:platform`
 - **Dependencies:** B-38
-- **Status:** designed in the [B-51 handoff](design/B-51-responsive-handoff.md) with mockups in `docs/design/responsive/`. Not built. Renders at 390 and 768 still to come from QA. Five scope choices wait on Simon (handoff §6).
+- **Status:** designed in the [B-51 handoff](design/B-51-responsive-handoff.md) with mockups in `docs/design/responsive/`. Not built. QA renders in `docs/design/responsive/screens/`. Simon decided full parity on 12 Dec: everything desktop can do works on phones and tablets (handoff §6).
 
 **Goal.** The B-38 screens were designed at 1440 only, and the rules below 1024 were derived. At 390 they don't hold: the task tree table overprints, task detail loses its log, titles wrap word by word, the rail takes a quarter of the width, and controls are mouse-sized. Replace the derived rules with a designed phone and tablet layout.
 
@@ -849,8 +849,9 @@ Follow-ups:
 - [ ] The task tree is two-line rows on phones and a four-column table on tablets; no column overprints at 360.
 - [ ] Page headers stack below 768; tab and chip rows scroll sideways instead of clipping or wrapping.
 - [ ] Memory review: list then a pushed detail with a sticky action bar on phones; split view on tablets.
+- [ ] Full parity on touch: approve merge with the 2FA step-up as a full-screen sheet, Pause and Stop a tree from the overflow, and the workspace (terminal input with the extra-keys row, chat, Take control with touchpad mode, the input bar and Release control) all work on phones.
 - [ ] The three new tokens and four phone token values from handoff §2.2, and no other token changes.
-- [ ] Renders at 390×844 and 768×1024, dark and light, for overview, tree, task detail and memory review.
+- [ ] Renders at 390×844 and 768×1024, dark and light, for overview, tree, task detail, memory review, the workspace and the step-up.
 
 ---
 

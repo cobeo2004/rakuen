@@ -30,7 +30,7 @@
         <span class="caption faint">Snippet as captured</span>
         <pre>$ cat apps/api/.env.staging
 TWOFA_ENFORCE=false
-SMTP_PASS=<mark>st4g-9fK2-mailtrap</mark></pre>
+SMTP_PASS=<mark>EXAMPLE-NOT-A-REAL-PASSWORD</mark></pre>
         <span class="caption faint">What agents will read</span>
         <pre>$ cat apps/api/.env.staging
 TWOFA_ENFORCE=false
@@ -44,9 +44,7 @@ SMTP_PASS=<mark>[REDACTED · possible secret]</mark></pre>
     </div>
     <div class="actbar">
       <button class="btn danger">{{ICON:x:icon icon-sm}}Reject…</button>
-      <span class="grow-sp"></span>
-      <button class="btn tab-only">Edit and approve</button>
-      <button class="ibtn phone-only" aria-label="More review actions">{{ICON:more}}</button>
+            <button class="ibtn" aria-label="More review actions">{{ICON:more}}</button>
       <button class="btn primary">{{ICON:check:icon icon-sm}}Approve</button>
     </div>
   </section>

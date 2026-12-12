@@ -2,11 +2,13 @@
 
 Product design, 12 Dec 2026. Covers backlog B-51. Replaces every *(derived)* breakpoint rule below 1024 in the [B-38 handoff](B-38-handoff.md), and fixes one bug that also shows at 1024–1279.
 
+**Rule: full parity.** Simon, 12 Dec: "what desktop can do also can do on mobile view as well". Nothing is hidden or made read-only because the screen is small: phones and tablets get every action desktop has, with the same role gating (B-38 §2.4, SPEC §4). Only the layout and the input method change.
+
 **Why.** Simon, 12 Dec: "mobile looks kind of sucks", and "can we make it more readable and more responsive?". The B-38 mockups were drawn at 1440×900 only, so everything below 1024 was derived from the workspace rail. The wave 1 build follows those derived rules, and the QA renders at 390×844 show they don't hold up on a phone.
 
 **Sources read:** the B-38 handoff, `docs/design/SPEC.md` (pass 5, §7.1 narrow workspace), the built screens in `apps/web/src` (`AppShell.tsx`, `TaskTree.tsx`, `TaskDetail.tsx`, `ui/primitives.tsx`, `Settings`, `SignIn`, `styles/tokens.css`, `styles/dashboard.css`), and the QA renders in `docs/evidence/web-screens/` at 390×844 and 1100×800. There are no renders at 768. Tablet problems below are read from the code, not from a screenshot, and say so.
 
-**Mockups:** `docs/design/responsive/` — `overview.html`, `tree.html`, `task.html`, `review.html` (queue, and the tablet split), `review-detail.html` (phone detail), and `index.html`, a board that frames each one at 390×844 and 768×1024, dark and light. Add `?theme=light` to any page for light; open `?sheet=more` to see the More sheet. Sources are in `docs/design/src/responsive/`; rebuild with `python3 docs/design/src/build_responsive.py`. **PNG renders are still to come**: the design container has no browser. QA renders them (see §7).
+**Mockups:** `docs/design/responsive/` — `overview.html`, `tree.html`, `task.html`, `review.html` (queue, and the tablet split), `review-detail.html` (phone detail), `workspace.html` (terminal pane with the extra-keys row), `workspace-control.html` (desktop pane in control, touch input), `approve.html` (approve merge with the 2FA step-up), and `index.html`, a board that frames each one at 390×844 and 768×1024, dark and light. Add `?theme=light` to any page for light; open `?sheet=more` to see the More sheet. Sources are in `docs/design/src/responsive/`; rebuild with `python3 docs/design/src/build_responsive.py`. Renders by QA are in `docs/design/responsive/screens/` (see §7).
 
 **Ground rules** (unchanged from B-38)
 
@@ -127,7 +129,7 @@ No rail. The content gets the full width minus 16px each side: 358px at 390, aga
 
 The active item is `fg-primary` with a 2px `accent` bar on its top edge; the others `fg-tertiary`. The count pill is the rose unread pill from the narrow workspace tabs (SPEC §7.1): `accent` fill, `accent-fg` text, mono-sm 10px, 16 high.
 
-**More sheet**: the org switcher, then Task trees, Evidence, Code graph, Projects, Integrations, Settings, then the account row with the theme toggle and Sign out. Rows are 48 high. See `?sheet=more` on any phone mockup.
+**More sheet**: the org switcher, then Task trees, Evidence, Code graph, Projects, Integrations, Settings, then the account row with the theme toggle, a Sign out row, and a footer with the EXAMPLE DATA tag and the caption "Fixture content, not your org". Rows are 44 high. See `?sheet=more` on any phone mockup.
 
 The workspace route (`…/workspace`) has no bottom nav on phone: it keeps its own pane tabs (SPEC §7.1) under a back-button top bar, since its panes need the height.
 
@@ -139,7 +141,7 @@ The workspace route (`…/workspace`) has no bottom nav on phone: it keeps its o
 
 ### 3.3 Sheets
 
-Overflow menus, the More menu and the Reject reason picker open as bottom sheets on phone: `bg-raised`, `radius-xl` top corners, `shadow-lg`, a grab handle, 48-high rows, a scrim behind. `role="dialog"`, `aria-modal="true"`, focus moves to the first row and returns to the trigger on close; Escape and a tap on the scrim close it. On tablet the same content opens as the existing popover menu.
+Overflow menus, the More menu and the Reject reason picker open as bottom sheets on phone: `bg-overlay`, `radius-lg` top corners, `border-default` top edge, `shadow-md`, a grab handle, 44-high rows, a scrim behind. `role="dialog"`, `aria-modal="true"`, focus moves to the first row and returns to the trigger on close; Escape and a tap on the scrim close it. On tablet the same content opens as the existing popover menu.
 
 ---
 
@@ -158,6 +160,17 @@ Each section replaces the B-38 *(derived)* rules for < 1024. Mockup in brackets.
 - Header: "Good afternoon, Simon" in `display` on its own row, caption below, then New task (primary) and New project.
 - Tablet: Needs you first, stats 4-up in one row, Projects 2-up, Recent activity full width, Harnesses and Integrations side by side.
 - Usage values don't wrap: "4.82M tokens" sets `white-space: nowrap`, and the `$` part drops to the line below when it doesn't fit.
+
+### Approve merge and the 2FA step-up  [`approve.html`]
+
+Approving a merge works on phone and tablet, with the same roles and the same 2FA step-up as desktop (SPEC §4: owner and admin, or a member with the project `approve` grant).
+
+- **Where it starts:** the Approve button on a Needs you approval item (overview), and Approve merge on the PR card in task detail when the PR is ready and the person may approve.
+- **Phone:** the step-up opens as a **full-screen sheet** (`role="dialog"`, `aria-modal`), not a modal. Top: Cancel (44, `x`) and "Confirm it's you". Then a summary card of what is being approved ("Approve merge of PR #45 into main", project, evidence criteria, checks, diff size), "Enter the 6-digit code from your authenticator app.", the `OtpInput`, and "Use a recovery code". The footer, pinned above the keyboard, holds "Approve and merge" (primary, full width, shield icon), disabled until six digits are in.
+- **OtpInput on touch:** six 48×56 boxes with the 8px spacer after digit 3 (fits 360 wide). One real input underneath with `inputmode="numeric"`, `autocomplete="one-time-code"` and `pattern="[0-9]*"`, so the number pad opens and iOS and Android offer the code from the authenticator or a message. Pasting six digits fills all boxes. The focused box gets the focus ring.
+- **States:** wrong code: all boxes `status-failed`, "Wrong code. 4 attempts left." under them, the input cleared and focused. Lockout: the a4 lockout copy inside the sheet. Success: the sheet closes and the Needs you item turns into "Merged by you · just now".
+- **Tablet:** the same content as a centred 420-wide dialog over the scrim, Cancel and "Approve and merge" side by side in the footer.
+- The memory review approvals (f) need no step-up, as on desktop.
 
 ### c · Live task tree  [`tree.html`]
 
@@ -185,11 +198,40 @@ Each section replaces the B-38 *(derived)* rules for < 1024. Mockup in brackets.
 - Log bar: the filter input fills the row, Following toggle on the right.
 - **Log lines on phone are two lines:** a mono-sm prefix "14:04:31 · error" coloured by kind, the message below at `body-sm`. Line numbers are hidden on phone. On tablet the grid is `44px 64px 44px 1fr` (number, time, kind, message).
 - Message box: 16px input, Queue button 44 high, the hint below ("Queues for the next turn. Cursor CLI can't be steered mid-turn.").
+- The PR card shows Approve merge when the PR is ready and the person may approve; it opens the step-up above.
 - PR and Evidence go below the activity card: stacked on phone, side by side on tablet. Evidence thumbs are a 2-up grid with a fixed 16:10 aspect, never full width.
 
-### Workspace
+### Workspace  [`workspace.html`, `workspace-control.html`]
 
-As SPEC §7.1 (the panes are tabs below 1024). On phone: back-button top bar with the task title (ellipsis, never "Task works…"), no bottom nav, pane tabs at 44 high.
+Everything the workspace does on desktop works on phone and tablet: typing in the terminal, chat, recording controls, Save as memory, and taking control of the desktop. Role gating is unchanged.
+
+**Panes.** Below 1024 one pane shows at a time (SPEC §7.1). A full-width tab row under the top bar switches it: Terminal (REC chip), Chat (rose unread pill), Desktop (live dot: `status-succeeded` while the agent drives, `status-waiting` while a human has control). Tabs are 44 high and split the width in three. The default pane is Terminal. Swiping sideways on the pane does **not** switch tabs, because the terminal and the desktop need horizontal drags. The chosen pane is saved with the layout (`workspace.layout.v1`, as SPEC §7.1's narrow primary pane). On tablet (768–1023) it is the same tab row inside the rail shell; at 1024 and up, SPEC §7.1's two- and three-pane rules apply.
+
+**Header.** Phone: back-button top bar ("Workspace", back to the task), then the pane tabs. The task title, status, recording pill, Pause and Stop move into the overflow sheet on the top bar, except the recording pill, which stays visible as the REC chip on the Terminal tab and as the pane's first row when recording is paused or a pause is requested. No bottom nav on this route. Tablet: the topbar crumbs end "LIN-142 / Web: 2FA screens / Workspace"; the header row shows title, status, recording pill and the overflow.
+
+**Terminal pane (phone and tablet).**
+- Output at `--text-mono` (12/18), wrapping, scrolling vertically. Pinch zooms the text locally between 10 and 16px.
+- PTY size: the PTY has one size, set by whoever is typing. When this device types, the PTY is resized to this pane (about 48×30 at 390). When someone else is typing at a wider size, this pane keeps their column count and scrolls sideways instead of wrapping. A meta line shows "ws-rakuen-01 · zsh · 48×30" and Read-write or Read-only.
+- Tapping the output focuses the terminal and opens the on-screen keyboard. An **extra-keys row** sits on top of the keyboard: esc, tab, ctrl, alt, ↑ ↓ ← →, ~, |, /, -. 44 high, scrolls sideways. ctrl and alt latch for one key on a tap (accent outline, `aria-pressed="true"`) and lock on a double tap (accent fill) until tapped again. With a hardware keyboard attached the row hides.
+- The typing attribution line stays: "Typing as Simon N. · every keystroke is recorded".
+- Copy and Save as memory: long-press selects; the selection menu adds "Save as memory", which opens the save dialog as a full-screen sheet on phone.
+- **Docked composer** (SPEC §7.1) under the terminal: "To Cursor CLI worker · queues for next turn", a 16px input and Queue. It hides while the terminal keyboard is open and comes back when it closes.
+
+**Chat pane.** The chat as on desktop, full width, the composer pinned at the bottom with a 16px input. Steer now and Queue keep their capability rules.
+
+**Desktop pane and Take control (touch).**
+- Top: the View | Control segmented control, "who" (avatar or harness logo plus "You have control" / "Agent driving · Cursor CLI"), latency "38 ms · 24 fps".
+- The frame is full width, 16:10 (358×224 at 390, 672×420 at 768). In landscape on a phone the frame fills the screen height and the input bar floats over its bottom edge.
+- Take control, Waiting for safe point…, Release control and Hand back to agent are the same actions as desktop. In control they sit in a bar pinned to the bottom of the pane: Release control (secondary) and Hand back to agent (primary).
+- **Touch input in control** (`touch-action: none` on the frame so the page doesn't scroll under a gesture):
+  - **Touchpad mode** (default): the frame acts as a trackpad and a pointer is drawn. Tap = click, two-finger tap = right-click, drag = move the pointer, long-press then drag = press-and-drag (select, move windows), two-finger drag = scroll, pinch = zoom your own view only (never sent). Double-tap = double-click.
+  - **Direct touch mode**: a tap clicks exactly where the finger lands. Good for big targets; worse for small ones. A segmented "Touchpad | Direct touch" under the frame picks it; the choice is saved per user.
+  - **Input bar** under the frame, one sideways-scrolling row of 44-high keys: **Keyboard** (opens the on-screen keyboard; typed text is sent as key events), **Right-click** (one-shot: the next tap is a right-click, shown in the capture pill as "right-click next"), the modifiers **ctrl, alt, shift, super** (latch on tap, lock on double tap, as in the terminal; a latched modifier applies to the next click or key, so shift + tap is shift-click), **esc**, **tab**, and **Keys…**, a sheet of combinations (Ctrl C, Ctrl V, Ctrl Z, Alt Tab, Super, F1–F12, Ctrl Alt Del is not offered).
+  - **Capture pill** on the frame: "Touchpad" or "Direct touch", plus any pending one-shot ("right-click next"). It replaces "Keyboard + mouse captured · Ctrl Alt Esc to release", because a touch screen isn't captured: only touches inside the frame go to the desktop, and everything outside it (tabs, the input bar, the back button, system gestures) stays local.
+  - **Releasing without a keyboard:** Release control in the bottom bar is always visible while in control and does what Ctrl Alt Esc does on desktop. The phone's back gesture and switching to another tab also release input locally (control stays yours; the agent stays paused) and show "Input paused · tap the desktop to continue". With a hardware keyboard, Ctrl Alt Esc works as on desktop and is never forwarded.
+  - A gesture legend card under the bar lists the gestures the first three times a person takes control on touch, then collapses to a "Gestures" link.
+- The control footer and audit line are unchanged ("Agent paused at turn 5 after…", "audit · desktop.control.take · 14:07:12").
+- Accessibility: the frame is `role="application"` with a label that names the mode; the input bar is a `toolbar`; latched modifiers use `aria-pressed`. Announce "You have control. Touchpad mode." once via `aria-live` on capture.
 
 ### e · Memory & code graph
 
@@ -205,7 +247,7 @@ As SPEC §7.1 (the panes are tabs below 1024). On phone: back-button top bar wit
 - Selecting several shows the bulk bar (Reject N…, Approve N) pinned above the bottom nav.
 - **Phone, detail:** tapping an item pushes a detail page with a back button ("Back to queue"), no bottom nav. Order: author row, why it's held (each trigger chip with its one-line reason below it), the conflict diff with the two "If approved" choices as 44-high radio rows, the redaction preview (captured, then what agents will read, stacked), the editable note (16px text) with the scope control, then a **sticky action bar** at the bottom: Reject… (danger) and Approve (primary), with Edit and approve in the overflow. Keyboard hints (J/K, A, E, R) are hidden on touch.
 - Reject opens the reason picker as a bottom sheet; the reason text field is 16px.
-- **Tablet:** split view, queue `minmax(280px, 320px)` and detail `1fr`. The detail uses the phone layout's internals in a card, and its action bar sits at the card's foot (not sticky), showing Edit and approve.
+- **Tablet:** split view, queue `minmax(280px, 320px)` and detail `1fr`. At 768 the detail pane is only ~334px wide, so it uses the phone layout's internals in a card, including the phone action bar: Reject… and Approve share the width, and Edit and approve stays in the overflow. The bar sits at the card's foot (not sticky). Nothing in the pane may be wider than the pane.
 
 ### s1 · Settings
 
@@ -231,24 +273,26 @@ Centred block, max 320 wide, 16px sides; the illustration (if any) 96 wide; acti
 
 ---
 
-## 6. Choices for Simon (product scope)
+## 6. Decisions (product scope)
 
-These change what the product does on a phone, so they're Simon's. My picks are in brackets; the mockups follow them.
+All five are decided.
 
-1. **Bottom nav destinations.** Overview, Trees, Needs you, Memory, More? [Yes. Memory's count shows for owners and admins only.]
-2. **Approving on a phone.** SPEC says the mobile approve view is Phase 2. Do memory approvals and PR approvals work on a phone now, including the 2FA step-up for owners and admins? [Memory review yes, as mocked. Merging a PR from the phone waits for Phase 2.]
-3. **Pause and Stop a tree from a phone.** [Yes, behind the overflow sheet with the same confirm as desktop.]
-4. **The workspace on a phone** (terminal and desktop control). Full control, or view-only? [View-only on phone: the terminal and desktop are readable, input and Take control are hidden below 768.]
-5. **EXAMPLE DATA tag on phone.** Hide it from the top bar and show it in the More sheet? [Yes; it costs a whole line at 390.]
+1. **Bottom nav destinations.** Decided 12 Dec: Overview, Trees, Needs you, Memory, More. Memory's count shows for owners and admins only.
+2. **Approving on a phone.** **Simon decided 12 Dec: full parity.** Memory review approvals and PR merge approvals both work on phone and tablet, including the 2FA step-up as a full-screen sheet (§4, Approve merge).
+3. **Pause and Stop a tree from a phone.** **Simon decided 12 Dec: yes.** From the overflow sheet ("More tree actions"), with the same confirm as desktop.
+4. **The workspace on a phone.** **Simon decided 12 Dec: full parity.** Terminal input, chat, recording controls and Take control on the desktop all work on touch (§4, Workspace).
+5. **EXAMPLE DATA tag on phone.** Decided 12 Dec: hidden from the top bar, shown in the More sheet's footer (it costs a whole line at 390).
+
+Simon's words: "what desktop can do also can do on mobile view as well". This replaces the SPEC's earlier note that approving on mobile was left undesigned.
 
 ---
 
 ## 7. Build order and what's not done
 
-**Suggested order:** (1) the task activity height fix (a one-line change, worth shipping alone); (2) tokens and touch sizing; (3) `PageHeader` stacking and the horizontal scroll rows; (4) the phone shell and the More sheet; (5) the tree's two-line rows; (6) task detail log lines; (7) review queue and detail; (8) tablet rail, drawer and split; (9) sign-in, memory and settings.
+**Suggested order:** (1) the task activity height fix (a one-line change, worth shipping alone); (2) tokens and touch sizing; (3) `PageHeader` stacking and the horizontal scroll rows; (4) the phone shell and the More sheet; (5) the tree's two-line rows; (6) task detail log lines; (7) review queue and detail; (8) the step-up sheet; (9) the workspace pane tabs, extra-keys row and touch control; (10) tablet rail, drawer and split; (11) sign-in, memory and settings.
 
 **Not done in this PR:**
 
-- **PNG renders.** The design container has no browser, so there are no screenshots of the new mockups. QA: please render each page in `docs/design/responsive/` at 390×844 and 768×1024, dark and light (`?theme=light`), plus `?sheet=more` at 390, into `docs/design/responsive/screens/`, and flag anything that doesn't match this doc.
-- Sign-in, memory, settings and workspace are specified here but not mocked; they reuse patterns that are mocked (header stacking, scroll rows, stacked rows).
+- **PNG renders.** The design container has no browser. QA rendered every page at 390×844 and 768×1024, dark and light, into `docs/design/responsive/screens/` (commit b4471b9). The six mismatches QA found are fixed in the mockups, and the workspace and step-up pages are new, so the renders need one more pass.
+- Sign-in, memory and settings are specified here but not mocked; they reuse patterns that are mocked (header stacking, scroll rows, stacked rows).
 - No `apps/**` changes. The build is a separate PR against B-51.
