@@ -32,7 +32,22 @@ export function useLocationState(): LocationState {
   );
 }
 
+/**
+ * Whether `navigate` jumps to `#hash` on this page. The live tree places its
+ * own `#task-<taskId>` rows (B-52 §3b: expand, scroll, select, focus) once the
+ * tree data has loaded, so jumping here too would scroll and focus the same
+ * row a second time, a frame later. Any other hash, on the tree page as on
+ * every other page, jumps as before.
+ */
+export function jumpsToHash(route: Route, hash: string | undefined): boolean {
+  if (!hash) return false;
+  return !(route.name === "tree" && hash.startsWith("task-"));
+}
+
 function afterNavigate(hash: string | undefined): void {
+  const router = getAppRouter();
+  const route = describeMatches(router.state.matches, router.state.location.pathname);
+  if (hash && !jumpsToHash(route, hash)) return;
   if (hash) {
     requestAnimationFrame(() => {
       const node = document.getElementById(hash);

@@ -814,7 +814,7 @@ Follow-ups:
 - [x] Colours, type, spacing, and radii come from `apps/web/src/styles/tokens.css`. No second palette.
 - [x] Empty, running, waiting-on-the-user, and pull-request-with-evidence states from B-06 are represented where that design note exists. _`?state=empty|running|waiting|pr`._
 
-**Known bug, for B-52 (task trees and evidence, design PR #64).** On main and on the TanStack Router branch alike, the task page's link to its own row in the tree (for example `#task-verifier`) does nothing: the tree renders no element with that id. Give each tree row an `id` of its task when B-52 rebuilds the tree, so the link scrolls to it. Found by QA during the router move.
+**Fixed: the task page's link to its tree row.** It used to do nothing, because the tree rendered no element with that id (found by QA during the router move). Each tree row now has `id="task-<taskId>"`, the task page links to `#task-<taskId>`, and following the link opens the row's ancestors, scrolls it clear of the header, and selects and focuses it; the old bare `#<taskId>` links still land. This is B-52 handoff §3b, shipped ahead of the rest of B-52.
 
 ### B-40 — Click-through live desktop control from the dashboard
 
@@ -886,7 +886,7 @@ Follow-ups:
 - [ ] Any role can copy a signed link. Members, owners and admins can request a re-capture of a stale item. Only owners and admins see Delete, which asks for confirmation, removes the file and writes an audit event. The server enforces all three.
 - [ ] Loading, empty, empty-filter and error states match the handoff, and viewers see no New task button and only granted projects.
 - [ ] yardd serves `GET /api/orgs/:org/trees` and `GET /api/orgs/:org/evidence` from the store (root-task and evidence listings by org and project, `createdAt` on tasks and evidence). Until then the screens run on fixtures behind `DashboardData`.
-- [ ] Each live tree row has `id="task-<taskId>"`, and the task page's link to its row expands its ancestors, scrolls it into view, selects it and focuses it, as the handoff's §3b says. This fixes the known bug under B-38.
+- [x] Each live tree row has `id="task-<taskId>"`, and the task page's link to its row expands its ancestors, scrolls it into view, selects it and focuses it, as the handoff's §3b says. This fixes the known bug under B-38.
 - [ ] Dark and light screenshots at 1440, 1100 and 390 are the PR evidence, and `docs/areas/web.md` lists the routes.
 
 ---
