@@ -1,6 +1,8 @@
 /**
- * Typed routes for the dashboard. `parseRoute` is pure so the table tests can
- * cover every path and every legacy query switch without a DOM.
+ * Route vocabulary for the dashboard. The URLs themselves are TanStack Router
+ * file routes under `src/routes` (ADR 0009); `describeLocation` in `./describe`
+ * turns the matched route into the `Route` union below, which screens, the nav
+ * and the table tests share.
  *
  * Canonical paths follow the B-38 handoff (`/o/:org/p/:project/...`). The short
  * paths (`/tasks/:id`, `/memory`, `/review`, `/settings`, `/orgs/:org/projects/:project`)
@@ -72,14 +74,14 @@ function pick<T extends string>(value: string | null, allowed: readonly T[]): T 
   return value !== null && (allowed as readonly string[]).includes(value) ? (value as T) : null;
 }
 
-const LEGACY_PANES = ["terminal", "workspace", "review", "settings", "save"] as const;
-const STEPS = ["password", "totp", "totp-error", "lockout", "recovery"] as const;
-const TABS = ["log", "desktop", "tools", "messages", "errors", "files"] as const;
-const VIEWS = ["memory", "graph", "split"] as const;
-const MEMORY_TABS = ["notes", "decisions", "recaps"] as const;
-const FILTERS = ["all", "live", "review", "mine"] as const;
-const STATES = ["running", "empty", "waiting", "pr"] as const;
-const ROLES = ["owner", "admin", "member", "viewer"] as const;
+export const LEGACY_PANES = ["terminal", "workspace", "review", "settings", "save"] as const;
+export const STEPS = ["password", "totp", "totp-error", "lockout", "recovery"] as const;
+export const TABS = ["log", "desktop", "tools", "messages", "errors", "files"] as const;
+export const VIEWS = ["memory", "graph", "split"] as const;
+export const MEMORY_TABS = ["notes", "decisions", "recaps"] as const;
+export const FILTERS = ["all", "live", "review", "mine"] as const;
+export const STATES = ["running", "empty", "waiting", "pr"] as const;
+export const ROLES = ["owner", "admin", "member", "viewer"] as const;
 
 export function parseGlobalQuery(search: string): GlobalQuery {
   const params = new URLSearchParams(search);
@@ -94,142 +96,9 @@ export function parseGlobalQuery(search: string): GlobalQuery {
   };
 }
 
-function segmentsOf(pathname: string): string[] {
-  return pathname
-    .split("/")
-    .filter((part) => part.length > 0)
-    .map((part) => {
-      try {
-        return decodeURIComponent(part);
-      } catch {
-        return part;
-      }
-    });
-}
-
-/** Project-scoped tail: `trees/:key`, `tasks/:id`, `tasks/:id/workspace`, `memory`, `memory/review`. */
-function parseProjectTail(
-  org: string,
-  project: string,
-  tail: readonly string[],
-  params: URLSearchParams,
-): Route | null {
-  const [head, second, third, ...rest] = tail;
-  if (head === undefined) return { name: "overview", org, project };
-  if (head === "trees" && second !== undefined && third === undefined) {
-    return {
-      name: "tree",
-      org,
-      project,
-      treeKey: second,
-      view: params.get("view") === "timeline" ? "timeline" : "tree",
-    };
-  }
-  if (head === "tasks" && second !== undefined) {
-    if (third === undefined) {
-      return {
-        name: "task",
-        org,
-        project,
-        taskId: second,
-        tab: pick(params.get("tab"), TABS) ?? "log",
-        mode: params.get("mode") === "control" ? "control" : "view",
-      };
-    }
-    if (third === "workspace" && rest.length === 0) {
-      return { name: "workspace", org, project, taskId: second };
-    }
-    return null;
-  }
-  if (head === "memory") {
-    if (second === undefined) {
-      return {
-        name: "memory",
-        org,
-        project,
-        view: pick(params.get("view"), VIEWS),
-        tab: pick(params.get("tab"), MEMORY_TABS) ?? "notes",
-        filter: pick(params.get("filter"), FILTERS) ?? "all",
-        symbol: params.get("symbol"),
-      };
-    }
-    if (second === "review" && third === undefined) {
-      return { name: "review", org, project, empty: params.get("empty") === "1" };
-    }
-  }
-  return null;
-}
-
-export function parseRoute(pathname: string, search: string): Route {
-  const params = new URLSearchParams(search);
-  const pane = pick(params.get("pane"), LEGACY_PANES);
-  // Legacy dev previews: `?pane=` wins on any path, exactly as before the router.
-  if (pane) return { name: "legacy-pane", pane };
-
-  const parts = segmentsOf(pathname);
-  const [first, second, third, fourth, ...rest] = parts;
-  const notFound: Route = { name: "not-found", path: pathname };
-
-  if (first === undefined) {
-    // Legacy `/?task=` and `/?picker=1` keep opening the workspace for existing
-    // preview and evidence links (PR #61, SPEC section 7).
-    const task = params.get("task");
-    if (task || params.get("picker") === "1") {
-      return {
-        name: "workspace",
-        org: DEFAULT_ORG,
-        project: DEFAULT_PROJECT,
-        taskId: task ?? DEFAULT_TASK,
-      };
-    }
-    return { name: "overview", org: DEFAULT_ORG, project: null };
-  }
-
-  if ((first === "signin" || first === "sign-in") && second === undefined) {
-    return { name: "signin", step: pick(params.get("step"), STEPS) };
-  }
-
-  // Canonical `/o/:org/...`.
-  if (first === "o" && second !== undefined) {
-    if (third === undefined) return { name: "overview", org: second, project: null };
-    if (third === "p" && fourth !== undefined) {
-      return parseProjectTail(second, fourth, rest, params) ?? notFound;
-    }
-    if (third === "settings" && rest.length === 0) {
-      if (fourth === undefined || fourth === "recording-memory") {
-        return { name: "settings", org: second, section: "recording-memory" };
-      }
-    }
-    return notFound;
-  }
-
-  // `/orgs/:org` and `/orgs/:org/projects/:project/...`.
-  if (first === "orgs" && second !== undefined) {
-    if (third === undefined) return { name: "overview", org: second, project: null };
-    if (third === "projects" && fourth !== undefined) {
-      return parseProjectTail(second, fourth, rest, params) ?? notFound;
-    }
-    return notFound;
-  }
-
-  // Short aliases for the default org and project.
-  if (first === "tasks" || first === "trees" || first === "memory") {
-    return parseProjectTail(DEFAULT_ORG, DEFAULT_PROJECT, parts, params) ?? notFound;
-  }
-  if (first === "review" && second === undefined) {
-    return {
-      name: "review",
-      org: DEFAULT_ORG,
-      project: DEFAULT_PROJECT,
-      empty: params.get("empty") === "1",
-    };
-  }
-  if (first === "settings" && (second === undefined || second === "recording-memory")) {
-    if (third === undefined) {
-      return { name: "settings", org: DEFAULT_ORG, section: "recording-memory" };
-    }
-  }
-  return notFound;
+/** Legacy dev previews: `?pane=` wins on any path, exactly as before the router. */
+export function legacyPaneOf(search: string): LegacyPane | null {
+  return pick(new URLSearchParams(search).get("pane"), LEGACY_PANES);
 }
 
 function enc(value: string): string {

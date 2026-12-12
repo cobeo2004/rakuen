@@ -40,6 +40,12 @@ export interface ClaudeCodeAdapterOptions extends StreamJsonCliOptions {
   allowedTools?: readonly string[];
   /** Session id for a first turn. Default: a random UUID. */
   newSessionId?: () => string;
+  /**
+   * Where the prompt goes. `argv` (default) passes it after `--`. `stdin`
+   * writes it to the CLI's stdin (`claude -p` reads the prompt from there),
+   * which keeps task text out of the host's process list; `yard run` uses it.
+   */
+  promptVia?: "argv" | "stdin";
 }
 
 /** `{"mcpServers":{...}}` for `--mcp-config`, from the request's MCP servers. */
@@ -87,7 +93,8 @@ function toolResultText(content: unknown): unknown {
 }
 
 /**
- * Direct CLI: `claude -p --output-format stream-json --verbose … -- <prompt>`,
+ * Direct CLI: `claude -p --output-format stream-json --verbose … -- <prompt>`
+ * (or the prompt on stdin with `promptVia: "stdin"`),
  * `--session-id <uuid>` on the first turn and `--resume <id>` after.
  * Manager-capable. Mid-turn `steer` is a later issue.
  */
@@ -100,12 +107,14 @@ export class ClaudeCodeAdapter extends StreamJsonCliAdapter {
   private readonly permissionMode: string;
   private readonly allowedTools: readonly string[];
   private readonly newSessionId: () => string;
+  private readonly promptVia: "argv" | "stdin";
 
   constructor(options: ClaudeCodeAdapterOptions = {}) {
     super(options);
     this.permissionMode = options.permissionMode ?? CLAUDE_PERMISSION_FLAGS[1];
     this.allowedTools = options.allowedTools ?? [];
     this.newSessionId = options.newSessionId ?? randomUUID;
+    this.promptVia = options.promptVia ?? "argv";
   }
 
   async steer(_runId: string, _message: string): Promise<void> {
@@ -131,8 +140,12 @@ export class ClaudeCodeAdapter extends StreamJsonCliAdapter {
     if (this.allowedTools.length > 0) argv.push("--allowedTools", this.allowedTools.join(","));
     if (req.model !== undefined) argv.push("--model", req.model);
     if (req.effort !== undefined) argv.push("--effort", req.effort);
-    argv.push("--", req.prompt);
+    if (this.promptVia === "argv") argv.push("--", req.prompt);
     return argv;
+  }
+
+  protected override buildStdin(req: StartTurnRequest): string | undefined {
+    return this.promptVia === "stdin" ? req.prompt : undefined;
   }
 
   protected mapLine(json: JsonObject, ctx: TurnContext): LineMapping | null {

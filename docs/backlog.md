@@ -105,7 +105,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] A second entry runs the same cases inside `yard-ws` and is documented. It skips a harness whose key is unset.
 - [x] Adding an adapter is a registration, not a copy of the suite.
 
-**Status.** Partly landed as `packages/adapters/conformance` (`@rakuen/adapter-conformance`, issue #6). The fake, Claude Code on fixture streams, and the stream-json base pass it in `pnpm test` and `pnpm test:conformance`. The suite takes a whole-registration `skip` reason for a live entry. Still open: the live entry inside `yard-ws`, which waits on the image (B-02), Docker-exec streaming (B-11), and real-harness conformance on a self-hosted runner (B-43), where live credentials follow the [auth design](harnesses/auth.md). See [harness adapters](areas/harness-adapters.md#conformance-suite).
+**Status.** Partly landed as `packages/adapters/conformance` (`@rakuen/adapter-conformance`, issue #6). The fake, Claude Code on fixture streams, and the stream-json base pass it in `pnpm test` and `pnpm test:conformance`. The suite takes a whole-registration `skip` reason for a live entry. Still open: the live entry inside `yard-ws`, which waits on the image (B-02) and real-harness conformance on a self-hosted runner (B-43), where live credentials follow the [auth design](harnesses/auth.md). See [harness adapters](areas/harness-adapters.md#conformance-suite).
 
 ### B-06 — Dashboard design
 
@@ -159,7 +159,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** none
-- **Status:** implemented in `packages/store-pg` (`team/pg-store`), waiting for owner review because it adds a migrations path. Kysely, [ADR 0008](adr/0008-kysely-for-postgres.md).
+- **Status:** merged on main in PR #62 (`packages/store-pg`). Kysely, [ADR 0008](adr/0008-kysely-for-postgres.md).
 
 **Goal.** Tables for `org`, `project`, `task` (the tree), `turn`, `event`, `evidence`, `note`, and `api_key`, migrated with Drizzle or Kysely against the compose Postgres.
 
@@ -168,7 +168,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [x] The PR records the Drizzle-or-Kysely choice.
 - [x] `task` has `parent_id`, `depth`, and `root_id`.
 - [x] `event` has a monotonic `seq` per task and a unique `(task_id, seq)`.
-- [ ] `pnpm` migration command applies cleanly on `docker compose up postgres`. The `vector` extension stays installed. An embedding column may wait for B-17. (`pnpm db:migrate` applies and re-runs cleanly on a local Postgres 16; not yet run against the compose Postgres 17 image.)
+- [x] `pnpm` migration command applies cleanly on `docker compose up postgres`. The `vector` extension stays installed. An embedding column may wait for B-17. (Since PR #63, `CI / postgres pgvector` starts the compose `pgvector/pgvector:pg17` service, checks the `vector` extension, and runs `store.db.test.ts`, which applies the migrations twice on every run.)
 - [x] `api_key` is either better-auth's table or a comment that says better-auth will own it in B-30, so we do not invent a second key store.
 
 ### B-08 — `store-pg` implements `Store`
@@ -176,7 +176,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07
-- **Status:** implemented in `packages/store-pg` (`team/pg-store`) with B-07. `CI / postgres pgvector` runs `store.db.test.ts` against the compose Postgres 17 with `TEST_DATABASE_URL` set, and fails if no DB test passed.
+- **Status:** merged on main in PR #62 (`packages/store-pg`) with B-07. `CI / postgres pgvector` runs `store.db.test.ts` against the compose Postgres 17 with `TEST_DATABASE_URL` set, and fails if no DB test passed.
 
 **Goal.** `packages/store-pg` is the Postgres adapter for the `Store` port.
 
@@ -192,7 +192,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07, B-08
-- **Status:** implemented in `packages/bus-pg` (`team/pg-store`, stretch with B-07/B-08). `bus.db.test.ts` runs in `CI / postgres pgvector` beside B-08's DB tests.
+- **Status:** merged on main in PR #62 (`packages/bus-pg`) with B-07/B-08. `bus.db.test.ts` runs in `CI / postgres pgvector` beside B-08's DB tests.
 
 **Goal.** Publish a task event and wake subscribers. Replays are safe because consumers use `dedupeBySeq`.
 
@@ -208,7 +208,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-08
-- **Status:** implemented on `team/scheduler`: `Store.claimNextTask`, `PgStore`'s `FOR UPDATE SKIP LOCKED` claim, `StoreScheduler` and `SchedulerWorker` in yardd, no new migration. Nothing claims in the running process until B-13 starts a worker with a runner. A task left `running` by a crash is not requeued yet; the lease column for that is proposed as B-50. DB tests share B-08's `TEST_DATABASE_URL` follow-up.
+- **Status:** merged on main in PR #65: `Store.claimNextTask`, `PgStore`'s `FOR UPDATE SKIP LOCKED` claim, `StoreScheduler` and `SchedulerWorker` in yardd, no new migration. `yard run` (B-13) claims through `SchedulerWorker` on its own in-process queue; the yardd process itself still starts no worker. A task left `running` by a crash is requeued by the B-50 lease. Its DB tests run in `CI / postgres pgvector` beside B-08's.
 
 **Goal.** Replace `InMemoryScheduler` with a scheduler that claims queued tasks from Postgres and survives a process restart.
 
@@ -235,13 +235,13 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [x] The workspace container does not mount the Docker socket.
 - [x] `screenshot` and `record` fail with `NotImplementedError` on this provider. Desktop capture is B-32.
 
-**Status.** Built on `team/docker-workspace` (issue #12), not merged. Uses the `docker` CLI instead of dockerode, and takes the image as a setting until B-02 builds `yard-ws-headless`. The daemon suite runs when `TEST_DOCKER_IMAGE` is set and skips in CI. The `runsc` branch is unit-tested only; no host with gVisor has run it yet. See [workspaces](areas/workspaces.md#docker-provider-b-11).
+**Status.** Merged on main in PR #68 (issue #12). Uses the `docker` CLI instead of dockerode, and takes the image as a setting until B-02 builds `yard-ws-headless`. The daemon suite runs when `TEST_DOCKER_IMAGE` is set and skips in CI. The `runsc` branch is unit-tested only; no host with gVisor has run it yet. See [workspaces](areas/workspaces.md#docker-provider-b-11).
 
 Follow-ups:
 
-- Exec timeouts, and streaming exec output (B-12's live turn needs streaming).
+- Exec timeouts. Streaming exec landed with B-13 as `spawnExec`.
 - When an exec passes the output cap, the provider kills the `docker exec` client, but the process inside the container may keep running. Fix it with the timeouts work (kill the process in the container too).
-- B-13's wiring must pass `runtime: "require-runsc"` in production, so a host without gVisor refuses to run workspaces instead of falling back.
+- Done in B-13: `yard run` passes `runtime: "require-runsc"` by default, so a host without gVisor refuses to run workspaces; `--runtime auto` is the local-dev opt-out. Whoever wires yardd's own worker must do the same.
 - Default `memory` and `cpus` limits for workspaces (settings exist, no default yet).
 - `snapshot` is still unimplemented.
 - Run the daemon suite in CI (a `.github` change, needs Simon's approval).
@@ -262,7 +262,7 @@ Follow-ups:
 - [ ] A live turn inside `yard-ws` passes when `ANTHROPIC_API_KEY` (or a Claude subscription path the spike documented) is set, and skips when it is not.
 - [x] `usage()` maps the CLI's token counts into `Usage`.
 
-**Status.** Partly landed (issue #13). `ClaudeCodeAdapter` runs on the B-21 base against hand-written fixture streams in CI: argv, mapping, usage, interrupt, and the env rule are tested. The conformance suite (B-05) passes on fixture streams. Still open: the live `yard-ws` turn (needs a key and B-11's Docker streaming), and mid-turn `steer`.
+**Status.** Partly landed (issue #13). `ClaudeCodeAdapter` runs on the B-21 base against hand-written fixture streams in CI: argv, mapping, usage, interrupt, and the env rule are tested. The conformance suite (B-05) passes on fixture streams. Still open: the live `yard-ws` turn (needs the image, B-02, and a login path from the auth design; `yard run --harness claude-code` already streams the CLI out of the container through `spawnExec`), and mid-turn `steer`.
 
 ### B-13 — `yard run` CLI
 
@@ -274,16 +274,31 @@ Follow-ups:
 
 **Acceptance criteria**
 
-- [ ] `yard run --harness fake` exits 0 and prints a `turn.completed` event.
-- [ ] `--harness claude-code` reaches `ClaudeCodeAdapter`.
-- [ ] The README documents the command and the keys it does not embed.
+- [x] `yard run --harness fake` exits 0 and prints a `turn.completed` event.
+- [x] `--harness claude-code` reaches `ClaudeCodeAdapter`.
+- [x] The README documents the command and the keys it does not embed.
+
+**Status.** Built on a branch for issue #14, not merged. `apps/yardd` has the `yard` bin (`pnpm yard run …`), `createTurnRunner` (create a workspace, run one turn, stream events, destroy, record the status), and `DockerWorkspaceProvider.spawnExec`, the streaming `docker exec` that `ClaudeCodeAdapter` runs through. See [yardd](areas/yardd.md#yard-run-b-13).
+
+Follow-ups:
+
+- Submit to a running yardd or the shared Postgres queue. Today `yard run` uses its own in-process `InMemoryScheduler`, so it never claims someone else's task; the Postgres path needs an org and project row to exist.
+- Start a `SchedulerWorker` in the yardd process with this runner (with `require-runsc`). Deploy `0002_task_lease` and B-50 first: the migration gives every `running` row a lapsed lease, so the first sweep requeues all of them.
+- **B-50 overlap: done in the B-50 branch, which merged second.** `createTurnRunner` no longer calls `scheduler.finish` for a turn that succeeded or failed: it returns or throws `TurnFailedError` after `onOutcome`, and the worker records the status. It calls `finish(task, "cancelled")` only for the user's own signal (Ctrl-C), never for the lease signal. If that record fails after retries the task is left `running` for the sweep (`LeftForSweepError`), and the worker stops claiming once the Ctrl-C fires. One scheduler per worker loop: the lease holder id belongs to the `StoreScheduler`.
+- **Repeated turns repeat outside effects.** With B-50 a task is run at least once: a turn whose lease lapses is run again from the start, in a new workspace. Whatever the first attempt did outside its container happens again: tokens and money spent, pushes, comments, PRs. The in-process `yard run` queue never retries, but a yardd worker on the Postgres queue will. Turns that push or spend need an idempotency key or a check before they act.
+- Read the prompt from stdin or a file (`yard run -`). The harness argv no longer carries it, but `yard`'s own command line still shows what was typed.
+- Sweep containers whose owner is gone. Every container carries `dev.rakuen.owner=<hostname>:<pid>`; a process killed with SIGKILL cannot clean up, so a sweep should remove containers whose owner pid is dead on this host.
+- Kill the `docker exec` client on an early Ctrl-C. A Ctrl-C before the harness prints anything removes the workspace, and the client ends when its container goes; killing the client first would end the turn without waiting on `docker rm`.
+- A login for `claude` inside the container, per the [auth design](harnesses/auth.md). Until then a live claude-code turn stops at the CLI's own auth error.
+- Codex, Cursor, Gemini, and OpenCode in `yard run` once their adapters run.
+- A network for harness turns: a live turn needs `--network` set to a Docker network with egress; the default is `none`.
 
 ### B-50 — Requeue tasks a dead scheduler worker left `running`
 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-10
-- **Status:** proposed. Needs a migration, so it waits for the owner's approval before anyone builds it.
+- **Status:** implemented on top of B-10, lease columns chosen by the owner on 2026-12-12. Migration `0002_task_lease`, `Store.claimNextTask` with a lease, `renewTaskLease`, `finishRunningTask` with a holder check, `reclaimExpiredTasks`; `SchedulerWorker` renews and aborts on a lost lease; yardd runs a `LeaseSweeper` on Postgres. Settings `YARDD_TASK_LEASE_MS` (1s to 24h), `YARDD_TASK_MAX_ATTEMPTS`, `YARDD_LEASE_SWEEP_MS` (up to the lease). The worker records the outcome after the handler, so delivery is at-least-once. Deploy before the yardd process starts a worker on the Postgres queue. `createTurnRunner` (B-13) now leaves the outcome to the worker and records only a Ctrl-C as `cancelled`. The migration is a sensitive path: merging waits for the owner.
 
 **Goal.** B-10 flips a claimed task to `running`. If the yardd process dies mid-turn, that row stays `running` forever and nothing picks it up again. Give each claim a lease so a lapsed claim goes back to the queue.
 
@@ -296,10 +311,10 @@ Follow-ups:
 
 **Acceptance criteria**
 
-- [ ] A task whose worker stops heartbeating is claimable again after its lease runs out.
-- [ ] A task that keeps the lease alive is never claimed twice.
-- [ ] After N lapsed leases (setting, default 3) the task is `failed` with a reason event.
-- [ ] The migration is additive and runs twice cleanly.
+- [x] A task whose worker stops heartbeating is claimable again after its lease runs out.
+- [x] A task that keeps the lease alive is never claimed twice.
+- [x] After N lapsed leases (setting, default 3) the task is `failed` with a reason event.
+- [x] The migration is additive and runs twice cleanly.
 
 ---
 
@@ -798,6 +813,8 @@ Follow-ups:
 - [ ] A memory view and a code-graph view reading the `memory.*` and `cg.*` data. _Wave 1: both views on fixtures. Wave 2: `/api/memory/notes` and the `cg.*` routes (B-18)._
 - [x] Colours, type, spacing, and radii come from `apps/web/src/styles/tokens.css`. No second palette.
 - [x] Empty, running, waiting-on-the-user, and pull-request-with-evidence states from B-06 are represented where that design note exists. _`?state=empty|running|waiting|pr`._
+
+**Known bug, for B-52 (task trees and evidence, design PR #64).** On main and on the TanStack Router branch alike, the task page's link to its own row in the tree (for example `#task-verifier`) does nothing: the tree renders no element with that id. Give each tree row an `id` of its task when B-52 rebuilds the tree, so the link scrolls to it. Found by QA during the router move.
 
 ### B-52 — Task trees and Evidence screens
 

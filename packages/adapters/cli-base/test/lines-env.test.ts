@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   buildChildEnv,
+  DEFAULT_MAX_LINE_CHARS,
   isApiKeyVar,
   parseJsonLine,
   readJsonLines,
   readLines,
+  scanLines,
   stripApiKeys,
 } from "../src/index.ts";
 
@@ -29,6 +31,44 @@ describe("readLines", () => {
     const cut = bytes.indexOf(0xc3) + 1;
     const lines = await all(readLines(from([bytes.slice(0, cut), bytes.slice(cut)])));
     expect(lines).toEqual(['{"t":"héllo"}']);
+  });
+});
+
+describe("line cap", () => {
+  it("reports an over-long line once and skips to the next newline", async () => {
+    const long = "x".repeat(50);
+    const lines = await all(
+      readJsonLines(from(['{"a":1}\n', long.slice(0, 20), long.slice(20), '"}\n{"b":2}\n']), {
+        maxLineChars: 16,
+      }),
+    );
+    expect(lines).toEqual([
+      { kind: "json", value: { a: 1 } },
+      { kind: "invalid", raw: "x".repeat(20) },
+      { kind: "json", value: { b: 2 } },
+    ]);
+  });
+
+  it("drops a line that never ends and passes the cap", async () => {
+    let fed = 0;
+    async function* endless(): AsyncGenerator<string> {
+      for (let i = 0; i < 1_000; i += 1) {
+        fed += 1;
+        yield "y".repeat(1_000);
+      }
+    }
+    const lines = await all(readLines(endless(), { maxLineChars: 4_000 }));
+    expect(fed).toBe(1_000);
+    expect(lines).toEqual([]);
+  });
+
+  it("caps a complete line that arrives in one chunk", async () => {
+    const lines = await all(scanLines(from([`${"z".repeat(300)}\nok\n`]), { maxLineChars: 100 }));
+    expect(lines).toEqual([{ oversized: true, head: "z".repeat(200) }, "ok"]);
+  });
+
+  it("keeps lines up to the default cap", () => {
+    expect(DEFAULT_MAX_LINE_CHARS).toBe(4 * 1024 * 1024);
   });
 });
 

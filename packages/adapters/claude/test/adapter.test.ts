@@ -105,6 +105,24 @@ describe("argv", () => {
     expect(argv).not.toContain("--model");
   });
 
+  it("with promptVia stdin, sends the prompt on stdin and leaves it off the argv", async () => {
+    const spawner = fixtureSpawner({ file: fixture("success.jsonl") });
+    const adapter = new ClaudeCodeAdapter({ spawner, hostEnv: {}, promptVia: "stdin" });
+    const events = await collect(adapter.startTurn(ws, req({ prompt: "--help secret plan" })));
+    const call = spawner.calls[0];
+    expect(call?.opts.stdin).toBe("--help secret plan");
+    expect(call?.args).not.toContain("--help secret plan");
+    expect(call?.args).not.toContain("--");
+    expect(call?.args[0]).toBe("-p");
+    expect(events.at(-1)?.type).toBe("turn.completed");
+  });
+
+  it("sends nothing on stdin by default", async () => {
+    const { spawner, adapter } = setup("success.jsonl");
+    await collect(adapter.startTurn(ws, req()));
+    expect(spawner.calls[0]?.opts.stdin).toBeUndefined();
+  });
+
   it("generates a UUID session id when none is injected", async () => {
     const spawner = fixtureSpawner({ file: fixture("success.jsonl") });
     const adapter = new ClaudeCodeAdapter({ spawner, hostEnv: {} });

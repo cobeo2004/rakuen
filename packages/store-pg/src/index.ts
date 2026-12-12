@@ -1,21 +1,25 @@
-import type {
-  Evidence,
-  FinishedTaskStatus,
-  NewTask,
-  Note,
-  Org,
-  OrgId,
-  Project,
-  ProjectId,
-  Store,
-  Task,
-  TaskEvent,
-  TaskId,
-  TaskStatus,
+import { randomUUID } from "node:crypto";
+import {
+  DEFAULT_TASK_LEASE_MS,
+  type Evidence,
+  type FinishedTaskStatus,
+  type NewTask,
+  type Note,
+  type Org,
+  type OrgId,
+  type Project,
+  type ProjectId,
+  type ReclaimedTasks,
+  type Store,
+  type Task,
+  type TaskClaim,
+  type TaskEvent,
+  type TaskId,
+  type TaskStatus,
 } from "@rakuen/core";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import pg from "pg";
-import { mapAppendEventError } from "./errors.js";
+import { isEventSeqConflict, mapAppendEventError } from "./errors.js";
 import {
   eventFromRow,
   eventToRow,
@@ -34,6 +38,7 @@ import type { Database } from "./schema.js";
 export {
   DuplicateEventError,
   EVENT_TASK_SEQ_CONSTRAINT,
+  isEventSeqConflict,
   mapAppendEventError,
   PG_UNIQUE_VIOLATION,
 } from "./errors.js";
@@ -50,6 +55,9 @@ export {
 } from "./migrate.js";
 export { MIGRATIONS } from "./migrations/index.js";
 export type { Database } from "./schema.js";
+
+/** Tries for one sweep when its failure event loses a seq race (B-50). */
+export const RECLAIM_SEQ_RETRIES = 5;
 
 const TASK_COLUMNS = [
   "id",
@@ -89,14 +97,32 @@ export function logPoolError(err: Error): void {
   );
 }
 
+/** `now() + leaseMs`, on the database clock so hosts' clock skew does not matter. */
+function leaseUntil(leaseMs: number) {
+  return sql<Date>`now() + ${leaseMs} * interval '1 millisecond'`;
+}
+
+function assertLeaseMs(leaseMs: number): void {
+  if (!Number.isSafeInteger(leaseMs) || leaseMs <= 0) {
+    throw new RangeError(`lease ${String(leaseMs)}ms must be a positive whole number of ms`);
+  }
+}
+
 /**
  * The B-10 claim as one statement, exported so tests can check the SQL
- * without a database. See `PgStore.claimNextTask`.
+ * without a database. See `PgStore.claimNextTask`. It also takes the B-50
+ * lease and counts the attempt.
  */
-export function claimNextTaskQuery(db: Kysely<Database>) {
+export function claimNextTaskQuery(db: Kysely<Database>, claim: TaskClaim) {
   return db
     .updateTable("task")
-    .set({ status: "running", updated_at: sql<Date>`now()` })
+    .set((eb) => ({
+      status: "running",
+      claimed_by: claim.claimedBy,
+      lease_until: leaseUntil(claim.leaseMs),
+      attempts: eb("attempts", "+", 1),
+      updated_at: sql<Date>`now()`,
+    }))
     .where(
       "id",
       "=",
@@ -126,6 +152,8 @@ export function createDb(pool: pg.Pool): Kysely<Database> {
  */
 export class PgStore implements Store {
   readonly id = "pg";
+  /** Lease holder for a claim that names none (B-50). One per store instance. */
+  readonly claimant = `pg-store:${randomUUID()}`;
   readonly db: Kysely<Database>;
   readonly #pool: pg.Pool;
   readonly #ownsPool: boolean;
@@ -156,11 +184,15 @@ export class PgStore implements Store {
   }
 
   /**
-   * Fail fast when the database is unreachable or not migrated: runs
-   * `SELECT 1 FROM task LIMIT 0`, which reads no rows.
+   * Fail fast when the database is unreachable or not migrated: selects the
+   * task columns the scheduler needs, including the B-50 lease columns, with
+   * `LIMIT 0`, so it reads no rows. A missing table is `42P01`; a database
+   * migrated before `0002_task_lease` is `42703`.
    */
   async checkSchema(): Promise<void> {
-    await sql`SELECT 1 FROM task LIMIT 0`.execute(this.db);
+    await sql`SELECT id, status, claimed_by, lease_until, attempts FROM task LIMIT 0`.execute(
+      this.db,
+    );
   }
 
   /** Release the pool if this store created it. An injected pool stays open for its owner. */
@@ -224,20 +256,136 @@ export class PgStore implements Store {
    * the next one, so two claims never return the same task. Ties on
    * `created_at` (rows inserted in one transaction) break on `id`.
    */
-  async claimNextTask(): Promise<Task | null> {
-    const row = await claimNextTaskQuery(this.db).executeTakeFirst();
+  async claimNextTask(claim: Partial<TaskClaim> = {}): Promise<Task | null> {
+    const full: TaskClaim = {
+      claimedBy: claim.claimedBy ?? this.claimant,
+      leaseMs: claim.leaseMs ?? DEFAULT_TASK_LEASE_MS,
+    };
+    assertLeaseMs(full.leaseMs);
+    const row = await claimNextTaskQuery(this.db, full).executeTakeFirst();
     return row ? taskFromRow(row) : null;
   }
 
-  /** `UPDATE ... WHERE id = $1 AND status = 'running'`; true when a row changed. */
-  async finishRunningTask(id: TaskId, status: FinishedTaskStatus): Promise<boolean> {
+  /**
+   * B-50 heartbeat: push `lease_until` out by `leaseMs` from now, only while
+   * the task is still `running` under this holder. A lease that has lapsed
+   * but not been swept yet can still be renewed; once a sweep requeued it,
+   * `claimed_by` is cleared and this returns false.
+   */
+  async renewTaskLease(id: TaskId, claimedBy: string, leaseMs: number): Promise<boolean> {
+    assertLeaseMs(leaseMs);
     const result = await this.db
       .updateTable("task")
-      .set({ status, updated_at: sql<Date>`now()` })
+      .set({ lease_until: leaseUntil(leaseMs), updated_at: sql<Date>`now()` })
       .where("id", "=", id)
       .where("status", "=", "running")
+      .where("claimed_by", "=", claimedBy)
       .executeTakeFirst();
     return result.numUpdatedRows > 0n;
+  }
+
+  /**
+   * `UPDATE ... WHERE id = $1 AND status = 'running'` (and `claimed_by = $2`
+   * when given); true when a row changed. Clears the lease and keeps
+   * `claimed_by` as a record of who finished it.
+   */
+  async finishRunningTask(
+    id: TaskId,
+    status: FinishedTaskStatus,
+    claimedBy?: string,
+  ): Promise<boolean> {
+    let query = this.db
+      .updateTable("task")
+      .set({ status, lease_until: null, updated_at: sql<Date>`now()` })
+      .where("id", "=", id)
+      .where("status", "=", "running");
+    if (claimedBy !== undefined) query = query.where("claimed_by", "=", claimedBy);
+    const result = await query.executeTakeFirst();
+    return result.numUpdatedRows > 0n;
+  }
+
+  /**
+   * B-50 sweep, one statement. Locks up to `limit` (default 100) `running`
+   * rows whose `lease_until` has passed, skipping rows a holder is renewing or
+   * finishing right now (`SKIP LOCKED`). Rows under `maxAttempts` go back to
+   * `queued` with the lease cleared; they keep `created_at`, so they are next
+   * in FIFO order. Rows at the limit become `failed`, and a `status` event
+   * `{ status: "failed", reason: "lease_expired", attempts, claimedBy }` is
+   * appended after the task's last event.
+   */
+  async reclaimExpiredTasks(options: {
+    maxAttempts: number;
+    limit?: number;
+  }): Promise<ReclaimedTasks> {
+    const { maxAttempts, limit = 100 } = options;
+    if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) {
+      throw new RangeError(`maxAttempts ${String(maxAttempts)} must be a whole number >= 1`);
+    }
+    if (!Number.isSafeInteger(limit) || limit < 1) {
+      throw new RangeError(`limit ${String(limit)} must be a whole number >= 1`);
+    }
+    // The failure event takes seq max(seq)+1. A concurrent appendEvent can
+    // take that seq first; Postgres then rejects the whole statement (no task
+    // changes either), so run it again against the new max(seq).
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.#reclaimExpiredOnce(maxAttempts, limit);
+      } catch (err) {
+        if (!isEventSeqConflict(err) || attempt >= RECLAIM_SEQ_RETRIES) throw err;
+      }
+    }
+  }
+
+  async #reclaimExpiredOnce(maxAttempts: number, limit: number): Promise<ReclaimedTasks> {
+    const { rows } = await sql<{ outcome: "requeued" | "failed"; id: string }>`
+      WITH expired AS (
+        SELECT id, claimed_by, attempts FROM task
+        WHERE status = 'running' AND lease_until < now()
+        ORDER BY lease_until, id
+        LIMIT ${limit}
+        FOR UPDATE SKIP LOCKED
+      ),
+      requeued AS (
+        UPDATE task AS t
+        SET status = 'queued', claimed_by = NULL, lease_until = NULL, updated_at = now()
+        FROM expired AS e
+        WHERE t.id = e.id AND e.attempts < ${maxAttempts}
+        RETURNING t.id
+      ),
+      failed AS (
+        UPDATE task AS t
+        SET status = 'failed', lease_until = NULL, updated_at = now()
+        FROM expired AS e
+        WHERE t.id = e.id AND e.attempts >= ${maxAttempts}
+        RETURNING t.id, t.root_id, t.project_id, e.attempts, e.claimed_by
+      ),
+      reason AS (
+        INSERT INTO event (id, task_id, root_id, project_id, seq, type, ts, payload)
+        SELECT
+          'lease-expired:' || f.id || ':' || f.attempts,
+          f.id,
+          f.root_id,
+          f.project_id,
+          COALESCE((SELECT max(ev.seq) FROM event AS ev WHERE ev.task_id = f.id), -1) + 1,
+          'status',
+          now(),
+          jsonb_build_object(
+            'status', 'failed',
+            'reason', 'lease_expired',
+            'attempts', f.attempts,
+            'claimedBy', f.claimed_by
+          )
+        FROM failed AS f
+        RETURNING task_id
+      )
+      SELECT 'requeued' AS outcome, id FROM requeued
+      UNION ALL
+      SELECT 'failed' AS outcome, id FROM failed
+      ORDER BY outcome, id
+    `.execute(this.db);
+    const out: ReclaimedTasks = { requeued: [], failed: [] };
+    for (const row of rows) out[row.outcome].push(row.id as TaskId);
+    return out;
   }
 
   async listChildTasks(parentId: TaskId): Promise<Task[]> {
