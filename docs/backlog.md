@@ -159,7 +159,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** none
-- **Status:** implemented in `packages/store-pg` (`team/pg-store`), waiting for owner review because it adds a migrations path. Kysely, [ADR 0008](adr/0008-kysely-for-postgres.md).
+- **Status:** merged on main in PR #62 (`packages/store-pg`). Kysely, [ADR 0008](adr/0008-kysely-for-postgres.md).
 
 **Goal.** Tables for `org`, `project`, `task` (the tree), `turn`, `event`, `evidence`, `note`, and `api_key`, migrated with Drizzle or Kysely against the compose Postgres.
 
@@ -168,7 +168,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [x] The PR records the Drizzle-or-Kysely choice.
 - [x] `task` has `parent_id`, `depth`, and `root_id`.
 - [x] `event` has a monotonic `seq` per task and a unique `(task_id, seq)`.
-- [ ] `pnpm` migration command applies cleanly on `docker compose up postgres`. The `vector` extension stays installed. An embedding column may wait for B-17. (`pnpm db:migrate` applies and re-runs cleanly on a local Postgres 16; not yet run against the compose Postgres 17 image.)
+- [x] `pnpm` migration command applies cleanly on `docker compose up postgres`. The `vector` extension stays installed. An embedding column may wait for B-17. (Since PR #63, `CI / postgres pgvector` starts the compose `pgvector/pgvector:pg17` service, checks the `vector` extension, and runs `store.db.test.ts`, which applies the migrations twice on every run.)
 - [x] `api_key` is either better-auth's table or a comment that says better-auth will own it in B-30, so we do not invent a second key store.
 
 ### B-08 — `store-pg` implements `Store`
@@ -176,7 +176,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07
-- **Status:** implemented in `packages/store-pg` (`team/pg-store`) with B-07. `CI / postgres pgvector` runs `store.db.test.ts` against the compose Postgres 17 with `TEST_DATABASE_URL` set, and fails if no DB test passed.
+- **Status:** merged on main in PR #62 (`packages/store-pg`) with B-07. `CI / postgres pgvector` runs `store.db.test.ts` against the compose Postgres 17 with `TEST_DATABASE_URL` set, and fails if no DB test passed.
 
 **Goal.** `packages/store-pg` is the Postgres adapter for the `Store` port.
 
@@ -192,7 +192,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07, B-08
-- **Status:** implemented in `packages/bus-pg` (`team/pg-store`, stretch with B-07/B-08). `bus.db.test.ts` runs in `CI / postgres pgvector` beside B-08's DB tests.
+- **Status:** merged on main in PR #62 (`packages/bus-pg`) with B-07/B-08. `bus.db.test.ts` runs in `CI / postgres pgvector` beside B-08's DB tests.
 
 **Goal.** Publish a task event and wake subscribers. Replays are safe because consumers use `dedupeBySeq`.
 
@@ -208,7 +208,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-08
-- **Status:** implemented on `team/scheduler`: `Store.claimNextTask`, `PgStore`'s `FOR UPDATE SKIP LOCKED` claim, `StoreScheduler` and `SchedulerWorker` in yardd, no new migration. Nothing claims in the running process until B-13 starts a worker with a runner. A task left `running` by a crash is not requeued yet; the lease column for that is proposed as B-50. DB tests share B-08's `TEST_DATABASE_URL` follow-up.
+- **Status:** merged on main in PR #65: `Store.claimNextTask`, `PgStore`'s `FOR UPDATE SKIP LOCKED` claim, `StoreScheduler` and `SchedulerWorker` in yardd, no new migration. Nothing claims in the running process until B-13 starts a worker with a runner. A task left `running` by a crash is not requeued yet; the lease column for that is proposed as B-50. Its DB tests run in `CI / postgres pgvector` beside B-08's.
 
 **Goal.** Replace `InMemoryScheduler` with a scheduler that claims queued tasks from Postgres and survives a process restart.
 
@@ -235,7 +235,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [x] The workspace container does not mount the Docker socket.
 - [x] `screenshot` and `record` fail with `NotImplementedError` on this provider. Desktop capture is B-32.
 
-**Status.** Built on `team/docker-workspace` (issue #12), not merged. Uses the `docker` CLI instead of dockerode, and takes the image as a setting until B-02 builds `yard-ws-headless`. The daemon suite runs when `TEST_DOCKER_IMAGE` is set and skips in CI. The `runsc` branch is unit-tested only; no host with gVisor has run it yet. See [workspaces](areas/workspaces.md#docker-provider-b-11).
+**Status.** Merged on main in PR #68 (issue #12). Uses the `docker` CLI instead of dockerode, and takes the image as a setting until B-02 builds `yard-ws-headless`. The daemon suite runs when `TEST_DOCKER_IMAGE` is set and skips in CI. The `runsc` branch is unit-tested only; no host with gVisor has run it yet. See [workspaces](areas/workspaces.md#docker-provider-b-11).
 
 Follow-ups:
 
