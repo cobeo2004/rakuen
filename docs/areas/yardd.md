@@ -7,12 +7,26 @@ What runs today:
 - `GET /health` returns `{ ok: true, service: "yardd" }`. `GET /ready` returns the same plus `ready: true`. Neither checks Postgres.
 - The same process mounts the task chat API on an in-memory store and bus (not a second SQL dialect). The role header is `actorFromHeaders`, shared with recording. Steer uses `terminalMode`. Harness turns use `@rakuen/adapter-fake` with the flags from `HARNESS_CAPABILITIES`, so Cursor still cannot steer.
 - `GET /api/tasks/:id/workspace` is the shell payload. `GET /api/tasks/:id/chat` and `POST /api/tasks/:id/chat` are the chat pane. A post body is `{ text, targetTaskId, mode: "steer" | "queue" }`. Messages are `chat.message` task events. A queue resumes that target's harness with the session id already on the book. Steer calls `adapter.steer` and does not open a second turn. `GET /api/tasks/:id/events` is the task event log. `GET /api/tasks/:id/events/stream` is the SSE feed. A viewer, or a member who did not start the tree, can read and gets 403 on send.
-- `InMemoryScheduler` is a FIFO queue in the process. A restart drops it. The durable scheduler is B-10.
+- The scheduler (B-10) is in `src/scheduler.ts`; see [Scheduler](#scheduler) below.
 - `CaptainLoop.tick` checks that a project id was provided and returns `woke: false`. It does not start Claude.
 - The image is `apps/yardd/Dockerfile`. It compiles with `tsc -b` and listens on `YARDD_PORT` (8787).
 - `GET` is unchanged. A websocket at `/pty` attaches `WorkspaceProvider.openPty`. Query params `taskId`, `role`, `userId`, and `startedBy` are a stand-in until better-auth. Owners and admins steer any tree. A member steers a tree they started. Viewers get output, and an `input` message is answered with `rejected` without writing the PTY. Output is passed through `redactSecrets` before scrollback or the socket. Reconnect replays the scrollback. `resize` updates the session. If the socket buffer passes 256KB, the hub pauses the PTY. Keystroke audits store the user id and the byte count, not the text. Closing the task closes the PTY. Terminal output is also offered to the recording controller, which drops it while recording is paused. `/api/recording` and `/api/memory` implement pause, pause requests, the cast, org recording settings, and the memory review queue. Role is the `x-rakuen-role` header until better-auth. A viewer pause returns 403. Pending notes are omitted from `?as=agent`.
 
-`packages/store-pg` and `packages/bus-pg` are the Postgres adapters for this process. yardd itself still runs on the in-memory store and bus; wiring them in comes with the durable scheduler (B-10).
+`packages/store-pg` and `packages/bus-pg` are the Postgres adapters for this process. The scheduler uses `PgStore` when `DATABASE_URL` is set. The chat API still runs on the in-memory store and bus.
+
+## Scheduler
+
+The queue is the `task` table. A task is queued when it is inserted (`status = 'queued'`) and claimed by flipping it to `running`.
+
+- `Scheduler` has two methods: `enqueue(newTask)` and `claimNext()`. `claimNext` returns the claimed task, already `running`, or `null` when nothing is queued.
+- `StoreScheduler` is the durable one. It calls `Store.insertTask` and `Store.claimNextTask`. On `PgStore` the claim is one statement: `UPDATE task SET status = 'running' WHERE id = (SELECT id … WHERE status = 'queued' ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING …`, on the `(status, created_at)` index from `0001_init`. A second claimer skips the locked row, so two claims never return the same task, across processes too. Order is FIFO by `created_at`; rows inserted in one transaction share it and break the tie on `id`. No migration was needed.
+- A priority can come later as a column with a default (for example `priority smallint NOT NULL DEFAULT 0`) and an extra leading sort key. That is an additive migration and the `claimNext()` signature does not change.
+- `InMemoryScheduler` is the same interface over an array, for unit tests. A restart drops it.
+- `SchedulerWorker(scheduler, handler, { idleMs, onError })` is the poll loop: claim, `await handler(task)`, repeat, and sleep `idleMs` (default 1s) when the queue is empty. It handles one task at a time. A throwing claim or handler goes to `onError` and the loop keeps going. `stop()` resolves once the task in hand finishes. The handler owns the turn and the task's final status.
+- `schedulerFromEnv(env)` picks the process scheduler: `StoreScheduler` on `PgStore` when `DATABASE_URL` is set, else `InMemoryScheduler`. yardd logs `yardd scheduler: postgres` or `yardd scheduler: memory` at startup. Run `pnpm db:migrate` first; yardd does not migrate on boot.
+- Not done yet: the process builds the scheduler but starts no worker, because nothing runs a claimed task until `yard run` (B-13). A task left `running` when a process dies stays `running`; requeueing it needs a lease or heartbeat column, which is a migration and waits for the owner.
+
+`apps/yardd/test/scheduler.test.ts` covers the interface, the worker, and the env pick with no database. `packages/store-pg/test/claim.test.ts` checks the compiled claim SQL. `packages/store-pg/test/claim.db.test.ts` (FIFO, skip non-queued, 40 tasks across two pools with no duplicate, a new pool after close) and `apps/yardd/test/scheduler.db.test.ts` (enqueue, close, a fresh `schedulerFromEnv` claims the same rows) run with `TEST_DATABASE_URL`.
 
 ## `store-pg`
 

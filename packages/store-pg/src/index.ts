@@ -66,6 +66,30 @@ const TASK_COLUMNS = [
   "prompt",
 ] as const;
 
+/**
+ * The B-10 claim as one statement, exported so tests can check the SQL
+ * without a database. See `PgStore.claimNextTask`.
+ */
+export function claimNextTaskQuery(db: Kysely<Database>) {
+  return db
+    .updateTable("task")
+    .set({ status: "running", updated_at: sql<Date>`now()` })
+    .where(
+      "id",
+      "=",
+      db
+        .selectFrom("task")
+        .select("id")
+        .where("status", "=", "queued")
+        .orderBy("created_at")
+        .orderBy("id")
+        .limit(1)
+        .forUpdate()
+        .skipLocked(),
+    )
+    .returning(TASK_COLUMNS);
+}
+
 /** Build a Kysely instance over a pool. The caller owns the pool. */
 export function createDb(pool: pg.Pool): Kysely<Database> {
   return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
@@ -152,6 +176,18 @@ export class PgStore implements Store {
     if (result.numUpdatedRows === 0n) {
       throw new Error(`task ${id} not found`);
     }
+  }
+
+  /**
+   * FIFO claim (B-10). One statement: pick the oldest queued row with
+   * `FOR UPDATE SKIP LOCKED` on the `(status, created_at)` index, flip it to
+   * `running`, return it. A concurrent claimer skips the locked row and takes
+   * the next one, so two claims never return the same task. Ties on
+   * `created_at` (rows inserted in one transaction) break on `id`.
+   */
+  async claimNextTask(): Promise<Task | null> {
+    const row = await claimNextTaskQuery(this.db).executeTakeFirst();
+    return row ? taskFromRow(row) : null;
   }
 
   async listChildTasks(parentId: TaskId): Promise<Task[]> {

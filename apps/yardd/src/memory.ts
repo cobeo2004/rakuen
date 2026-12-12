@@ -52,6 +52,17 @@ export class MemoryStore implements Store {
     this.tasks.set(id, { ...task, status });
   }
 
+  /** FIFO by insertion. The Map keeps insertion order. */
+  async claimNextTask(): Promise<Task | null> {
+    for (const task of this.tasks.values()) {
+      if (task.status !== "queued") continue;
+      const running: Task = { ...task, status: "running" };
+      this.tasks.set(task.id, running);
+      return running;
+    }
+    return null;
+  }
+
   async listChildTasks(parentId: TaskId): Promise<Task[]> {
     return [...this.tasks.values()].filter((task) => task.parentId === parentId);
   }

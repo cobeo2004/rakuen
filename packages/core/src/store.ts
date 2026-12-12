@@ -90,6 +90,13 @@ export interface Store {
   getTask(id: TaskId): Promise<Task | null>;
   insertTask(input: NewTask): Promise<Task>;
   updateTaskStatus(id: TaskId, status: TaskStatus): Promise<void>;
+  /**
+   * Claim the oldest `queued` task and mark it `running`, atomically (B-10).
+   * Returns `null` when nothing is queued. Two callers never get the same task.
+   * Order is FIFO by insertion. A priority can be added later as an extra sort
+   * key without changing this signature.
+   */
+  claimNextTask(): Promise<Task | null>;
   listChildTasks(parentId: TaskId): Promise<Task[]>;
   appendEvent(event: TaskEvent): Promise<TaskEvent>;
   listEvents(taskId: TaskId, afterSeq?: number): Promise<TaskEvent[]>;
@@ -120,6 +127,10 @@ export abstract class UnimplementedStore implements Store {
 
   async updateTaskStatus(_id: TaskId, _status: TaskStatus): Promise<void> {
     throw new NotImplementedError(`${this.id}.updateTaskStatus`);
+  }
+
+  async claimNextTask(): Promise<Task | null> {
+    throw new NotImplementedError(`${this.id}.claimNextTask`);
   }
 
   async listChildTasks(_parentId: TaskId): Promise<Task[]> {

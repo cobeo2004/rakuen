@@ -206,16 +206,17 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-08
+- **Status:** implemented on `team/scheduler`: `Store.claimNextTask`, `PgStore`'s `FOR UPDATE SKIP LOCKED` claim, `StoreScheduler` and `SchedulerWorker` in yardd, no new migration. Nothing claims in the running process until B-13 starts a worker with a runner. A task left `running` by a crash is not requeued yet (that needs a lease column, so a migration). DB tests share B-08's `TEST_DATABASE_URL` follow-up.
 
 **Goal.** Replace `InMemoryScheduler` with a scheduler that claims queued tasks from Postgres and survives a process restart.
 
 **Acceptance criteria**
 
-- [ ] A queued task becomes `running` when claimed.
-- [ ] Restarting `yardd` does not drop a queued row.
-- [ ] Two claims cannot take the same task.
-- [ ] Ordering is FIFO. The interface can grow a high/normal priority later without a schema break.
-- [ ] The in-memory class can stay for unit tests, but the process uses Postgres.
+- [x] A queued task becomes `running` when claimed.
+- [x] Restarting `yardd` does not drop a queued row.
+- [x] Two claims cannot take the same task.
+- [x] Ordering is FIFO. The interface can grow a high/normal priority later without a schema break.
+- [x] The in-memory class can stay for unit tests, but the process uses Postgres.
 
 ### B-11 — Docker workspace provider
 
