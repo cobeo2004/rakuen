@@ -761,6 +761,23 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [x] Colours, type, spacing, and radii come from `apps/web/src/styles/tokens.css`. No second palette.
 - [x] Empty, running, waiting-on-the-user, and pull-request-with-evidence states from B-06 are represented where that design note exists. _`?state=empty|running|waiting|pr`._
 
+### B-50 — Task trees and Evidence screens
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:design`, `lane:platform`
+- **Dependencies:** B-28, B-33, B-34, B-35, B-36, B-38
+- **Status:** designed in the [B-50 handoff](design/B-50-handoff.md) (mockups `docs/design/trees.html` and `evidence.html`). Not built.
+
+**Goal.** Give the two sidebar items that have no page after B-38 wave 1 a screen: Task trees, a list of every tree in the org or project, and Evidence, an index of screenshots, recordings and test logs grouped by pull request with the criteria each proves.
+
+**Acceptance criteria**
+
+- [ ] `/o/:org/trees` and `/o/:org/p/:project/trees` list trees with status, node counts, pull request and criteria, usage, and last activity, grouped Needs you, In progress, Finished. The sidebar's Task trees item goes there, and the live tree route is unchanged.
+- [ ] `/o/:org/evidence` and `/o/:org/p/:project/evidence` show evidence grouped by pull request, with kind, project, unmet-criteria and stale filters, and a detail panel with the task, tree, commit, sha256, the criteria it proves, and a signed link. The sidebar's Evidence item is enabled.
+- [ ] Loading, empty, empty-filter and error states match the handoff, and viewers see no New task button and only granted projects.
+- [ ] yardd serves `GET /api/orgs/:org/trees` and `GET /api/orgs/:org/evidence` from the store (root-task and evidence listings by org and project, `createdAt` on tasks and evidence). Until then the screens run on fixtures behind `DashboardData`.
+- [ ] Dark and light screenshots at 1440, 1100 and 390 are the PR evidence, and `docs/areas/web.md` lists the routes.
+
 ### B-40 — Click-through live desktop control from the dashboard
 
 - **Milestone:** MVP W5: evidence
@@ -816,4 +833,4 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 ---
 
-49 issues. B-01 through B-49. B-40 through B-49 are also GitHub issues #41 through #50. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.
+50 issues. B-01 through B-50. B-40 through B-49 are also GitHub issues #41 through #50. B-50 is not filed on GitHub yet. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.

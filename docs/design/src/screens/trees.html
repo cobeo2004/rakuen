@@ -1,0 +1,143 @@
+<!--title:Task trees-->
+<style>
+.list-card { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+.tbar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap; }
+.tbar .vr { width: 1px; height: 20px; background: var(--border-subtle); margin: 0 var(--space-1); }
+.fchip { display: inline-flex; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-full); font: var(--text-caption); color: var(--fg-secondary); box-shadow: inset 0 0 0 1px var(--border-default); white-space: nowrap; }
+.fchip b { font: var(--text-mono-sm); color: var(--fg-tertiary); font-weight: 400; }
+.fchip.on { background: var(--bg-overlay); color: var(--fg-primary); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.fchip .dot { width: 6px; height: 6px; }
+.seg span b { font: var(--text-mono-sm); color: var(--fg-tertiary); font-weight: 400; margin-left: var(--space-1); }
+.log-filter { display: flex; align-items: center; gap: var(--space-2); width: 220px; height: 28px; padding: 0 var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-inset); color: var(--fg-tertiary); font: var(--text-body-sm); }
+.scroll { flex: 1; min-height: 0; overflow: auto; }
+.tt { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.tt th { font: var(--text-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--fg-tertiary); text-align: left; padding: 0 var(--space-3); height: 36px; border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
+.tt th.r, .tt td.r { text-align: right; }
+.tt td { height: 52px; padding: 0 var(--space-3); border-bottom: 1px solid var(--border-subtle); font: var(--text-body-sm); white-space: nowrap; }
+.tt td.num { font: var(--text-mono); color: var(--fg-secondary); }
+.tt tbody tr:not(.grp):hover td { background: var(--bg-hover); }
+.tt tr.grp td { height: 32px; background: var(--bg-inset); font: var(--text-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--fg-tertiary); }
+.tt tr.grp td .n { font: var(--text-mono-sm); letter-spacing: 0; margin-left: var(--space-1-5); }
+.tt tr.grp td a { text-transform: none; letter-spacing: 0; font: var(--text-caption); color: var(--accent-text); float: right; }
+.node { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.nt { display: flex; flex-direction: column; min-width: 0; gap: var(--space-0-5); }
+.nt-t { font: var(--text-body-sm); font-weight: 500; color: var(--fg-primary); }
+.nt-h { display: flex; align-items: center; gap: var(--space-1-5); font: var(--text-caption); color: var(--fg-tertiary); min-width: 0; }
+.nt-h.err { color: var(--status-failed); }
+.key { display: inline-flex; align-items: center; gap: var(--space-1); font: var(--text-mono-sm); color: var(--fg-secondary); }
+.key .icon { width: 12px; height: 12px; }
+.mix { display: flex; align-items: center; gap: var(--space-2); }
+.mix .bar { display: flex; gap: 2px; width: 96px; height: 6px; }
+.mix .bar i { display: block; height: 100%; border-radius: var(--radius-full); background: var(--c); }
+.mix .n { font: var(--text-mono-sm); color: var(--fg-tertiary); width: 56px; }
+.prc { display: flex; flex-direction: column; gap: var(--space-0-5); }
+.prc .row { gap: var(--space-1-5); flex-wrap: nowrap; }
+.prc .crit { font: var(--text-caption); }
+.ok { color: var(--status-succeeded); } .pend { color: var(--status-waiting); } .bad { color: var(--status-failed); }
+.foot { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border-subtle); font: var(--text-caption); color: var(--fg-tertiary); }
+.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-10); text-align: center; }
+.empty .tile { width: 48px; height: 48px; border-radius: var(--radius-full); display: grid; place-items: center; background: var(--bg-overlay); color: var(--fg-secondary); box-shadow: inset 0 0 0 1px var(--border-default); }
+.empty .body { max-width: 440px; font: var(--text-body-sm); color: var(--fg-secondary); }
+</style>
+<body>
+<div class="shell">
+{{SIDEBAR:trees}}
+{{TOPBAR:Acme Labs|Task trees}}
+<main class="main">
+  <div class="row">
+    <div class="grow"><h1 class="h1">Task trees</h1><div class="sm muted" style="margin-top:var(--space-1)" data-step="default">7 running across 4 projects · 2 need you · 31 in the last 30 days</div><div class="sm muted" style="margin-top:var(--space-1)" data-step="empty" hidden>Every issue you hand Rakuen becomes a tree: one Captain and the workers it spawns.</div></div>
+    <button class="btn primary">{{ICON:play}}New task</button>
+  </div>
+
+  <div class="card list-card" data-step="default">
+    <div class="tbar">
+      <span class="seg" role="radiogroup" aria-label="Tree state"><span class="on">All<b>31</b></span><span>Active<b>7</b></span><span>Finished<b>24</b></span></span>
+      <span class="fchip"><span class="dot" style="--c:var(--status-waiting)"></span>Needs you <b>2</b></span>
+      <span class="vr"></span>
+      <button class="btn sm">Project: All {{ICON:chev-down:icon icon-sm}}</button>
+      <button class="btn sm">Started by: Anyone {{ICON:chev-down:icon icon-sm}}</button>
+      <span class="grow"></span>
+      <div class="log-filter">{{ICON:search:icon icon-sm}}Filter by title or key</div>
+      <button class="btn sm">{{ICON:sort:icon icon-sm}}Last activity</button>
+    </div>
+    <div class="scroll">
+      <table class="tt" role="grid" aria-label="Task trees">
+        <colgroup><col><col style="width:150px"><col style="width:176px"><col style="width:168px"><col style="width:176px"><col style="width:72px"></colgroup>
+        <thead><tr><th>Tree</th><th>Status</th><th>Nodes</th><th>Pull request</th><th class="r">Usage</th><th class="r">Updated</th></tr></thead>
+        <tbody>
+          <tr class="grp"><td colspan="6">Needs you<span class="n">2</span></td></tr>
+          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis">Add two-factor sign-in (TOTP + recovery codes)</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-142</span>·<span>rakuen</span>·<span class="ellipsis">Simon N. via Linear · 38 min ago</span></span></div></div></td>
+            <td><span class="status waiting">Needs input</span></td>
+            <td><div class="mix" title="3 running · 1 needs input · 2 done · 3 queued"><span class="bar"><i style="--c:var(--status-running);flex:3"></i><i style="--c:var(--status-waiting);flex:1"></i><i style="--c:var(--status-succeeded);flex:2"></i><i style="--c:var(--border-strong);flex:3"></i></span><span class="n">9 · d2</span></div></td>
+            <td><div class="prc"><div class="row"><span class="status review">In review</span><span class="key">#48, #49</span></div><span class="crit pend">2 of 3 criteria</span></div></td>
+            <td class="r"><span class="usage"><span class="tok">1.42M</span><span class="usd" title="API spend">$2.09</span><span class="usd notional" title="Notional: subscription login, not billed per token">≈$3.85</span></span></td>
+            <td class="r num">1 min</td></tr>
+          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis">Docs: migration guide for v0.4</span><span class="nt-h"><span class="key">{{ICON:github:icon}}#212</span>·<span>docs-site</span>·<span class="ellipsis">Priya K. via GitHub · 2 h ago</span></span></div></div></td>
+            <td><span class="status waiting">Needs approval</span></td>
+            <td><div class="mix" title="3 done · 1 in review"><span class="bar"><i style="--c:var(--status-succeeded);flex:3"></i><i style="--c:var(--status-review);flex:1"></i></span><span class="n">4 · d1</span></div></td>
+            <td><div class="prc"><div class="row"><span class="status succeeded">Open</span><span class="key">#45</span></div><span class="crit ok">3 of 3 criteria</span></div></td>
+            <td class="r">{{U:610k|1.12|api}}</td>
+            <td class="r num">12 min</td></tr>
+
+          <tr class="grp"><td colspan="6">In progress<span class="n">5</span></td></tr>
+          <tr><td><div class="node">{{HL:codex}}<div class="nt"><span class="nt-t ellipsis">Rate-limit the public run API</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-139</span>·<span>yard-runner</span>·<span class="ellipsis">Mai R. via Linear · 1 h ago</span></span></div></div></td>
+            <td><span class="status running">Running</span></td>
+            <td><div class="mix" title="2 running · 2 done · 2 queued"><span class="bar"><i style="--c:var(--status-running);flex:2"></i><i style="--c:var(--status-succeeded);flex:2"></i><i style="--c:var(--border-strong);flex:2"></i></span><span class="n">6 · d2</span></div></td>
+            <td><span class="caption faint">No pull request yet</span></td>
+            <td class="r">{{U:820k|4.10|sub}}</td>
+            <td class="r num">3 min</td></tr>
+          <tr><td><div class="node">{{HL:codex}}<div class="nt"><span class="nt-t ellipsis">Retry flaky image pulls in the runner</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-137</span>·<span>yard-runner</span>·<span class="ellipsis">Simon N. via Linear · 3 h ago</span></span></div></div></td>
+            <td><span class="status waiting">Rate-limited</span></td>
+            <td><div class="mix" title="1 rate-limited · 2 done"><span class="bar"><i style="--c:var(--status-waiting);flex:1"></i><i style="--c:var(--status-succeeded);flex:2"></i></span><span class="n">3 · d1</span></div></td>
+            <td><div class="prc"><div class="row"><span class="status cancelled">Draft</span><span class="key">#51</span></div><span class="crit pend">1 of 2 criteria</span></div></td>
+            <td class="r">{{U:356k|1.66|sub}}</td>
+            <td class="r num">9 min</td></tr>
+          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis">Token budget roll-up per subtree</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-140</span>·<span>rakuen</span>·<span class="ellipsis">Simon N. via Linear · 52 min ago</span></span></div></div></td>
+            <td><span class="status running">Running</span></td>
+            <td><div class="mix" title="2 running · 1 done · 1 queued"><span class="bar"><i style="--c:var(--status-running);flex:2"></i><i style="--c:var(--status-succeeded);flex:1"></i><i style="--c:var(--border-strong);flex:1"></i></span><span class="n">4 · d1</span></div></td>
+            <td><span class="caption faint">No pull request yet</span></td>
+            <td class="r"><span class="usage"><span class="tok">488k</span><span class="usd" title="API spend">$0.71</span><span class="usd notional" title="Notional: subscription login, not billed per token">≈$1.30</span></span></td>
+            <td class="r num">14 min</td></tr>
+          <tr><td><div class="node">{{HL:codex}}<div class="nt"><span class="nt-t ellipsis">Offline queue for check-ins</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-133</span>·<span>mobile-companion</span>·<span class="ellipsis">Simon N. via Linear · 5 h ago</span></span></div></div></td>
+            <td><span class="status review">In review</span></td>
+            <td><div class="mix" title="1 in review · 4 done"><span class="bar"><i style="--c:var(--status-review);flex:1"></i><i style="--c:var(--status-succeeded);flex:4"></i></span><span class="n">5 · d2</span></div></td>
+            <td><div class="prc"><div class="row"><span class="status succeeded">Open</span><span class="key">#47</span></div><span class="crit ok">4 of 4 criteria</span></div></td>
+            <td class="r">{{U:1.07M|5.20|sub}}</td>
+            <td class="r num">26 min</td></tr>
+          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis">Spike: cua ACP as a second desktop path</span><span class="nt-h"><span class="key">{{ICON:play:icon}}Dashboard</span>·<span>rakuen</span>·<span class="ellipsis">Mai R. · 2 h ago</span></span></div></div></td>
+            <td><span class="status running">Running</span></td>
+            <td><div class="mix" title="1 running · 1 queued"><span class="bar"><i style="--c:var(--status-running);flex:1"></i><i style="--c:var(--border-strong);flex:1"></i></span><span class="n">2 · d1</span></div></td>
+            <td><span class="caption faint">No pull request yet</span></td>
+            <td class="r">{{U:96k|0.29|api}}</td>
+            <td class="r num">31 min</td></tr>
+
+          <tr class="grp"><td colspan="6">Finished<span class="n">24</span><a href="#">Show all 24</a></td></tr>
+          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis">Fix notional usage rounding</span><span class="nt-h err">{{ICON:alert:icon icon-sm}}<span class="ellipsis">pnpm test exited 1 · usage.test.ts · rakuen · 4 h ago</span></span></div></div></td>
+            <td><span class="status failed">Failed</span></td>
+            <td><div class="mix" title="1 failed · 2 done"><span class="bar"><i style="--c:var(--status-failed);flex:1"></i><i style="--c:var(--status-succeeded);flex:2"></i></span><span class="n">3 · d1</span></div></td>
+            <td><span class="caption faint">No pull request</span></td>
+            <td class="r">{{U:212k|1.84|sub}}</td>
+            <td class="r num">4 h</td></tr>
+          <tr><td><div class="node">{{HL:codex}}<div class="nt"><span class="nt-t ellipsis">Push notifications for approvals</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-131</span>·<span>mobile-companion</span>·<span class="ellipsis">Simon N. via Linear · yesterday</span></span></div></div></td>
+            <td><span class="status succeeded">Done</span></td>
+            <td><div class="mix" title="6 done"><span class="bar"><i style="--c:var(--status-succeeded);flex:1"></i></span><span class="n">6 · d2</span></div></td>
+            <td><div class="prc"><div class="row"><span class="status review">Merged</span><span class="key">#41</span></div><span class="crit ok">4 of 4 criteria</span></div></td>
+            <td class="r">{{U:1.31M|6.05|sub}}</td>
+            <td class="r num">1 d</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="foot"><span class="usage"><span class="usd notional">≈$</span></span><span>notional: subscription login (Claude Code, Codex), not billed per token. Plain $ is real API spend. Nodes: count · depth.</span><span class="grow"></span><span>Showing 9 of 31</span></div>
+  </div>
+
+  <div class="card list-card" data-step="empty" hidden>
+    <div class="empty">
+      <span class="tile">{{ICON:tree}}</span>
+      <div class="h2">No task trees yet</div>
+      <div class="body">Hand Rakuen an issue from Linear or GitHub, or start a task here. The Captain splits it into workers, and the tree shows up on this page while it runs.</div>
+      <div class="row" style="justify-content:center"><button class="btn primary">{{ICON:play}}New task</button><button class="btn">{{ICON:linear:icon}}Connect Linear</button></div>
+    </div>
+  </div>
+</main>
+</div>
+</body>
