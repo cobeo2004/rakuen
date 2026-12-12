@@ -6,9 +6,9 @@ Self-hosted, which is what runs today:
 
 - `docker-compose.yml` starts Postgres 17 (`pgvector/pgvector:pg17`), `yardd`, and `web`.
 - `docker/postgres/init/01-vector.sql` creates the `vector` extension on first boot. The local password is `yard` and is not a secret.
-- CI job `CI / postgres pgvector` boots that service and checks the extension.
+- CI job `CI / postgres pgvector` boots that service, checks the extension, then installs dependencies and runs the DB suites (`packages/store-pg/test/store.db.test.ts` and `packages/bus-pg/test/bus.db.test.ts`) with `TEST_DATABASE_URL=postgres://yard:yard@localhost:5432/yard`. Each suite works in its own schema and drops it. `scripts/check-db-tests.mjs` reads the Vitest JSON report and fails the job if any DB test failed or skipped, or none passed, so a missing `TEST_DATABASE_URL` can no longer pass as green. To add a DB suite, add its file to that step.
 - Schema migrations are Kysely modules in `packages/store-pg` ([ADR 0008](../adr/0008-kysely-for-postgres.md)). Compose does not run them. After `docker compose up -d --wait postgres`, run `pnpm db:migrate` with `DATABASE_URL` set to the compose database (the default in `.env.example`). It is idempotent. The migration does not touch the `vector` extension, which the init script owns. CI does not run migrations yet; that needs a `.github/` change. See [yardd](yardd.md#migrate).
-- CI job `CI / install, typecheck, lint, test` is install, typecheck, lint, build, and test on Ubuntu.
+- CI job `CI / install, typecheck, lint, test` is install, typecheck, lint, build, and test on Ubuntu. It has no database, so the DB suites report as skipped there; they run in `CI / postgres pgvector`.
 - CI job `CI / docs gate` fails a pull request that changes behaviour without a docs update.
 - CI job `CI / evidence gate` fails a pull request whose before/after block is missing or empty.
 - CI job `CI / merge policy` prints `needs-owner-approval` when the diff touches auth, secrets, migrations, or CI/deploy config. It does not fail the build. See [AGENTS.md](../../AGENTS.md).
