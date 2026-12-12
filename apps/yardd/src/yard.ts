@@ -2,15 +2,22 @@
 import type { DockerWorkspaceProvider } from "@rakuen/workspace-docker";
 import { createSignalHandler, runYard, type YardSignal } from "./yard-run.js";
 
-// A closed terminal (SIGHUP) makes stderr writes fail; never let that throw.
-const err = (line: string): void => {
-  try {
-    process.stderr.write(`${line}\n`);
-  } catch {
-    // nowhere left to report
-  }
-};
+// A closed terminal (SIGHUP) or a closed pipe makes stdout and stderr writes
+// fail, either by throwing or with an EPIPE "error" event; never let either
+// crash yard before it has cleaned up.
+const writeTo =
+  (stream: NodeJS.WriteStream) =>
+  (line: string): void => {
+    try {
+      stream.write(`${line}\n`);
+    } catch {
+      // nowhere left to report
+    }
+  };
+const err = writeTo(process.stderr);
+const out = writeTo(process.stdout);
 process.stderr.on("error", () => {});
+process.stdout.on("error", () => {});
 
 let provider: DockerWorkspaceProvider | undefined;
 const cleanup = (): string[] => provider?.forceCleanupSync() ?? [];
@@ -35,7 +42,7 @@ process.on("exit", () => {
 });
 
 const code = await runYard(process.argv.slice(2), {
-  out: (line) => process.stdout.write(`${line}\n`),
+  out,
   err,
   signal: controller.signal,
   onProvider: (created) => {

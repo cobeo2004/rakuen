@@ -288,6 +288,7 @@ Follow-ups:
 - **Repeated turns repeat outside effects.** With B-50 a task is run at least once: a turn whose lease lapses is run again from the start, in a new workspace. Whatever the first attempt did outside its container happens again: tokens and money spent, pushes, comments, PRs. The in-process `yard run` queue never retries, but a yardd worker on the Postgres queue will. Turns that push or spend need an idempotency key or a check before they act.
 - Read the prompt from stdin or a file (`yard run -`). The harness argv no longer carries it, but `yard`'s own command line still shows what was typed.
 - Sweep containers whose owner is gone. Every container carries `dev.rakuen.owner=<hostname>:<pid>`; a process killed with SIGKILL cannot clean up, so a sweep should remove containers whose owner pid is dead on this host.
+- Kill the `docker exec` client on an early Ctrl-C. A Ctrl-C before the harness prints anything removes the workspace, and the client ends when its container goes; killing the client first would end the turn without waiting on `docker rm`.
 - A login for `claude` inside the container, per the [auth design](harnesses/auth.md). Until then a live claude-code turn stops at the CLI's own auth error.
 - Codex, Cursor, Gemini, and OpenCode in `yard run` once their adapters run.
 - A network for harness turns: a live turn needs `--network` set to a Docker network with egress; the default is `none`.

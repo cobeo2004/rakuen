@@ -654,8 +654,37 @@ function defaultExecSpawn(file: string, args: readonly string[], io?: ExecSpawnI
   return child;
 }
 
+/**
+ * A tiny Node program that runs `docker` in a new process group and waits
+ * for it. `spawnSync` has no `detached`, so without this the blocking
+ * `docker rm` would sit in yard's own group, and a third Ctrl-C from the
+ * terminal would kill it halfway. The wrapper ignores those signals too, and
+ * if the timeout kills the wrapper, the detached `docker` call still finishes.
+ */
+const DETACHED_DOCKER = [
+  'const { spawn } = require("node:child_process");',
+  'for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, () => {});',
+  'const c = spawn("docker", process.argv.slice(1), { stdio: "ignore", detached: true });',
+  'c.on("error", () => process.exit(127));',
+  'c.on("exit", (code) => process.exit(code ?? 1));',
+].join("\n");
+
+/**
+ * Runs one blocking `docker` call outside the caller's process group, so a
+ * Ctrl-C at the terminal cannot reach it. Used by `forceCleanupSync`.
+ * Returns the exit code, or null if it timed out.
+ */
+export function runDockerDetachedSync(args: readonly string[], timeoutMs: number): number | null {
+  const result = spawnSync(process.execPath, ["-e", DETACHED_DOCKER, "--", ...args], {
+    stdio: "ignore",
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
+  });
+  return result.status;
+}
+
 function defaultDockerSync(args: readonly string[], timeoutMs: number): void {
-  spawnSync("docker", [...args], { stdio: "ignore", timeout: timeoutMs, killSignal: "SIGKILL" });
+  runDockerDetachedSync(args, timeoutMs);
 }
 
 function defaultSuffix(): string {
