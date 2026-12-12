@@ -57,7 +57,7 @@ It builds the package, applies pending migrations, and prints each one applied. 
 TEST_DATABASE_URL=postgres://USER@localhost:5432/rakuen_test pnpm vitest run packages/store-pg
 ```
 
-CI does not set `TEST_DATABASE_URL` yet, so the unit job reports those tests as skipped. Running them in `CI / postgres pgvector` needs a `.github/` change and is a follow-up.
+The unit job has no database and reports those tests as skipped. `CI / postgres pgvector` runs them against the compose Postgres and fails if they skip. See [deployment](deployment.md).
 
 ## `bus-pg`
 

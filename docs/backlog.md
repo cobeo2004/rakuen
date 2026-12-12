@@ -174,7 +174,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07
-- **Status:** implemented in `packages/store-pg` (`team/pg-store`) with B-07. Follow-up: set `TEST_DATABASE_URL` in `CI / postgres pgvector` so the DB tests run in CI (a `.github/` change).
+- **Status:** implemented in `packages/store-pg` (`team/pg-store`) with B-07. `CI / postgres pgvector` runs `store.db.test.ts` against the compose Postgres 17 with `TEST_DATABASE_URL` set, and fails if no DB test passed.
 
 **Goal.** `packages/store-pg` is the Postgres adapter for the `Store` port.
 
@@ -183,14 +183,14 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [x] `insertTask` / `getTask` / `listChildTasks` round-trip, including `parent_id` and `depth`.
 - [x] `appendEvent` rejects a duplicate `(task_id, seq)`.
 - [x] `listEvents(taskId, afterSeq)` returns only newer rows, in order.
-- [ ] The test runs against the compose Postgres, not an in-memory fake. (It runs against real Postgres when `TEST_DATABASE_URL` is set, and was run on Postgres 16; CI wiring is the follow-up above.)
+- [x] The test runs against the compose Postgres, not an in-memory fake. (`CI / postgres pgvector` runs it on the compose `pgvector/pgvector:pg17` service.)
 
 ### B-09 — `bus-pg` with LISTEN/NOTIFY
 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07, B-08
-- **Status:** implemented in `packages/bus-pg` (`team/pg-store`, stretch with B-07/B-08). The DB tests share B-08's `TEST_DATABASE_URL` follow-up.
+- **Status:** implemented in `packages/bus-pg` (`team/pg-store`, stretch with B-07/B-08). `bus.db.test.ts` runs in `CI / postgres pgvector` beside B-08's DB tests.
 
 **Goal.** Publish a task event and wake subscribers. Replays are safe because consumers use `dedupeBySeq`.
 
