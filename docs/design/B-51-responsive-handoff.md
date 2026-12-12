@@ -122,7 +122,7 @@ No rail. The content gets the full width minus 16px each side: 358px at 390, aga
 | Item | Route | Badge |
 |---|---|---|
 | Overview | `/o/:org` | — |
-| Trees | `/o/:org/trees` (B-50); until that's built, the latest tree as today | — |
+| Trees | `/o/:org/trees` (B-52); until that's built, the latest tree as today | — |
 | Needs you | `/o/:org#needs-you` | count pill when > 0 |
 | Memory | `/o/:org/p/:project/memory` | review count pill, owners and admins only |
 | More | opens the More sheet | attention pip if anything inside needs attention |
