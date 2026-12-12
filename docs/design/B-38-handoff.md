@@ -107,6 +107,8 @@ This reuses the existing workspace rail (§7.1, `.rail` in `workspace.css`):
 
 ### 2.3 Below 1024 (all routes)
 
+> Superseded 12 Dec 2026 by the [B-51 responsive handoff](B-51-responsive-handoff.md), which replaces every *(derived)* rule below 1024 in this document, screen by screen.
+
 - The rail stays at 56 (as in ws2).
 - Crumbs shorten to the last three, and the EXAMPLE tag hides (§7.1).
 - The search collapses to a 32×32 icon button that opens the same command palette *(derived)*.
