@@ -499,13 +499,15 @@ describe("sticky switches", () => {
   it("a second click before React re-renders sees the item already in the URL", async () => {
     const { router } = await open(`/o/${O}/evidence`);
     const before = router.history.length;
-    // What openItem does on each click of a fast double-click.
-    for (const id of ["shot_32", "shot_32"]) {
+    // What openItem does on each click: two different thumbnails, fast. Without
+    // the check the second click pushes a second entry.
+    for (const id of ["shot_32", "shot_31"]) {
       if (searchHas(currentLocation().search, "item")) setQuery("item", id);
       else setQueries({ item: id }, { push: true });
     }
     await router.latestLoadPromise;
     expect(router.history.length).toBe(before + 1);
+    expect(router.history.location.search).toBe("?item=shot_31");
     expect(searchHas("?a=1&item=x", "item")).toBe(true);
     expect(searchHas("a=1", "item")).toBe(false);
   });
