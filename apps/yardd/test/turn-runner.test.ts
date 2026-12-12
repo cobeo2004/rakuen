@@ -155,4 +155,60 @@ describe("createTurnRunner claim context", () => {
     expect(outcomes[0]).toMatchObject({ status: "cancelled", reason: "interrupted" });
     expect(provider.destroyed).toEqual(["ws-lease"]);
   });
+
+  it("reports a Ctrl-C during workspace create as interrupted, not failed", async () => {
+    const stop = new AbortController();
+    class SlowFail extends Recorder {
+      override async create(spec: WorkspaceSpec): Promise<Workspace> {
+        this.specs.push(spec);
+        stop.abort();
+        throw new Error("docker run failed (exit 130)");
+      }
+    }
+    const provider = new SlowFail();
+    const scheduler = new InMemoryScheduler();
+    const outcomes: TurnOutcome[] = [];
+    const runner = createTurnRunner({
+      scheduler,
+      provider,
+      adapterFor: () => new FakeHarness(),
+      onEvent: () => {},
+      onOutcome: (_task, outcome) => outcomes.push(outcome),
+      signal: stop.signal,
+    });
+    await scheduler.enqueue(newTask("create"));
+    const claimed = await scheduler.claimNext();
+    if (!claimed) throw new Error("nothing claimed");
+    await runner(claimed);
+    expect(outcomes).toEqual([{ status: "cancelled", reason: "interrupted" }]);
+    expect(scheduler.finished.get(taskId("create"))).toBe("cancelled");
+  });
+
+  it("removes a workspace whose create finished after the Ctrl-C", async () => {
+    const stop = new AbortController();
+    class LateCreate extends Recorder {
+      override async create(spec: WorkspaceSpec): Promise<Workspace> {
+        const workspace = await super.create(spec);
+        stop.abort();
+        return workspace;
+      }
+    }
+    const provider = new LateCreate();
+    const scheduler = new InMemoryScheduler();
+    const outcomes: TurnOutcome[] = [];
+    const runner = createTurnRunner({
+      scheduler,
+      provider,
+      adapterFor: () => new FakeHarness(),
+      onEvent: () => {},
+      onOutcome: (_task, outcome) => outcomes.push(outcome),
+      signal: stop.signal,
+    });
+    await scheduler.enqueue(newTask("late"));
+    const claimed = await scheduler.claimNext();
+    if (!claimed) throw new Error("nothing claimed");
+    await runner(claimed);
+    expect(outcomes[0]).toMatchObject({ status: "cancelled", reason: "interrupted" });
+    expect(provider.destroyed).toEqual(["ws-late"]);
+  });
 });

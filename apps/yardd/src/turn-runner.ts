@@ -67,6 +67,9 @@ async function runTask(options: TurnRunnerOptions, task: Task): Promise<TurnOutc
       ...(options.image === undefined ? {} : { image: options.image }),
     });
   } catch (error) {
+    // A Ctrl-C while the container was being made: the provider has already
+    // removed whatever it started, so this is an interrupted run, not a failure.
+    if (options.signal?.aborted) return { status: "cancelled", reason: "interrupted" };
     return { status: "failed", reason: `workspace: ${message(error)}` };
   }
   let outcome: TurnOutcome = { status: "failed", reason: "no-terminal-event" };

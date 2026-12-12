@@ -606,4 +606,13 @@ describe("createDockerRunner", () => {
     });
     expect(result.stdout.toString()).toBe("A=1\n");
   });
+
+  it("runs each call in its own process group, so a terminal Ctrl-C does not reach it", async () => {
+    // The shell leads its own group when spawned detached: its pid is its pgid.
+    const run = createDockerRunner("sh");
+    const result = await run(["-c", 'echo "$$ $(ps -o pgid= -p $$)"']);
+    const [pid, group] = result.stdout.toString().trim().split(/\s+/).map(Number);
+    expect(pid).toBeGreaterThan(0);
+    expect(group).toBe(pid);
+  });
 });
