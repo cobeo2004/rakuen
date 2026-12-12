@@ -28,6 +28,7 @@ import type { FlatTask } from "../src/data/types.ts";
 import { fixtureTasks, ROOT_ID } from "../src/fixtures/acme.ts";
 import {
   historyKeyOf,
+  holdManualScrollRestoration,
   reachedByHistoryStep,
   watchHistorySteps,
 } from "../src/router/historySteps.ts";
@@ -411,6 +412,35 @@ describe("history steps", () => {
     stop();
     pop({ __TSR_key: "k-after-stop" });
     expect(reachedByHistoryStep("k-after-stop")).toBe(false);
+  });
+
+  it("holds manual scroll restoration while the tree is shown, and gives it back after", () => {
+    // Stands in for the browser: each entry keeps its own mode, a new entry
+    // copies the current one, and history.scrollRestoration is the current entry's.
+    const entries: ScrollRestoration[] = ["auto"];
+    let current = 0;
+    const history = {
+      get scrollRestoration() {
+        return entries[current] ?? "auto";
+      },
+      set scrollRestoration(mode: ScrollRestoration) {
+        entries[current] = mode;
+      },
+    };
+    const push = () => {
+      entries.splice(current + 1, entries.length, entries[current] ?? "auto");
+      current += 1;
+    };
+    push(); // overview -> tree
+    const release = holdManualScrollRestoration(history);
+    push(); // #task-task-db
+    push(); // #main skip link
+    expect(entries).toEqual(["auto", "manual", "manual", "manual"]);
+    push(); // tree -> task page; the tree unmounts after the push
+    release();
+    // Back within the tree is "manual": no jump to the row's id. The overview
+    // and the task page keep the browser's own restore.
+    expect(entries).toEqual(["auto", "manual", "manual", "manual", "auto"]);
   });
 
   it("reads the key TanStack stores with each entry", () => {

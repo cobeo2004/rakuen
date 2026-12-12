@@ -13,7 +13,7 @@ import {
 } from "../data/treeAnchor";
 import type { HarnessId, TreeEvent } from "../data/types";
 import { formatTokens, formatUsd, sumUsage } from "../data/usage";
-import { reachedByHistoryStep } from "../router/historySteps";
+import { holdManualScrollRestoration, reachedByHistoryStep } from "../router/historySteps";
 import { Link, navigate, setQuery, useLocationState } from "../router/Router";
 import { AppShell } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
@@ -384,6 +384,8 @@ export function TreeScreen({
   const live = useLiveTree(tree.data, true);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [anchor, setAnchor] = useState<RowAnchor | null>(null);
+  // Back and forward within the tree must not jump to a row's id (§3b).
+  useEffect(() => holdManualScrollRestoration(window.history), []);
   const initialSeqs = useMemo(
     () => new Set((tree.data?.events ?? []).map((event) => event.seq)),
     [tree.data],

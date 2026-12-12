@@ -34,3 +34,23 @@ export function watchHistorySteps(
 export function reachedByHistoryStep(key: string | null | undefined): boolean {
   return key !== null && key !== undefined && key === poppedKey;
 }
+
+/**
+ * Keep the browser from scrolling to `#fragment` (and focusing it) on back and
+ * forward while a page is shown, for pages whose ids are row anchors, like
+ * the live tree's `task-<taskId>` rows. Chromium does that jump on a history
+ * step within the page when restoration is "auto", even though no app code
+ * runs (QA on the tree anchors). The mode belongs to each history entry, and
+ * a new entry copies the current one, so the returned cleanup puts the old
+ * mode back on whatever entry is current when the page goes away: entries of
+ * the tree page stay "manual", every other page keeps the browser's restore.
+ */
+export function holdManualScrollRestoration(
+  history: Pick<History, "scrollRestoration">,
+): () => void {
+  const previous = history.scrollRestoration;
+  history.scrollRestoration = "manual";
+  return () => {
+    history.scrollRestoration = previous;
+  };
+}
