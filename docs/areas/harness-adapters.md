@@ -1,16 +1,17 @@
 # Harness adapters
 
-One `HarnessAdapter` in core. Seven packages under `packages/adapters/`: five harness adapters, the shared stream-json base, and the fake.
+One `HarnessAdapter` in core. Eight packages under `packages/adapters/`: five harness adapters, the shared stream-json base, the fake, and the conformance suite.
 
-| Package            | Id            | Today                                                                                                                                                           |
-| ------------------ | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `adapter-claude`   | `claude-code` | Runs on the stream-json base. Manager, resume, MCP. `steer` still throws (later issue). See [Claude Code adapter](#claude-code-adapter).                        |
-| `adapter-cli-base` | (none)        | Shared base for JSON-lines CLIs: `Spawner` seam, line reader, env rule, run registry, interrupt. See [Stream-json CLI base](#stream-json-cli-base).             |
-| `adapter-codex`    | `codex`       | Throws. Manager. CLI will be `codex exec`. `exec` has no `-a` / `--ask-for-approval`; that flag is TUI-only. Steering is the app-server path, not guessed here. |
-| `adapter-cursor`   | `cursor`      | Throws. No `steer`. Not a manager. Auth checks `GROK_BUILD_API_KEY` before `CURSOR_API_KEY`. The key stays in the workspace, not the image.                     |
-| `adapter-gemini`   | `gemini`      | Throws. Not a manager. CLI will be `gemini -p --output-format stream-json`.                                                                                     |
-| `adapter-opencode` | `opencode`    | Throws. Not a manager. API-key login only.                                                                                                                      |
-| `adapter-fake`     | `fake`        | Runs in process. Start, resume, empty output, interrupt, and zero-cost usage on failure.                                                                        |
+| Package               | Id            | Today                                                                                                                                                                 |
+| --------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `adapter-claude`      | `claude-code` | Runs on the stream-json base. Manager, resume, MCP. `steer` still throws (later issue). See [Claude Code adapter](#claude-code-adapter).                              |
+| `adapter-cli-base`    | (none)        | Shared base for JSON-lines CLIs: `Spawner` seam, line reader, env rule, run registry, interrupt. See [Stream-json CLI base](#stream-json-cli-base).                   |
+| `adapter-codex`       | `codex`       | Throws. Manager. CLI will be `codex exec`. `exec` has no `-a` / `--ask-for-approval`; that flag is TUI-only. Steering is the app-server path, not guessed here.       |
+| `adapter-cursor`      | `cursor`      | Throws. No `steer`. Not a manager. Auth checks `GROK_BUILD_API_KEY` before `CURSOR_API_KEY`. The key stays in the workspace, not the image.                           |
+| `adapter-gemini`      | `gemini`      | Throws. Not a manager. CLI will be `gemini -p --output-format stream-json`.                                                                                           |
+| `adapter-opencode`    | `opencode`    | Throws. Not a manager. API-key login only.                                                                                                                            |
+| `adapter-fake`        | `fake`        | Runs in process. Start, resume, scripted tool calls, empty output, a stand-in non-zero exit, interrupt, and zero-cost usage on failure. Passes the conformance suite. |
+| `adapter-conformance` | (none)        | The shared suite every adapter registers with. See [Conformance suite](#conformance-suite).                                                                           |
 
 Capability flags come from `HARNESS_CAPABILITIES`. Tests lock each real adapter to that matrix. Codex, Cursor, Gemini, and OpenCode still throw `NotImplementedError` from `startTurn`; Claude Code no longer does. Resume on Gemini and OpenCode is the conformance requirement, not a claim that the CLI flag has been verified. That verification is backlog B-03.
 
@@ -37,7 +38,7 @@ Claude `-p` and CI use `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`. `CLA
 The base owns the rest:
 
 - `seq` is monotonic per task across turns of one adapter instance. `ts` is ISO-8601. Every payload carries `runId`.
-- `turn.started` is always first. It is emitted with the first mapped line, so the CLI's init data (session id, model, MCP names) lands in its payload. If nothing maps, it is emitted before the failure.
+- `turn.started` is always first. It is emitted with the first mapped line, so the CLI's init data (session id, model, MCP names) lands in its payload. If nothing maps, it is emitted before the failure. `payload.mcp` comes only from what the CLI reports, never from the request, so a missing MCP server shows up as missing.
 - `turn.completed` needs a clean result and exit 0. Otherwise `turn.failed` with a typed `reason`: `interrupted`, `empty` (exit 0, nothing mapped), `error` (CLI error result), `exit` (non-zero exit or signal), `no-result` (events but no final result), `invalid-output` (only with `invalidLines: "fail"`), `spawn`, or `config`. Failures carry `exitCode`, `signal`, and a redacted stderr tail.
 - Non-JSON stdout lines are ignored by default and never crash the turn. A `mapLine` that throws is treated the same way.
 - `interrupt(runId)` sends SIGTERM to the child, then SIGKILL if it has not exited after `killGraceMs` (default 5000). The stream ends with `turn.failed` reason `interrupted`. Unknown or finished run ids are a no-op. `runningRunIds()` lets a controller interrupt before the CLI prints anything. A consumer that stops reading early also kills the child, with the same escalation. SIGKILL reaches the CLI only, not grandchildren (for example stdio MCP servers) that may still hold its stdout; process-group kill belongs with B-11.
@@ -49,6 +50,7 @@ The base owns the rest:
 
 - `nodeSpawner` runs a local child process with exactly the env it was given. It is the default.
 - `fixtureSpawner` replays a JSONL file, an array of lines, or raw chunks, with an exit code, a per-chunk delay, `chunkSize` re-cutting (to split lines across chunks), stderr lines, and `holdOpen`. `kill` ends the replay with signal SIGTERM and code 143. Later adapters use it for offline tests.
+- `fixtureSequence(steps)` replays one fixture per spawn, in order, for multi-turn cases such as resume. A spawn past the last step fails the turn with reason `spawn`.
 - Docker-exec streaming (B-11) is not built. It plugs in here as another `Spawner`.
 
 ### Env rule
@@ -94,6 +96,53 @@ Line mapping:
 
 `usage()` reads the `result` line: `usage.input_tokens` / `output_tokens` (or the `modelUsage` sum when `usage` is missing), `total_cost_usd`, and the model with the most output tokens in `modelUsage` (else the init model).
 
-Fixtures are hand-written under `packages/adapters/claude/test/fixtures/` with placeholder session ids. Not done here: the live turn inside `yard-ws` (it needs a key or a subscription token; B-12's live criterion stays open), mid-turn `steer`, Docker streaming (B-11), and the conformance suite (B-05).
+Fixtures are hand-written under `packages/adapters/claude/test/fixtures/` with placeholder session ids. The conformance suite runs against these fixtures (see below). Not done here: the live turn inside `yard-ws` (it needs a key or a subscription token; B-12's live criterion stays open), mid-turn `steer`, and Docker streaming (B-11).
 
 CI does not call the real CLIs. See ADR 0003. One base test spawns a tiny `node -e` child to prove kill and exit handling; no test spawns a harness binary.
+
+## Conformance suite
+
+`@rakuen/adapter-conformance` (`packages/adapters/conformance`, backlog B-05, ADR 0003). One set of cases every `HarnessAdapter` passes. Adding an adapter is a registration:
+
+```ts
+import { describeConformance } from "@rakuen/adapter-conformance/vitest";
+
+describeConformance({
+  name: "codex (fixture streams)",
+  create: (caseId) => {
+    const spawner = fixtureSequence(streams[caseId]);
+    return {
+      adapter: new CodexAdapter({ spawner }),
+      spawnArgs: () => spawner.calls.map((c) => c.args),
+    };
+  },
+});
+```
+
+`create(caseId)` returns a fresh adapter scripted for that case: the fake with a `FakeScript`, or, for a CLI adapter, `{ adapter, spawnArgs }` with `fixtureSequence` steps. `spawnArgs` lets the suite check what reached the CLI. The package root (`@rakuen/adapter-conformance`) is framework-free; only the `/vitest` subpath imports Vitest. Registrations today, all run by `pnpm test` and by `pnpm test:conformance`:
+
+| Registration                     | File                                                  |
+| -------------------------------- | ----------------------------------------------------- |
+| `fake`                           | `packages/adapters/fake/test/conformance.test.ts`     |
+| `claude-code (fixture streams)`  | `packages/adapters/claude/test/conformance.test.ts`   |
+| `stream-json base (generic CLI)` | `packages/adapters/cli-base/test/conformance.test.ts` |
+
+Every turn in every case must have one `turn.started` first and exactly one terminal event (`turn.completed` or `turn.failed`) last, strictly increasing integer `seq`, the workspace's `taskId`, an ISO-8601 `ts`, a known event type, and one `runId` on every payload. Then, per case:
+
+| Case             | Passes when                                                                                                                                                                                                                     | Skipped when           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `capabilities`   | Four boolean flags, equal to `HARNESS_CAPABILITIES` for a known id. `steer: true` has a `steer` method.                                                                                                                         | never                  |
+| `start`          | Completes, with a non-empty `turn.delta` text, `resumed: false`, and the same `sessionId` on start and completion.                                                                                                              | never                  |
+| `resume`         | A second turn with the first turn's `sessionId` reports `resumed: true` and that session id; `seq` keeps rising and the `runId` changes. With `spawnArgs`, the second spawn's argv carries the session id.                      | `resume` is false      |
+| `mcp`            | `turn.started` `payload.mcp` names every requested server (`yard` over HTTP, `docs` over stdio). Where the CLI reports `payload.mcpServers`, each requested server is `connected`.                                              | `mcp` is false         |
+| `spawn-subtasks` | A `tool.call` for the yard server's `spawn_subtasks` (`mcp__yard__spawn_subtasks`, `yard.spawn_subtasks`, `yard:…`, or `yard/…`), with an id and object input, then a `tool.result` with that `toolUseId` and `isError: false`. | not a manager with MCP |
+| `usage`          | `usage()` for the completed run is finite, non-negative, and not zero tokens.                                                                                                                                                   | never                  |
+| `empty-output`   | Fails with reason `empty`, no `turn.delta`, zero usage.                                                                                                                                                                         | never                  |
+| `nonzero-exit`   | Fails with reason `exit` and a non-zero `exitCode`.                                                                                                                                                                             | never                  |
+| `interrupt`      | `interrupt()` on an unknown run id resolves. Interrupting after `turn.started` ends the turn with reason `interrupted`.                                                                                                         | never                  |
+
+A registration can also set `unsupported` (reasons, only for the capability-gated cases `resume`, `mcp`, and `spawn-subtasks`), `skip` (a reason for the whole registration), `mcp`, `env`, `workspace`, and `timeoutMs`. A case still running at `timeoutMs` (default 10 000) fails, and the suite interrupts its current run. Argv, flag, and mapping tests stay in each adapter's own tests; the suite checks behaviour every harness shares. Skips show in the test output with their reason. `runConformanceCase(registration, caseId)` is framework-free and returns `passed`, `skipped` with a reason, or `failed` with every problem found; `describeConformance` wraps it in Vitest. The suite's own tests (`packages/adapters/conformance/test/suite.test.ts`) feed it broken adapters to prove each check fails.
+
+Fixtures for Claude Code's cases include `interrupt.jsonl` (init and partial output, held open until killed), `spawn-subtasks.jsonl`, and `resume-first-session.jsonl`.
+
+Not built yet: the live entry that runs the same cases against a real CLI inside `yard-ws` and skips a harness whose key is unset (B-05's third criterion). It waits on the `yard-ws` image (B-02), Docker-exec streaming (B-11), and real-harness conformance on a self-hosted runner (B-43); how that run gets credentials follows the [auth design](../harnesses/auth.md). CI never calls a live harness.

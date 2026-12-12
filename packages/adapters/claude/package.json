@@ -16,5 +16,8 @@
   "dependencies": {
     "@rakuen/adapter-cli-base": "workspace:*",
     "@rakuen/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@rakuen/adapter-conformance": "workspace:*"
   }
 }

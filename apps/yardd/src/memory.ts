@@ -3,6 +3,7 @@ import {
   type BusFilter,
   type BusSubscription,
   type Evidence,
+  type FinishedTaskStatus,
   type NewTask,
   type Note,
   NotImplementedError,
@@ -50,6 +51,24 @@ export class MemoryStore implements Store {
     const task = this.tasks.get(id);
     if (!task) throw new Error(`unknown task ${id}`);
     this.tasks.set(id, { ...task, status });
+  }
+
+  /** FIFO by insertion. The Map keeps insertion order. */
+  async claimNextTask(): Promise<Task | null> {
+    for (const task of this.tasks.values()) {
+      if (task.status !== "queued") continue;
+      const running: Task = { ...task, status: "running" };
+      this.tasks.set(task.id, running);
+      return running;
+    }
+    return null;
+  }
+
+  async finishRunningTask(id: TaskId, status: FinishedTaskStatus): Promise<boolean> {
+    const task = this.tasks.get(id);
+    if (task?.status !== "running") return false;
+    this.tasks.set(id, { ...task, status });
+    return true;
   }
 
   async listChildTasks(parentId: TaskId): Promise<Task[]> {

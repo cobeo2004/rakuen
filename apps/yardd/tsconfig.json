@@ -11,6 +11,7 @@
     { "path": "../../packages/core" },
     { "path": "../../packages/adapters/fake" },
     { "path": "../../packages/memory" },
+    { "path": "../../packages/store-pg" },
     { "path": "../../packages/workspaces/docker" }
   ]
 }

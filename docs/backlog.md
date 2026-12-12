@@ -100,10 +100,12 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 **Acceptance criteria**
 
-- [ ] Cases: start, resume, MCP server names visible on the turn, a scripted `spawn_subtasks` round-trip, usage reported, empty output fails, a non-zero CLI exit fails, interrupt.
-- [ ] `pnpm test` (or a named `test:conformance` script) runs the fake adapter through those cases.
+- [x] Cases: start, resume, MCP server names visible on the turn, a scripted `spawn_subtasks` round-trip, usage reported, empty output fails, a non-zero CLI exit fails, interrupt.
+- [x] `pnpm test` (or a named `test:conformance` script) runs the fake adapter through those cases.
 - [ ] A second entry runs the same cases inside `yard-ws` and is documented. It skips a harness whose key is unset.
-- [ ] Adding an adapter is a registration, not a copy of the suite.
+- [x] Adding an adapter is a registration, not a copy of the suite.
+
+**Status.** Partly landed as `packages/adapters/conformance` (`@rakuen/adapter-conformance`, issue #6). The fake, Claude Code on fixture streams, and the stream-json base pass it in `pnpm test` and `pnpm test:conformance`. The suite takes a whole-registration `skip` reason for a live entry. Still open: the live entry inside `yard-ws`, which waits on the image (B-02), Docker-exec streaming (B-11), and real-harness conformance on a self-hosted runner (B-43), where live credentials follow the [auth design](harnesses/auth.md). See [harness adapters](areas/harness-adapters.md#conformance-suite).
 
 ### B-06 — Dashboard design
 
@@ -174,7 +176,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07
-- **Status:** implemented in `packages/store-pg` (`team/pg-store`) with B-07. Follow-up: set `TEST_DATABASE_URL` in `CI / postgres pgvector` so the DB tests run in CI (a `.github/` change).
+- **Status:** implemented in `packages/store-pg` (`team/pg-store`) with B-07. `CI / postgres pgvector` runs `store.db.test.ts` against the compose Postgres 17 with `TEST_DATABASE_URL` set, and fails if no DB test passed.
 
 **Goal.** `packages/store-pg` is the Postgres adapter for the `Store` port.
 
@@ -183,14 +185,14 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [x] `insertTask` / `getTask` / `listChildTasks` round-trip, including `parent_id` and `depth`.
 - [x] `appendEvent` rejects a duplicate `(task_id, seq)`.
 - [x] `listEvents(taskId, afterSeq)` returns only newer rows, in order.
-- [ ] The test runs against the compose Postgres, not an in-memory fake. (It runs against real Postgres when `TEST_DATABASE_URL` is set, and was run on Postgres 16; CI wiring is the follow-up above.)
+- [x] The test runs against the compose Postgres, not an in-memory fake. (`CI / postgres pgvector` runs it on the compose `pgvector/pgvector:pg17` service.)
 
 ### B-09 — `bus-pg` with LISTEN/NOTIFY
 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07, B-08
-- **Status:** implemented in `packages/bus-pg` (`team/pg-store`, stretch with B-07/B-08). The DB tests share B-08's `TEST_DATABASE_URL` follow-up.
+- **Status:** implemented in `packages/bus-pg` (`team/pg-store`, stretch with B-07/B-08). `bus.db.test.ts` runs in `CI / postgres pgvector` beside B-08's DB tests.
 
 **Goal.** Publish a task event and wake subscribers. Replays are safe because consumers use `dedupeBySeq`.
 
@@ -206,16 +208,17 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-08
+- **Status:** implemented on `team/scheduler`: `Store.claimNextTask`, `PgStore`'s `FOR UPDATE SKIP LOCKED` claim, `StoreScheduler` and `SchedulerWorker` in yardd, no new migration. Nothing claims in the running process until B-13 starts a worker with a runner. A task left `running` by a crash is not requeued yet; the lease column for that is proposed as B-50. DB tests share B-08's `TEST_DATABASE_URL` follow-up.
 
 **Goal.** Replace `InMemoryScheduler` with a scheduler that claims queued tasks from Postgres and survives a process restart.
 
 **Acceptance criteria**
 
-- [ ] A queued task becomes `running` when claimed.
-- [ ] Restarting `yardd` does not drop a queued row.
-- [ ] Two claims cannot take the same task.
-- [ ] Ordering is FIFO. The interface can grow a high/normal priority later without a schema break.
-- [ ] The in-memory class can stay for unit tests, but the process uses Postgres.
+- [x] A queued task becomes `running` when claimed.
+- [x] Restarting `yardd` does not drop a queued row.
+- [x] Two claims cannot take the same task.
+- [x] Ordering is FIFO. The interface can grow a high/normal priority later without a schema break.
+- [x] The in-memory class can stay for unit tests, but the process uses Postgres.
 
 ### B-11 — Docker workspace provider
 
@@ -223,14 +226,26 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Labels:** `lane:runtime`
 - **Dependencies:** B-02
 
-**Goal.** `packages/workspaces/docker` creates a container from `yard-ws-headless` with dockerode, execs a command, reads and writes a file, and destroys the container.
+**Goal.** `packages/workspaces/docker` creates a container from `yard-ws-headless` through the `docker` CLI, execs a command, reads and writes a file, and destroys the container.
 
 **Acceptance criteria**
 
-- [ ] `create`, `exec`, `writeFile`, `readFile`, and `destroy` pass against a local Docker daemon.
-- [ ] The provider uses `runsc` when that runtime exists, otherwise the default runtime, and logs which one it chose.
-- [ ] The workspace container does not mount the Docker socket.
-- [ ] `screenshot` and `record` fail with `NotImplementedError` on this provider. Desktop capture is B-32.
+- [x] `create`, `exec`, `writeFile`, `readFile`, and `destroy` pass against a local Docker daemon.
+- [x] The provider uses `runsc` when that runtime exists, otherwise the default runtime, and logs which one it chose.
+- [x] The workspace container does not mount the Docker socket.
+- [x] `screenshot` and `record` fail with `NotImplementedError` on this provider. Desktop capture is B-32.
+
+**Status.** Built on `team/docker-workspace` (issue #12), not merged. Uses the `docker` CLI instead of dockerode, and takes the image as a setting until B-02 builds `yard-ws-headless`. The daemon suite runs when `TEST_DOCKER_IMAGE` is set and skips in CI. The `runsc` branch is unit-tested only; no host with gVisor has run it yet. See [workspaces](areas/workspaces.md#docker-provider-b-11).
+
+Follow-ups:
+
+- Exec timeouts, and streaming exec output (B-12's live turn needs streaming).
+- When an exec passes the output cap, the provider kills the `docker exec` client, but the process inside the container may keep running. Fix it with the timeouts work (kill the process in the container too).
+- B-13's wiring must pass `runtime: "require-runsc"` in production, so a host without gVisor refuses to run workspaces instead of falling back.
+- Default `memory` and `cpus` limits for workspaces (settings exist, no default yet).
+- `snapshot` is still unimplemented.
+- Run the daemon suite in CI (a `.github` change, needs Simon's approval).
+- Run the `runsc` path on a host with gVisor.
 
 ### B-12 — Claude Code adapter
 
@@ -243,11 +258,11 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 **Acceptance criteria**
 
 - [x] Capabilities stay manager-capable, matching `HARNESS_CAPABILITIES["claude-code"]`.
-- [ ] The conformance suite passes against a fixture stream in CI with no API key.
+- [x] The conformance suite passes against a fixture stream in CI with no API key.
 - [ ] A live turn inside `yard-ws` passes when `ANTHROPIC_API_KEY` (or a Claude subscription path the spike documented) is set, and skips when it is not.
 - [x] `usage()` maps the CLI's token counts into `Usage`.
 
-**Status.** Partly landed (issue #13). `ClaudeCodeAdapter` runs on the B-21 base against hand-written fixture streams in CI: argv, mapping, usage, interrupt, and the env rule are tested. Still open: the conformance suite run (needs B-05), the live `yard-ws` turn (needs a key and B-11's Docker streaming), and mid-turn `steer`.
+**Status.** Partly landed (issue #13). `ClaudeCodeAdapter` runs on the B-21 base against hand-written fixture streams in CI: argv, mapping, usage, interrupt, and the env rule are tested. The conformance suite (B-05) passes on fixture streams. Still open: the live `yard-ws` turn (needs a key and B-11's Docker streaming), and mid-turn `steer`.
 
 ### B-13 — `yard run` CLI
 
@@ -262,6 +277,29 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] `yard run --harness fake` exits 0 and prints a `turn.completed` event.
 - [ ] `--harness claude-code` reaches `ClaudeCodeAdapter`.
 - [ ] The README documents the command and the keys it does not embed.
+
+### B-50 — Requeue tasks a dead scheduler worker left `running`
+
+- **Milestone:** MVP W1: core + Claude Code
+- **Labels:** `lane:platform`
+- **Dependencies:** B-10
+- **Status:** proposed. Needs a migration, so it waits for the owner's approval before anyone builds it.
+
+**Goal.** B-10 flips a claimed task to `running`. If the yardd process dies mid-turn, that row stays `running` forever and nothing picks it up again. Give each claim a lease so a lapsed claim goes back to the queue.
+
+**Proposal.** Migration `0002_task_lease` adds three columns to `task`: `claimed_by text NULL`, `lease_until timestamptz NULL`, and `attempts integer NOT NULL DEFAULT 0`, plus an index on `(status, lease_until)`. `claimNextTask` sets `claimed_by` and `lease_until` (lease default 5 minutes) and increments `attempts`. The running worker extends `lease_until` while the turn runs (a heartbeat), and `finishRunningTask` also checks `claimed_by`, so a worker whose lease was taken over cannot finish the task. A sweep, or the claim statement itself, also takes `running` rows whose `lease_until` has passed; when `attempts` has reached the limit the task becomes `failed` instead of being claimed again. The new columns are nullable or defaulted, so existing rows and `claimNext()` callers do not change.
+
+**Alternatives with no migration** (raised in B-10 review, for the owner to weigh against the columns above):
+
+- _Requeue on startup._ When yardd starts, set every `running` task back to `queued`. Only safe while one yardd process owns the queue; with two, a restart would steal the other's live tasks.
+- _`updated_at` heartbeat and a sweeper._ The worker touches `task.updated_at` every N seconds while a turn runs, and a sweeper requeues `running` rows older than the timeout. Works across processes with no new column, but it reuses a column other writes also bump, has no attempt count (so no give-up after N crashes), and the sweep is a full scan unless an index on `(status, updated_at)` is added, which is itself a migration.
+
+**Acceptance criteria**
+
+- [ ] A task whose worker stops heartbeating is claimable again after its lease runs out.
+- [ ] A task that keeps the lease alive is never claimed twice.
+- [ ] After N lapsed leases (setting, default 3) the task is `failed` with a reason event.
+- [ ] The migration is additive and runs twice cleanly.
 
 ---
 
@@ -388,9 +426,9 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [x] A fixture process drives start, delta, completed, and a non-zero exit.
 - [x] Usage is parsed through a per-harness mapper.
 - [x] Interrupt signals the child process.
-- [ ] The fake conformance cases that apply to a subprocess pass through this base.
+- [x] The fake conformance cases that apply to a subprocess pass through this base.
 
-**Status.** Landed as `packages/adapters/cli-base` (`@rakuen/adapter-cli-base`, issue #22). Claude Code already runs on it. The conformance criterion waits for B-05. See [harness adapters](areas/harness-adapters.md#stream-json-cli-base).
+**Status.** Landed as `packages/adapters/cli-base` (`@rakuen/adapter-cli-base`, issue #22). Claude Code already runs on it. The conformance cases that apply to a subprocess pass through the base, both through Claude Code and through a generic test CLI (`packages/adapters/cli-base/test/conformance.test.ts`). See [harness adapters](areas/harness-adapters.md#stream-json-cli-base).
 
 ### B-22 — Codex adapter
 
