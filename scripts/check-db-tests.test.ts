@@ -26,6 +26,20 @@ describe("db test guard", () => {
     );
   });
 
+  it("fails when a suite could not reach the database", () => {
+    const result = evaluateDbTests({
+      numTotalTests: 13,
+      numPassedTests: 0,
+      numFailedTests: 0,
+      numPendingTests: 13,
+      numFailedTestSuites: 4,
+    });
+    expect(result.ok).toBe(false);
+    expect(
+      evaluateDbTests({ numTotalTests: 2, numPassedTests: 2, numFailedTestSuites: 1 }).message,
+    ).toContain("suite(s) failed");
+  });
+
   it("passes when every DB test ran and passed", () => {
     const result = evaluateDbTests({
       numTotalTests: 13,

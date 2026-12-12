@@ -7,7 +7,10 @@ import { pathToFileURL } from "node:url";
  * The DB suites skip themselves when TEST_DATABASE_URL is unset, and a run where
  * every test skipped still exits 0. This guard turns that silent skip into a failure.
  *
- * @param {{ numTotalTests?: number, numPassedTests?: number, numFailedTests?: number, numPendingTests?: number, numTodoTests?: number }} report
+ * A suite whose beforeAll fails (no database) reports its tests as skipped and the suite
+ * as failed, so failed suites count as a failure too.
+ *
+ * @param {{ numTotalTests?: number, numPassedTests?: number, numFailedTests?: number, numPendingTests?: number, numTodoTests?: number, numFailedTestSuites?: number }} report
  * @returns {{ ok: boolean, message: string }}
  */
 export function evaluateDbTests(report) {
@@ -15,8 +18,12 @@ export function evaluateDbTests(report) {
   const failed = report.numFailedTests ?? 0;
   const skipped = (report.numPendingTests ?? 0) + (report.numTodoTests ?? 0);
   const total = report.numTotalTests ?? passed + failed + skipped;
+  const failedSuites = report.numFailedTestSuites ?? 0;
   const counts = `${passed} passed, ${failed} failed, ${skipped} skipped, ${total} total`;
   if (failed > 0) return { ok: false, message: `db tests: ${counts}` };
+  if (failedSuites > 0) {
+    return { ok: false, message: `db tests: ${counts}, ${failedSuites} suite(s) failed to run` };
+  }
   if (passed === 0) {
     return {
       ok: false,

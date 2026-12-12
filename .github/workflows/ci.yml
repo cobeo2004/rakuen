@@ -57,15 +57,14 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
       # The DB suites use describe.skipIf(!TEST_DATABASE_URL), so without this step they
-      # skip and CI stays green. Each suite migrates into its own schema and drops it.
-      # The password is Compose's local default, not a secret.
+      # skip and CI stays green. Each suite works in its own schema and drops it.
+      # The filter runs every file whose path contains ".db.test.ts", so a new DB suite
+      # is picked up by its name alone. The password is Compose's local default, not a secret.
       - name: Run the DB tests against this Postgres
         env:
           TEST_DATABASE_URL: postgres://yard:yard@localhost:5432/yard
         run: >-
-          pnpm vitest run
-          packages/store-pg/test/store.db.test.ts
-          packages/bus-pg/test/bus.db.test.ts
+          pnpm vitest run .db.test.ts
           --reporter=default --reporter=json
           --outputFile.json="$RUNNER_TEMP/db-tests.json"
       - name: Fail if no DB test ran
