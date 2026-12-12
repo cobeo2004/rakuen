@@ -19,13 +19,14 @@ import {
 } from "../data/lists";
 import type { EvidenceGroup, EvidenceKind, EvidenceSummary, PrState } from "../data/types";
 import {
-  closeStepsBack,
   currentLocation,
-  goBack,
+  forgetPushedView,
   Link,
+  rememberPushedView,
   searchHas,
   setQueries,
   setQuery,
+  stepBackFromPushedView,
   useLocationState,
 } from "../router/Router";
 import { type EvidenceKindFilter, enc, listPath, type Role, type Route } from "../router/routes";
@@ -882,10 +883,10 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
   // between items replaces it. Closing steps back to that entry when nothing
   // else in the URL changed since; otherwise it replaces, so filters picked
   // while the item was open aren't lost.
-  const openedFrom = useRef<{ pathname: string; search: string } | null>(null);
   useEffect(() => {
-    if (route.item === null) openedFrom.current = null;
+    if (route.item === null) forgetPushedView("item");
   }, [route.item]);
+  useEffect(() => () => forgetPushedView("item"), []);
   const openItem = (id: string) => {
     // Read the router's latest location, not `route`: a fast double-click
     // lands before React re-renders, and must not push a second entry.
@@ -894,14 +895,11 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
       setQuery("item", id);
       return;
     }
-    openedFrom.current = now;
+    rememberPushedView("item", now);
     setQueries({ item: id }, { push: true });
   };
   const closeItem = () => {
-    const from = openedFrom.current;
-    openedFrom.current = null;
-    if (closeStepsBack(from, currentLocation(), "item")) goBack();
-    else setQuery("item", null);
+    if (!stepBackFromPushedView({ key: "item" })) setQuery("item", null);
   };
 
   const unavailable =

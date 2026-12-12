@@ -954,6 +954,12 @@
     overflow-x: auto;
   }
 }
+/* Below 768 the phone top bar's Back and the detail's own close cover it. */
+@media (max-width: 767px) {
+  .ev-layout.has-item .ev-back {
+    display: none;
+  }
+}
 /* At 1024 and up a list page fills the main area and its cards scroll inside. */
 @media (min-width: 1024px) {
   .lst-page {

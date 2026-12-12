@@ -4,11 +4,14 @@ import { describeMatches, type ParentLookup, parentPath } from "../src/router/de
 import {
   closeStepsBack,
   currentLocation,
+  forgetPushedView,
   goBack,
+  rememberPushedView,
   sameSearchExcept,
   searchHas,
   setQueries,
   setQuery,
+  stepBackFromPushedView,
 } from "../src/router/Router.tsx";
 import { createAppRouter } from "../src/router/router.ts";
 import {
@@ -516,6 +519,40 @@ describe("sticky switches", () => {
     expect(router.history.location.search).toBe("?item=shot_31");
     expect(searchHas("?a=1&item=x", "item")).toBe(true);
     expect(searchHas("a=1", "item")).toBe(false);
+  });
+
+  it("top-bar Back from a pushed evidence item steps history back, not forward", async () => {
+    const { router } = await open(`/o/${O}/evidence?kind=test-log`);
+    const gallery = `/o/${O}/evidence`;
+    rememberPushedView("item", currentLocation());
+    setQueries({ item: "log_8" }, { push: true });
+    await router.latestLoadPromise;
+    const pushed = router.history.length;
+    // The phone top bar passes the path its Back link goes to.
+    expect(stepBackFromPushedView({ targetPath: gallery })).toBe(true);
+    expect(router.history.location.search).toBe("?kind=test-log");
+    // History stepped back: no new entry that the back gesture would undo.
+    expect(router.history.length).toBe(pushed);
+    // Only once: the view is forgotten after it closes.
+    expect(stepBackFromPushedView({ targetPath: gallery })).toBe(false);
+  });
+
+  it("top-bar Back navigates as usual when it can't step back to the gallery", async () => {
+    const { router } = await open(`/o/${O}/evidence?item=log_8`);
+    // Loaded straight onto the item: nothing pushed.
+    expect(stepBackFromPushedView({ targetPath: `/o/${O}/evidence` })).toBe(false);
+    // A filter changed after the push.
+    rememberPushedView("item", { pathname: `/o/${O}/evidence`, search: "?kind=screenshot" });
+    expect(stepBackFromPushedView({ targetPath: `/o/${O}/evidence` })).toBe(false);
+    // Back would land on another path.
+    rememberPushedView("item", { pathname: `/o/${O}/evidence`, search: "" });
+    expect(stepBackFromPushedView({ targetPath: `/o/${O}` })).toBe(false);
+    // Another view's key, and a view the screen forgot (closed or left).
+    rememberPushedView("item", { pathname: `/o/${O}/evidence`, search: "" });
+    expect(stepBackFromPushedView({ key: "note" })).toBe(false);
+    forgetPushedView("item");
+    expect(stepBackFromPushedView()).toBe(false);
+    expect(router.history.location.search).toBe("?item=log_8");
   });
 
   it("compare search strings without one key", () => {

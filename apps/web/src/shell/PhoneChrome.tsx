@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { useFixtures, useMe, useOverview } from "../data/DashboardData";
 import { isOwnerOrAdmin, projectTone } from "../data/status";
-import { Link, navigate, useLocationState } from "../router/Router";
+import { Link, navigate, stepBackFromPushedView, useLocationState } from "../router/Router";
 import { listPath, type NavKey, navKeyFor } from "../router/routes";
 import { Avatar, ExampleTag, ToneDot } from "../ui/primitives";
 import { Sheet } from "../ui/responsive";
@@ -48,7 +48,26 @@ export function PhoneTopBar({
   return (
     <header className={`ptop ${back ? "has-back" : ""} ${className}`}>
       {back ? (
-        <Link to={back.href} className="ibtn" aria-label={`Back to ${back.label}`}>
+        <Link
+          to={back.href}
+          className="ibtn"
+          aria-label={`Back to ${back.label}`}
+          onClick={(event) => {
+            // Back from a view this page pushed (an evidence item) steps the
+            // history back to the entry it came from, so the phone's own back
+            // gesture doesn't reopen it. Otherwise the link navigates as usual.
+            if (
+              event.button !== 0 ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey
+            )
+              return;
+            const targetPath = back.href.split(/[?#]/, 1)[0];
+            if (stepBackFromPushedView(targetPath ? { targetPath } : {})) event.preventDefault();
+          }}
+        >
           <Icon name="back" />
         </Link>
       ) : (
