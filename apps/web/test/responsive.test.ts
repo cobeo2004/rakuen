@@ -252,6 +252,24 @@ describe("recording state on phones (handoff, Workspace header)", () => {
     expect(css).toMatch(/\.ws-head > :not\(\.h1\) \{\s*flex: none;/);
   });
 
+  it("shows a recording error once below 1024: in the row, not the header", () => {
+    const failed = { snap: base, error: "Couldn't pause the recording.", post: async () => true };
+    const header = renderToStaticMarkup(
+      createElement(RecordingControls, {
+        recording: failed,
+        canPause: true,
+        canRequest: false,
+        banners: false,
+        compact: true,
+      }),
+    );
+    expect(header).not.toContain("Couldn&#x27;t pause");
+    const row = renderToStaticMarkup(
+      createElement(RecordingBanner, { recording: failed, canPause: true }),
+    );
+    expect(row).toContain("Couldn&#x27;t pause");
+  });
+
   it("shows nothing on the phone's first row while recording normally", () => {
     expect(banner(base, true)).toBe("");
     expect(banner(null, true)).toBe("");

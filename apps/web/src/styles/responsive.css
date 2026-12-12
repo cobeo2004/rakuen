@@ -960,6 +960,21 @@ html.sheet-open .ws-main {
   .ws-head > :not(.h1) {
     flex: none;
   }
+  /* A member's Request pause reason box shrinks too, so More stays on screen. */
+  .ws-head > form.row2 {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: var(--space-2);
+  }
+  .ws-head > form.row2 .reason {
+    flex: 1 1 160px;
+    width: 160px;
+    min-width: 48px;
+  }
+  .ws-head > form.row2 .btn {
+    flex: none;
+  }
 }
 /* Phone docked composer: the target on its own line, then the input and Queue. */
 @media (max-width: 767px) {

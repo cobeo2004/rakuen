@@ -118,3 +118,20 @@ export function canFit(host: {
 }): boolean {
   return host.isConnected && host.clientWidth > 0 && host.clientHeight > 0;
 }
+
+/**
+ * Unmount a terminal without xterm's "reading 'dimensions'" error: xterm's
+ * viewport queues a scroll-area sync with setTimeout when it opens, and a
+ * dispose before that runs leaves it reading a disposed service. Take the
+ * terminal out of the page now and dispose it on a later timer, which runs
+ * after the one xterm queued.
+ */
+export function teardownTerminal(
+  term: { element?: { remove(): void } | undefined; dispose(): void },
+  schedule: (run: () => void) => void = (run) => {
+    globalThis.setTimeout(run, 0);
+  },
+): void {
+  term.element?.remove();
+  schedule(() => term.dispose());
+}

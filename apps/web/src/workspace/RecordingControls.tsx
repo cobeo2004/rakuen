@@ -222,7 +222,8 @@ export function RecordingControls({
             : ""}
         </p>
       ) : null}
-      {error ? (
+      {/* Below 1024 the row under the header shows the error, so it shows once. */}
+      {banners && error ? (
         <p className="banner" role="alert">
           {error}
         </p>

@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
-import { canFit } from "../src/terminal/keys.ts";
+import { describe, expect, it, vi } from "vitest";
+import { canFit, teardownTerminal } from "../src/terminal/keys.ts";
 import { alignedScrollTarget } from "../src/ui/responsive.tsx";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -125,6 +125,16 @@ describe("component CSS and Tailwind hide utilities (QA, B-51)", () => {
     expect(usage?.body).toMatch(/display:\s*none/);
   });
 
+  it("lets a tablet header's Request pause form shrink so More stays on screen", () => {
+    const form = allRules.find(
+      (rule) =>
+        rule.selector === ".ws-head > form.row2" &&
+        rule.context.includes("@media (min-width: 768px) and (max-width: 1023px)"),
+    );
+    expect(form?.body).toMatch(/flex:\s*0 1 auto/);
+    expect(form?.body).toMatch(/min-width:\s*0/);
+  });
+
   it("sets 16px text on inputs below 1024 so iOS doesn't zoom", () => {
     const inputs = allRules.find(
       (rule) =>
@@ -172,5 +182,34 @@ describe("terminal fit guard (QA: xterm 'dimensions' error)", () => {
     expect(canFit({ isConnected: true, clientWidth: 0, clientHeight: 300 })).toBe(false);
     expect(canFit({ isConnected: true, clientWidth: 358, clientHeight: 0 })).toBe(false);
     expect(canFit({ isConnected: false, clientWidth: 358, clientHeight: 300 })).toBe(false);
+  });
+});
+
+describe("terminal teardown (QA: xterm 'dimensions' error)", () => {
+  it("detaches at once and disposes after a timer xterm queued when it opened", () => {
+    vi.useFakeTimers();
+    try {
+      const calls: string[] = [];
+      let disposed = false;
+      const term = {
+        element: { remove: () => calls.push("remove") },
+        dispose: () => {
+          disposed = true;
+          calls.push("dispose");
+        },
+      };
+      // Like xterm's viewport: a sync queued at open that fails once disposed.
+      setTimeout(() => {
+        if (disposed)
+          throw new TypeError("Cannot read properties of undefined (reading 'dimensions')");
+        calls.push("sync");
+      }, 0);
+      teardownTerminal(term);
+      expect(calls).toEqual(["remove"]);
+      expect(() => vi.runAllTimers()).not.toThrow();
+      expect(calls).toEqual(["remove", "sync", "dispose"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
