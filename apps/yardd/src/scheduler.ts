@@ -170,6 +170,19 @@ export type ClaimHandler = (task: Task, context: ClaimContext) => Promise<void>;
 /** Why a worker gave up a claim: someone else owns the task now, or renewals stopped landing. */
 export type LeaseLossReason = "taken" | "expired";
 
+/**
+ * Thrown by a handler that ended the task's turn but could not record its own
+ * final status (a Ctrl-C's `cancelled`, say). The worker records nothing for
+ * it, so the task stays `running` until its lease lapses and a sweep picks it
+ * up, rather than being recorded as something it was not.
+ */
+export class LeftForSweepError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "LeftForSweepError";
+  }
+}
+
 /** Share of the lease after which a worker with no confirmed renewal stops the turn. */
 export const LEASE_SAFETY_FRACTION = 0.9;
 
@@ -186,6 +199,14 @@ export interface SchedulerWorkerOptions {
   onError?: (err: unknown, task: Task | null) => void;
   /** Called once when the worker gives up a claim. Default: a console line. */
   onLeaseLost?: (task: Task, reason: LeaseLossReason) => void;
+  /**
+   * Stops the worker when it fires, like `stop()`: no claim is made after
+   * that, and the task in hand (or one whose claim was already in flight)
+   * finishes as usual. Pass the user's stop (Ctrl-C) here when the handler
+   * shares it, so the worker does not claim queued tasks only for the
+   * handler to cancel them.
+   */
+  signal?: AbortSignal;
 }
 
 /**
@@ -208,6 +229,9 @@ export interface SchedulerWorkerOptions {
  * resolves gets one `finish(id, "succeeded")` try, which the store accepts
  * only if this worker still holds the claim.
  *
+ * A handler that throws `LeftForSweepError` gets no `finish` at all: the task
+ * stays `running` for the sweep.
+ *
  * Delivery is at-least-once: if the process dies, or every `finish` try
  * fails, after the turn did its work, the lease lapses and the task runs again
  * (up to the attempt limit). Runners (B-13) must make a repeated turn safe.
@@ -221,6 +245,7 @@ export class SchedulerWorker {
   readonly #finishRetryMs: number;
   readonly #onError: (err: unknown, task: Task | null) => void;
   readonly #onLeaseLost: (task: Task, reason: LeaseLossReason) => void;
+  readonly #signal: AbortSignal | undefined;
   #running = false;
   #loop: Promise<void> | null = null;
   #wake: (() => void) | null = null;
@@ -240,22 +265,29 @@ export class SchedulerWorker {
         console.error(
           `scheduler worker: ${reason === "taken" ? "lost the lease on" : "could not renew the lease on"} ${task.id}; stopping its turn`,
         ));
+    this.#signal = options.signal;
   }
 
   start(): void {
-    if (this.#running) return;
+    if (this.#running || this.#signal?.aborted) return;
     this.#running = true;
+    this.#signal?.addEventListener("abort", this.#halt, { once: true });
     this.#loop = this.#run();
   }
 
   /** Stop polling. Resolves once the task in hand, if any, has finished. */
   async stop(): Promise<void> {
-    this.#running = false;
-    if (this.#timer) clearTimeout(this.#timer);
-    this.#wake?.();
+    this.#halt();
     await this.#loop;
     this.#loop = null;
   }
+
+  readonly #halt = (): void => {
+    this.#running = false;
+    this.#signal?.removeEventListener("abort", this.#halt);
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#wake?.();
+  };
 
   async #run(): Promise<void> {
     while (this.#running) {
@@ -331,6 +363,8 @@ export class SchedulerWorker {
         await this.#handler(task, { signal: lease.signal });
       } catch (err) {
         this.#onError(err, task);
+        // The handler ended the turn but could not record it: leave it for the sweep.
+        if (err instanceof LeftForSweepError) return;
         outcome = "failed";
       }
       if (!lease.signal.aborted) {

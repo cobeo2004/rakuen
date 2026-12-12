@@ -14,6 +14,7 @@ import { MemoryStore } from "../src/memory.ts";
 import {
   InMemoryScheduler,
   LeaseSweeper,
+  LeftForSweepError,
   type Scheduler,
   SchedulerWorker,
   StoreScheduler,
@@ -181,6 +182,61 @@ describe("SchedulerWorker", () => {
     await waitFor(() => started);
     await worker.stop();
     expect(finished).toBe(true);
+  });
+});
+
+describe("SchedulerWorker stop signal", () => {
+  it("claims nothing when the signal has already fired", async () => {
+    const scheduler = new InMemoryScheduler();
+    await scheduler.enqueue(newTask("s1"));
+    const stop = new AbortController();
+    stop.abort();
+    let handled = 0;
+    const worker = new SchedulerWorker(scheduler, async () => void handled++, {
+      idleMs: 5,
+      signal: stop.signal,
+    });
+    worker.start();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    await worker.stop();
+    expect(handled).toBe(0);
+    expect((await scheduler.claimNext())?.id).toBe("s1");
+  });
+
+  it("stops polling when the signal fires, without stop()", async () => {
+    const scheduler = new InMemoryScheduler();
+    const stop = new AbortController();
+    let handled = 0;
+    const worker = new SchedulerWorker(scheduler, async () => void handled++, {
+      idleMs: 5,
+      signal: stop.signal,
+    });
+    worker.start();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    stop.abort();
+    await scheduler.enqueue(newTask("s2"));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(handled).toBe(0);
+    await worker.stop();
+  });
+
+  it("records nothing for a handler that leaves the task for the sweep", async () => {
+    const scheduler = new InMemoryScheduler();
+    await scheduler.enqueue(newTask("s3"));
+    const errors: unknown[] = [];
+    const worker = new SchedulerWorker(
+      scheduler,
+      async () => {
+        throw new LeftForSweepError("could not record");
+      },
+      { idleMs: 5, onError: (error) => errors.push(error) },
+    );
+    worker.start();
+    await waitFor(() => errors.length > 0);
+    await worker.stop();
+    expect(errors[0]).toBeInstanceOf(LeftForSweepError);
+    expect(scheduler.finished.has(taskId("s3"))).toBe(false);
+    expect(await scheduler.renew(taskId("s3"))).toBe(true);
   });
 });
 

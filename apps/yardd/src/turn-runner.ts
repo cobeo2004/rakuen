@@ -6,7 +6,7 @@ import type {
   Workspace,
   WorkspaceProvider,
 } from "@rakuen/core";
-import type { ClaimHandler, Scheduler } from "./scheduler.js";
+import { type ClaimHandler, LeftForSweepError, type Scheduler } from "./scheduler.js";
 
 /** How one claimed task ended, as `yard run` reports it. */
 export interface TurnOutcome {
@@ -40,6 +40,10 @@ export interface TurnRunnerOptions {
   signal?: AbortSignal;
   /** Problems that do not change the outcome, such as a workspace that would not go away. */
   onWarning?(message: string): void;
+  /** Tries for recording a Ctrl-C as `cancelled`. Default 3. */
+  cancelAttempts?: number;
+  /** Wait before the second such try, doubled for each later one. Default 200ms. */
+  cancelRetryMs?: number;
 }
 
 /** Thrown by the runner for a turn that did not succeed, so the worker records `failed`. */
@@ -66,6 +70,8 @@ export class TurnFailedError extends Error {
  * as `cancelled`. The claim context's lease `signal` also interrupts the turn,
  * but a lost lease is never recorded as `cancelled`: another worker may own
  * the task now, so the runner throws and the worker leaves the status alone.
+ * If every try to record a Ctrl-C fails, the runner throws `LeftForSweepError`
+ * and the worker records nothing: the task stays `running` for the sweep.
  */
 export function createTurnRunner(options: TurnRunnerOptions): ClaimHandler {
   return async (task: Task, context?: { signal?: AbortSignal }) => {
@@ -81,7 +87,17 @@ export function createTurnRunner(options: TurnRunnerOptions): ClaimHandler {
       return;
     }
     if (outcome.status === "cancelled" && user?.aborted) {
-      const recorded = await options.scheduler.finish(task.id, "cancelled");
+      let recorded: boolean;
+      try {
+        recorded = await recordCancelled(options, task);
+      } catch (error) {
+        // The turn is over but its status is not written. Do not let the
+        // worker record it as `failed`: leave it `running` for the sweep.
+        const reason = `interrupted; status not recorded: ${message(error)}`;
+        options.onWarning?.(`could not record task ${task.id} as cancelled: ${message(error)}`);
+        options.onOutcome?.(task, { ...outcome, reason, ...runId });
+        throw new LeftForSweepError(`task ${task.id} ${reason}`, { cause: error });
+      }
       // A task cancelled or finished elsewhere mid-turn keeps that status.
       options.onOutcome?.(
         task,
@@ -96,6 +112,20 @@ export function createTurnRunner(options: TurnRunnerOptions): ClaimHandler {
     options.onOutcome?.(task, failed);
     throw new TurnFailedError(task, failed);
   };
+}
+
+/** `finish(id, "cancelled")` with retries; throws the last error if every try fails. */
+async function recordCancelled(options: TurnRunnerOptions, task: Task): Promise<boolean> {
+  const attempts = Math.max(1, options.cancelAttempts ?? 3);
+  const retryMs = options.cancelRetryMs ?? 200;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await options.scheduler.finish(task.id, "cancelled");
+    } catch (error) {
+      if (attempt >= attempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, retryMs * 2 ** (attempt - 1)));
+    }
+  }
 }
 
 async function runTask(options: TurnRunnerOptions, task: Task): Promise<TurnOutcome> {

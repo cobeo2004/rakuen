@@ -12,7 +12,7 @@ import {
   workspaceId,
 } from "@rakuen/core";
 import { describe, expect, it } from "vitest";
-import { InMemoryScheduler, SchedulerWorker } from "../src/scheduler.ts";
+import { InMemoryScheduler, LeftForSweepError, SchedulerWorker } from "../src/scheduler.ts";
 import { createTurnRunner, TurnFailedError, type TurnOutcome } from "../src/turn-runner.ts";
 
 const budget: Budget = { inputTokens: 1, outputTokens: 1, costUsd: 0, maxDepth: 2, maxFanout: 1 };
@@ -97,6 +97,54 @@ async function claimOne(scheduler: InMemoryScheduler, task: NewTask) {
   const claimed = await scheduler.claimNext();
   if (!claimed) throw new Error("nothing claimed");
   return claimed;
+}
+
+/** Throws on `finish(id, "cancelled")` the first `failures` times. */
+class FlakyCancelScheduler extends InMemoryScheduler {
+  cancelTries = 0;
+  constructor(private readonly failures: number) {
+    super();
+  }
+  override async finish(
+    id: ReturnType<typeof taskId>,
+    status: Parameters<InMemoryScheduler["finish"]>[1],
+  ) {
+    if (status === "cancelled" && this.cancelTries++ < this.failures) throw new Error("store down");
+    return super.finish(id, status);
+  }
+}
+
+/** One task through a worker, with a Ctrl-C once its turn has started. */
+async function ctrlCThroughWorker(scheduler: InMemoryScheduler, stop: AbortController) {
+  const outcomes: TurnOutcome[] = [];
+  const warnings: string[] = [];
+  const errors: unknown[] = [];
+  const runner = createTurnRunner({
+    scheduler,
+    provider: new Recorder(),
+    adapterFor: () => new FakeHarness(),
+    onEvent: (event) => {
+      if (event.type === "turn.started") stop.abort();
+    },
+    onOutcome: (_task, outcome) => outcomes.push(outcome),
+    onWarning: (line) => warnings.push(line),
+    signal: stop.signal,
+    cancelRetryMs: 1,
+  });
+  const worker = new SchedulerWorker(scheduler, runner, {
+    idleMs: 5,
+    signal: stop.signal,
+    onError: (error) => errors.push(error),
+  });
+  await scheduler.enqueue(newTask("ctrl-c"));
+  worker.start();
+  const deadline = Date.now() + 2_000;
+  while (outcomes.length === 0) {
+    if (Date.now() > deadline) throw new Error("timed out");
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+  await worker.stop();
+  return { outcomes, warnings, errors };
 }
 
 describe("createTurnRunner", () => {
@@ -245,6 +293,63 @@ describe("createTurnRunner claim context", () => {
     expect(outcomes[0]).toMatchObject({ status: "cancelled", reason: "interrupted" });
     // The worker's own finish afterwards is a no-op.
     expect(scheduler.finished.get(taskId("ctrl-c"))).toBe("cancelled");
+  });
+
+  it("retries recording a Ctrl-C that throws once", async () => {
+    const stop = new AbortController();
+    const scheduler = new FlakyCancelScheduler(1);
+    const { outcomes, errors } = await ctrlCThroughWorker(scheduler, stop);
+    expect(scheduler.cancelTries).toBe(2);
+    expect(outcomes[0]).toMatchObject({ status: "cancelled", reason: "interrupted" });
+    expect(scheduler.finished.get(taskId("ctrl-c"))).toBe("cancelled");
+    expect(errors).toEqual([]);
+  });
+
+  it("leaves a Ctrl-C it cannot record for the sweep, not as failed", async () => {
+    const stop = new AbortController();
+    const scheduler = new FlakyCancelScheduler(Number.POSITIVE_INFINITY);
+    const { outcomes, errors, warnings } = await ctrlCThroughWorker(scheduler, stop);
+    expect(scheduler.cancelTries).toBe(3);
+    expect(outcomes[0]).toMatchObject({ status: "cancelled" });
+    expect(outcomes[0]?.reason).toContain("status not recorded: store down");
+    expect(warnings).toEqual(["could not record task ctrl-c as cancelled: store down"]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(LeftForSweepError);
+    // The worker wrote nothing: the task is still running, for the sweep.
+    expect(scheduler.finished.has(taskId("ctrl-c"))).toBe(false);
+    expect(await scheduler.renew(taskId("ctrl-c"))).toBe(true);
+  });
+
+  it("claims nothing more once the Ctrl-C fires", async () => {
+    const stop = new AbortController();
+    const scheduler = new InMemoryScheduler();
+    const outcomes: TurnOutcome[] = [];
+    const runner = createTurnRunner({
+      scheduler,
+      provider: new Recorder(),
+      adapterFor: () => new FakeHarness(),
+      onEvent: (event) => {
+        if (event.type === "turn.started") stop.abort();
+      },
+      onOutcome: (_task, outcome) => outcomes.push(outcome),
+      signal: stop.signal,
+    });
+    const worker = new SchedulerWorker(scheduler, runner, { idleMs: 5, signal: stop.signal });
+    for (const id of ["q1", "q2", "q3"]) await scheduler.enqueue(newTask(id));
+    worker.start();
+    const deadline = Date.now() + 2_000;
+    while (outcomes.length === 0) {
+      if (Date.now() > deadline) throw new Error("timed out");
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    // Give a worker that kept polling time to claim the rest.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await worker.stop();
+    expect(outcomes).toHaveLength(1);
+    expect([...scheduler.finished]).toEqual([[taskId("q1"), "cancelled"]]);
+    // q2 and q3 are still queued, untouched.
+    expect((await scheduler.claimNext())?.id).toBe("q2");
+    expect((await scheduler.claimNext())?.id).toBe("q3");
   });
 
   it("reports a Ctrl-C during workspace create as interrupted, not failed", async () => {

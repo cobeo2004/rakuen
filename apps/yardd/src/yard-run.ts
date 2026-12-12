@@ -16,7 +16,7 @@ import {
   type Workspace,
 } from "@rakuen/core";
 import { type DockerWorkspaceOptions, DockerWorkspaceProvider } from "@rakuen/workspace-docker";
-import { InMemoryScheduler, SchedulerWorker } from "./scheduler.js";
+import { InMemoryScheduler, LeftForSweepError, SchedulerWorker } from "./scheduler.js";
 import { createTurnRunner, TurnFailedError, type TurnOutcome } from "./turn-runner.js";
 
 /** Harnesses `yard run` can start today. The other three CLIs are not wired yet. */
@@ -256,10 +256,13 @@ async function runOnce(options: YardRunOptions, deps: YardRunDeps): Promise<numb
     },
     {
       idleMs: 10,
+      // A Ctrl-C stops the worker too, so it claims nothing after it.
+      ...(deps.signal === undefined ? {} : { signal: deps.signal }),
       // A failed turn throws TurnFailedError so the worker records it; its
-      // outcome line is printed below, so it is not an error line too.
+      // outcome line is printed below, so it is not an error line too. A
+      // cancel that could not be recorded was already printed as a warning.
       onError: (error) => {
-        if (error instanceof TurnFailedError) return;
+        if (error instanceof TurnFailedError || error instanceof LeftForSweepError) return;
         deps.err(
           `yard run: ${redactSecrets(error instanceof Error ? error.message : String(error))}`,
         );
@@ -269,11 +272,24 @@ async function runOnce(options: YardRunOptions, deps: YardRunDeps): Promise<numb
 
   await scheduler.enqueue(task);
   deps.err(`yard run: task ${id} queued on ${options.harness}`);
+  // A Ctrl-C before the task was claimed stops the worker with nothing in
+  // hand, so wait for either; stop() then waits for a turn in hand.
+  let onInterrupt: (() => void) | undefined;
+  const interrupted = new Promise<void>((resolve) => {
+    if (deps.signal?.aborted) resolve();
+    onInterrupt = () => resolve();
+    deps.signal?.addEventListener("abort", onInterrupt, { once: true });
+  });
   worker.start();
-  await done;
+  await Promise.race([done, interrupted]);
   await worker.stop();
+  if (onInterrupt) deps.signal?.removeEventListener("abort", onInterrupt);
 
-  const result = outcome ?? { status: "failed" as const, reason: "runner stopped" };
+  const result =
+    outcome ??
+    (deps.signal?.aborted
+      ? { status: "cancelled" as const, reason: "interrupted" }
+      : { status: "failed" as const, reason: "runner stopped" });
   const why = result.reason ? ` (${redactSecrets(result.reason)})` : "";
   deps.err(`yard run: task ${id} ${result.status}${why}`);
   if (result.status === "succeeded") return EXIT.ok;
