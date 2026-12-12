@@ -1,22 +1,15 @@
-import { type AnchorHTMLAttributes, type MouseEvent, useMemo, useSyncExternalStore } from "react";
-import { parseRoute, type Route, withSticky } from "./routes";
+import { useRouterState } from "@tanstack/react-router";
+import { type AnchorHTMLAttributes, type MouseEvent, useMemo } from "react";
+import { describeMatches } from "./describe";
+import { getAppRouter } from "./instance";
+import { type Route, withSticky } from "./routes";
 
-/** A tiny history router: `pushState` plus `popstate`. No dependency. */
-
-const NAVIGATE_EVENT = "rakuen:navigate";
-
-function subscribe(onChange: () => void): () => void {
-  window.addEventListener("popstate", onChange);
-  window.addEventListener(NAVIGATE_EVENT, onChange);
-  return () => {
-    window.removeEventListener("popstate", onChange);
-    window.removeEventListener(NAVIGATE_EVENT, onChange);
-  };
-}
-
-function snapshot(): string {
-  return `${window.location.pathname}${window.location.search}${window.location.hash}`;
-}
+/**
+ * The screens' routing helpers, on top of TanStack Router (ADR 0009). Screens
+ * keep using string hrefs (`/o/acme/p/rakuen/memory?view=graph`); new code can
+ * use TanStack's typed `<Link to params search>` directly. Both keep the sticky
+ * switches (`theme`, `role`, ...) through the root route's search middleware.
+ */
 
 export interface LocationState {
   pathname: string;
@@ -26,24 +19,20 @@ export interface LocationState {
 }
 
 export function useLocationState(): LocationState {
-  const href = useSyncExternalStore(subscribe, snapshot, snapshot);
-  return useMemo(() => {
-    const url = new URL(href, "http://local");
-    return {
-      pathname: url.pathname,
-      search: url.search,
-      hash: url.hash,
-      route: parseRoute(url.pathname, url.search),
-    };
-  }, [href]);
+  const location = useRouterState({ select: (state) => state.location });
+  const matches = useRouterState({ select: (state) => state.matches });
+  return useMemo(
+    () => ({
+      pathname: location.pathname,
+      search: location.searchStr,
+      hash: location.hash ? `#${location.hash}` : "",
+      route: describeMatches(matches, location.pathname),
+    }),
+    [location, matches],
+  );
 }
 
-export function navigate(href: string, options: { replace?: boolean } = {}): void {
-  const target = withSticky(href, window.location.search);
-  if (options.replace) window.history.replaceState(null, "", target);
-  else window.history.pushState(null, "", target);
-  window.dispatchEvent(new Event(NAVIGATE_EVENT));
-  const hash = target.split("#")[1];
+function afterNavigate(hash: string | undefined): void {
   if (hash) {
     requestAnimationFrame(() => {
       const node = document.getElementById(hash);
@@ -55,20 +44,40 @@ export function navigate(href: string, options: { replace?: boolean } = {}): voi
   }
 }
 
-/** Replace one query switch on the current URL (tabs, segmented views, fixture steps). */
+export function navigate(href: string, options: { replace?: boolean } = {}): void {
+  // The router's own latest location, not `window.location`: two calls in one
+  // handler must see each other's change before the browser's URL catches up.
+  const target = withSticky(href, getAppRouter().latestLocation.searchStr);
+  const hash = target.split("#")[1];
+  void getAppRouter()
+    .navigate({ href: target, replace: options.replace ?? false })
+    .then(() => afterNavigate(hash));
+}
+
+/**
+ * Replace one query switch on the current URL (tabs, segmented views, fixture
+ * steps); `null` removes it. Sticky switches can be cleared too: an explicit
+ * `undefined` key tells the root route's `retainSearchParams` not to carry the
+ * old value over. The hash is dropped, as before.
+ */
 export function setQuery(key: string, value: string | null): void {
-  const params = new URLSearchParams(window.location.search);
-  if (value === null) params.delete(key);
-  else params.set(key, value);
-  const qs = params.toString();
-  window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
-  window.dispatchEvent(new Event(NAVIGATE_EVENT));
+  const router = getAppRouter();
+  const { href, searchStr } = router.latestLocation;
+  const current = router.options.parseSearch(searchStr);
+  void router.navigate({
+    // The path as it stands in the URL (still encoded), like an href.
+    to: href.split(/[?#]/, 1)[0] ?? "/",
+    search: { ...current, [key]: value ?? undefined },
+    replace: true,
+    resetScroll: false,
+  } as Parameters<typeof router.navigate>[0]);
 }
 
 type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & { to: string };
 
 export function Link({ to, onClick, children, ...rest }: LinkProps) {
-  const href = withSticky(to, typeof window === "undefined" ? "" : window.location.search);
+  const search = useRouterState({ select: (state) => state.location.searchStr });
+  const href = withSticky(to, search);
   function handle(event: MouseEvent<HTMLAnchorElement>) {
     onClick?.(event);
     if (

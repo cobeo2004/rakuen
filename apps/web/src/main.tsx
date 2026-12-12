@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
 import { mountRecordingPreview } from "./recording/mount";
 import "./styles/theme.css";
 import "./styles/workspace.css";
 import "./styles/dashboard.css";
-import { parseRoute } from "./router/routes";
+import { RouterProvider } from "@tanstack/react-router";
+import { createAppRouter } from "./router/router";
+import { legacyPaneOf } from "./router/routes";
 import { mountTerminalPane } from "./terminal/mount";
 
 const queryClient = new QueryClient();
@@ -20,9 +21,8 @@ const theme = params.get("theme");
 if (theme === "light") document.documentElement.dataset.theme = "light";
 if (theme === "dark") delete document.documentElement.dataset.theme;
 
-// The router decides; legacy `?pane=` previews still mount outside React's app tree.
-const route = parseRoute(location.pathname, location.search);
-const yardPane = route.name === "legacy-pane" ? route.pane : null;
+// Legacy `?pane=` previews win on any path and still mount outside the router.
+const yardPane = legacyPaneOf(location.search);
 if (
   yardPane === "workspace" ||
   yardPane === "review" ||
@@ -53,10 +53,11 @@ if (
     workspaceLabel: "ws-rakuen-01 · sh",
   });
 } else {
+  const router = createAppRouter();
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <App />
+        <RouterProvider router={router} />
       </QueryClientProvider>
     </StrictMode>,
   );
