@@ -93,18 +93,23 @@ export function useRecording(taskId: string | null, canRequest: boolean): Record
 /**
  * Header pill and the pause banner. Actions go to the recording routes from #59.
  * With `banners={false}` (the phone's overflow sheet) the paused and pending
- * banners and the decision buttons are left to `RecordingBanner`.
+ * banners and the decision buttons are left to `RecordingBanner`. With
+ * `compact` (the tablet header) a paused recording reads just "Paused", and
+ * Resume is left to the row under the header, so the header keeps its More
+ * button on screen (QA, 768 to 840).
  */
 export function RecordingControls({
   recording,
   canPause,
   canRequest,
   banners = true,
+  compact = false,
 }: {
   recording: Recording;
   canPause: boolean;
   canRequest: boolean;
   banners?: boolean;
+  compact?: boolean;
 }) {
   const { snap, error } = recording;
   const [reason, setReason] = useState("");
@@ -121,7 +126,13 @@ export function RecordingControls({
         className={paused ? "rec-pill paused" : "rec-pill"}
         title="Recording terminal and desktop as task evidence. Secrets are redacted before storage. Chat stays recorded."
       >
-        {paused ? (
+        {paused && compact ? (
+          <>
+            <Icon name="pause" className="icon icon-sm" />
+            <b>Paused</b>
+            <span className="mono">{clock(snap?.elapsedMs ?? 0)}</span>
+          </>
+        ) : paused ? (
           <>
             <Icon name="pause" className="icon icon-sm" />
             <b>Recording paused</b>
@@ -147,7 +158,7 @@ export function RecordingControls({
           </>
         )}
       </span>
-      {canPause && paused ? (
+      {canPause && paused && !compact ? (
         <button type="button" className="btn sm" onClick={() => void post("resume")}>
           Resume recording
         </button>
@@ -310,6 +321,7 @@ export function recordingSlots(width: number): {
   pageRow: boolean;
 } {
   if (width < 768) return { sheet: true, header: false, headerBanners: false, pageRow: true };
+  // Tablet: the header shows a short "Paused" pill (`compact`) and the row has Resume.
   if (width < 1024) return { sheet: false, header: true, headerBanners: false, pageRow: true };
   return { sheet: false, header: true, headerBanners: true, pageRow: false };
 }

@@ -210,7 +210,11 @@ export function TerminalPane({
       inputRef.current = null;
       focusRef.current = null;
       socket?.close();
-      term.dispose();
+      // xterm's viewport queues a scroll-area sync with setTimeout when it
+      // opens; disposing before that runs throws "reading 'dimensions'" (QA, at
+      // 390 and 768: a quick remount or tab switch). Detach now, dispose after it.
+      term.element?.remove();
+      window.setTimeout(() => term.dispose(), 0);
     };
   }, [endpoint, role, startedBy, taskId, userId]);
 

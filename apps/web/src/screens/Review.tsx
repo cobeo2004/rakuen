@@ -130,10 +130,13 @@ function Detail({
   item,
   onApprove,
   onReject,
+  page = false,
 }: {
   item: ReviewItem;
   onApprove: () => void;
   onReject: (reason: string) => void;
+  /** The note as its own phone page: the action bar spans the screen's bottom edge. */
+  page?: boolean;
 }) {
   const [keepBoth, setKeepBoth] = useState(true);
   const [redact, setRedact] = useState(true);
@@ -277,7 +280,9 @@ function Detail({
           />
         </section>
       </div>
-      <footer className="rv-actions mt-auto flex items-center gap-2 border-t border-border-subtle px-4 py-3">
+      <footer
+        className={`rv-actions${page ? " rv-page-bar" : ""} mt-auto flex items-center gap-2 border-t border-border-subtle px-4 py-3`}
+      >
         <button type="button" className="btn sm danger" onClick={() => setRejecting(true)}>
           <Icon name="x" className="icon icon-sm" />
           Reject…
@@ -485,6 +490,7 @@ export function ReviewScreen({
             item={phoneDetail}
             onApprove={() => decide([phoneDetail.id])}
             onReject={() => decide([phoneDetail.id])}
+            page
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-[minmax(280px,320px)_minmax(0,1fr)] lg:grid-cols-[420px_minmax(0,1fr)] xl:grid-cols-[520px_minmax(0,1fr)]">

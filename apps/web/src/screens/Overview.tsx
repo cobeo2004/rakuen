@@ -71,7 +71,15 @@ function StatCard({ data }: { data: OverviewData }) {
         label="Usage today"
         value={
           <span className="nowrap">
-            {formatTokens(s.tokensToday)} <span className="text-h3 text-fg-secondary">tokens</span>
+            {formatTokens(s.tokensToday)}{" "}
+            {/* Tablet's quarter-width tile says "tok", as in the mockup (§4 b). */}
+            <span className="text-h3 text-fg-secondary md:max-lg:hidden">tokens</span>
+            <abbr
+              title="tokens"
+              className="hidden text-h3 text-fg-secondary no-underline md:max-lg:inline"
+            >
+              tok
+            </abbr>
           </span>
         }
         detail={

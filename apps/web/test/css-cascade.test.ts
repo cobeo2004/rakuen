@@ -116,6 +116,15 @@ describe("component CSS and Tailwind hide utilities (QA, B-51)", () => {
     for (const rule of nowrap) expect(rule.context).toEqual(["@media (max-width: 1023px)"]);
   });
 
+  it("hides the usage cell in a phone tree row (two lines, tokens once)", () => {
+    const usage = allRules.find(
+      (rule) =>
+        rule.selector === ".tree-table .tree-row > td.cell-usage" &&
+        rule.context.includes("@media (max-width: 767px)"),
+    );
+    expect(usage?.body).toMatch(/display:\s*none/);
+  });
+
   it("sets 16px text on inputs below 1024 so iOS doesn't zoom", () => {
     const inputs = allRules.find(
       (rule) =>

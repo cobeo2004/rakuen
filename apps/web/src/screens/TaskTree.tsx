@@ -172,8 +172,10 @@ function TreeTable({
                       <span className="w-4" aria-hidden="true" />
                     )}
                     <HarnessTile id={row.task.harness} />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="flex min-w-0 items-center gap-2">
+                    {/* Phone only: the title column fills the row so tokens can sit at its
+                        end. Desktop keeps main's sizing (the leaf spacer may shrink there). */}
+                    <span className="flex min-w-0 flex-col max-md:flex-1">
+                      <span className="flex items-center gap-2 max-md:min-w-0">
                         <Link
                           to={detailPath}
                           tabIndex={-1}

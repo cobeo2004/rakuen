@@ -671,7 +671,8 @@ html.sheet-open .ws-main {
     align-self: center;
     max-width: 200px;
   }
-  .tree-table .cell-usage {
+  /* Needs the td in the selector to beat `.tree-row > td { display: block }`. */
+  .tree-table .tree-row > td.cell-usage {
     display: none;
   }
   .tree-table .node-tokens {
@@ -838,6 +839,19 @@ html.sheet-open .ws-main {
     z-index: 5;
     background: var(--bg-surface);
   }
+  /* The note's own page: the bar spans the screen's bottom edge, as in the
+     mockup, and the page leaves room for it (44 + 2 x 12 + 1px border). */
+  .rv-actions.rv-page-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  }
+  .app-main.no-bnav:has(.rv-page-bar) {
+    padding-bottom: calc(69px + env(safe-area-inset-bottom) + var(--content-pad));
+  }
   .rv-bulk {
     position: fixed;
     left: 0;
@@ -938,6 +952,13 @@ html.sheet-open .ws-main {
   .ws-head .h1 {
     flex: 1 1 0;
     min-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Only the title gives way, so More workspace actions stays on screen. */
+  .ws-head > :not(.h1) {
+    flex: none;
   }
 }
 /* Phone docked composer: the target on its own line, then the input and Queue. */

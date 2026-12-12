@@ -17,6 +17,7 @@ import {
 import { eventCap, keyboardOpen, scrollTargetFor, viewportFor } from "../src/ui/responsive.tsx";
 import {
   RecordingBanner,
+  RecordingControls,
   recordingChip,
   recordingSlots,
   recordingState,
@@ -228,6 +229,27 @@ describe("recording state on phones (handoff, Workspace header)", () => {
       headerBanners: true,
       pageRow: false,
     });
+  });
+
+  it("keeps the tablet header short while paused: Paused, no Resume (the row has it)", () => {
+    const paused = { ...base, paused: true, pausedBy: "simon", requestedBy: "mai" };
+    const header = (compact: boolean) =>
+      renderToStaticMarkup(
+        createElement(RecordingControls, {
+          recording: recording(paused),
+          canPause: true,
+          canRequest: true,
+          banners: false,
+          compact,
+        }),
+      );
+    expect(header(true)).toContain("<b>Paused</b>");
+    expect(header(true)).not.toContain("Resume recording");
+    expect(header(true)).not.toContain("request");
+    expect(header(false)).toContain("Recording paused");
+    expect(header(false)).toContain("Resume recording");
+    // The tablet header's title is the only part that gives way.
+    expect(css).toMatch(/\.ws-head > :not\(\.h1\) \{\s*flex: none;/);
   });
 
   it("shows nothing on the phone's first row while recording normally", () => {

@@ -577,7 +577,7 @@ export function TaskDetailScreen({
                         onChange={(event) => setFilter(event.target.value)}
                       />
                     </label>
-                    <span className="grow" />
+                    <span className="grow max-md:hidden" />
                     <span className="text-caption text-fg-tertiary max-md:hidden">
                       stream-json · seq {detail.seq.toLocaleString("en-US")}
                     </span>

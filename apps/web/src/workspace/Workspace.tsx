@@ -484,6 +484,7 @@ export function Workspace({
               canPause={canPauseRecording}
               canRequest={canRequestPause}
               banners={recSlots.headerBanners}
+              compact={!recSlots.headerBanners}
             />
           ) : (
             <span className="rec-pill">
