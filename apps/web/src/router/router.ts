@@ -23,13 +23,30 @@ export function createAppRouter(
     trailingSlash: "preserve",
     // `/SIGNIN` and `/Tasks/x` are not found, as before.
     caseSensitive: true,
-    // The page jumps to the top on navigation; `navigate` handles `#hash` focus.
+    // Scrolling is ours, as before TanStack: see `keepScrollAsBefore` below.
     scrollRestoration: false,
     // Unknown paths show the one NotFound screen from the root route.
     notFoundMode: "root",
   });
+  keepScrollAsBefore(router);
   setAppRouter(router);
   return router;
+}
+
+/**
+ * Scroll as the hand-written router did: `navigate` jumps to the top, or to
+ * `#hash`, and back and forward leave scrolling to the browser's own
+ * restoration. TanStack registers an `onRendered` scroll handler even with
+ * `scrollRestoration: false`; on every history step it scrolls to the
+ * location's hash or to the top, which moves the page where the old router
+ * did not (QA: forward into `/o/acme-labs#needs-you`). It is the router's only
+ * `onRendered` listener at this point, so remove it. `router.test.ts` checks
+ * that rendering a location no longer scrolls.
+ */
+function keepScrollAsBefore(router: { subscribers: Set<{ eventType: string }> }): void {
+  for (const listener of router.subscribers) {
+    if (listener.eventType === "onRendered") router.subscribers.delete(listener);
+  }
 }
 
 export type AppRouter = ReturnType<typeof createAppRouter>;

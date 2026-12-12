@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { describeMatches, type ParentLookup, parentPath } from "../src/router/describe.ts";
 import { setQuery } from "../src/router/Router.tsx";
 import { createAppRouter } from "../src/router/router.ts";
@@ -506,5 +506,38 @@ describe("parent for Back (B-51)", () => {
     expect(await parentOf("/?task=task-api")).toBe("/o/acme-labs/p/rakuen/tasks/task-api");
     expect(await parentOf("/?picker=1")).toBe("/o/acme-labs/p/rakuen/tasks/task-web");
     expect(await parentOf("/?picker=0")).toBeNull();
+  });
+});
+
+describe("scrolling on back and forward", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("is left to the browser, as before: rendering a location scrolls nothing", async () => {
+    const { router } = await open("/o/acme-labs/settings");
+    const scrollTo = vi.fn();
+    const scrollIntoView = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    vi.stubGlobal("document", { getElementById: () => ({ scrollIntoView }) });
+    await router.navigate({ href: "/o/acme-labs#needs-you" });
+    await router.navigate({ href: "/o/acme-labs" });
+    // Back, as the browser's button does; the Transitioner would call load.
+    router.history.back();
+    await router.load();
+    expect(router.state.location.hash).toBe("needs-you");
+    // What the router emits once a history step has rendered.
+    const toLocation = router.state.location;
+    router.emit({
+      type: "onRendered",
+      fromLocation: undefined,
+      toLocation,
+      pathChanged: true,
+      hrefChanged: true,
+      hashChanged: true,
+    });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect([...router.subscribers].some((l) => l.eventType === "onRendered")).toBe(false);
   });
 });
