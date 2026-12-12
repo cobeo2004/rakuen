@@ -3,9 +3,11 @@ export const DOCKER_PTY_USER = "yard";
 
 const ROOT_USERS = new Set(["root", "0"]);
 
+/** Rejects `root`, uid `0`, and either one with a group (`0:0`, `root:wheel`). */
 export function assertNonRootUser(user: string): void {
-  if (ROOT_USERS.has(user) || user.trim() === "") {
-    throw new Error(`pty user must not be root (got ${user || "empty"})`);
+  const name = user.split(":")[0]?.trim() ?? "";
+  if (name === "" || ROOT_USERS.has(name)) {
+    throw new Error(`workspace user must not be root (got ${user || "empty"})`);
   }
 }
 

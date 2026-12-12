@@ -227,10 +227,12 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 **Acceptance criteria**
 
-- [ ] `create`, `exec`, `writeFile`, `readFile`, and `destroy` pass against a local Docker daemon.
-- [ ] The provider uses `runsc` when that runtime exists, otherwise the default runtime, and logs which one it chose.
-- [ ] The workspace container does not mount the Docker socket.
-- [ ] `screenshot` and `record` fail with `NotImplementedError` on this provider. Desktop capture is B-32.
+- [x] `create`, `exec`, `writeFile`, `readFile`, and `destroy` pass against a local Docker daemon.
+- [x] The provider uses `runsc` when that runtime exists, otherwise the default runtime, and logs which one it chose.
+- [x] The workspace container does not mount the Docker socket.
+- [x] `screenshot` and `record` fail with `NotImplementedError` on this provider. Desktop capture is B-32.
+
+**Status.** Built on `team/docker-workspace` (issue #12), not merged. Uses the `docker` CLI instead of dockerode, and takes the image as a setting until B-02 builds `yard-ws-headless`. The daemon suite runs when `TEST_DOCKER_IMAGE` is set and skips in CI. The `runsc` branch is unit-tested only; no host with gVisor has run it yet. See [workspaces](areas/workspaces.md#docker-provider-b-11).
 
 ### B-12 — Claude Code adapter
 
