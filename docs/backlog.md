@@ -814,6 +814,8 @@ Follow-ups:
 - [x] Colours, type, spacing, and radii come from `apps/web/src/styles/tokens.css`. No second palette.
 - [x] Empty, running, waiting-on-the-user, and pull-request-with-evidence states from B-06 are represented where that design note exists. _`?state=empty|running|waiting|pr`._
 
+**Known bug, for B-52 (task trees and evidence, design PR #64).** On main and on the TanStack Router branch alike, the task page's link to its own row in the tree (for example `#task-verifier`) does nothing: the tree renders no element with that id. Give each tree row an `id` of its task when B-52 rebuilds the tree, so the link scrolls to it. Found by QA during the router move.
+
 ### B-40 — Click-through live desktop control from the dashboard
 
 - **Milestone:** MVP W5: evidence
