@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   afterKey,
@@ -13,7 +15,11 @@ import {
   pinchFontSize,
 } from "../src/terminal/keys.ts";
 import { eventCap, keyboardOpen, scrollTargetFor, viewportFor } from "../src/ui/responsive.tsx";
-import { recordingChip, recordingState } from "../src/workspace/RecordingControls.tsx";
+import {
+  RecordingBanner,
+  recordingChip,
+  recordingState,
+} from "../src/workspace/RecordingControls.tsx";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(path.join(here, "../src/styles/responsive.css"), "utf8");
@@ -191,12 +197,37 @@ describe("recording state on phones (handoff, Workspace header)", () => {
     expect(recordingChip("unknown")).toEqual({ label: "REC", paused: false });
   });
 
-  it("keeps the phone's paused or pending row outside the overflow sheet", () => {
-    const source = readFileSync(path.join(here, "../src/workspace/Workspace.tsx"), "utf8");
-    // The banner renders in the page for phones, not inside the sheet's header.
-    expect(source).toMatch(/phone && task \? \([\s\S]*?<RecordingBanner/);
-    // The sheet's copy of the controls leaves banners and decisions to it.
-    expect(source).toMatch(/<RecordingControls[\s\S]*?banners=\{false\}/);
-    expect(source).not.toMatch(/mini-chip rec">REC</);
+  const recording = (snap: Parameters<typeof recordingState>[0]) => ({
+    snap,
+    error: "",
+    post: async () => true,
+  });
+  const banner = (snap: Parameters<typeof recordingState>[0], canPause: boolean) =>
+    renderToStaticMarkup(createElement(RecordingBanner, { recording: recording(snap), canPause }));
+
+  it("shows nothing on the phone's first row while recording normally", () => {
+    expect(banner(base, true)).toBe("");
+    expect(banner(null, true)).toBe("");
+  });
+
+  it("shows a pending pause request with an owner's Approve pause and Decline", () => {
+    const pending = {
+      ...base,
+      request: { id: "r1", by: "avery", expiresInMs: 60_000, status: "pending" },
+    };
+    const owner = banner(pending, true);
+    expect(owner).toContain("Pause requested by avery");
+    expect(owner).toContain("Approve pause");
+    expect(owner).toContain("Decline");
+    const member = banner(pending, false);
+    expect(member).toContain("Pause requested by avery");
+    expect(member).not.toContain("Approve pause");
+  });
+
+  it("shows a paused recording, with Resume for someone who can pause", () => {
+    const paused = { ...base, paused: true, pausedBy: "simon" };
+    expect(banner(paused, true)).toContain("Recording paused by simon");
+    expect(banner(paused, true)).toContain("Resume recording");
+    expect(banner(paused, false)).not.toContain("Resume recording");
   });
 });
