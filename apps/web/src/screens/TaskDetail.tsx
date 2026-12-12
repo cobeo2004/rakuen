@@ -19,6 +19,7 @@ import {
   StatusPill,
   UsageCell,
 } from "../ui/primitives";
+import { OverflowMenu, useScrollRow, useViewport } from "../ui/responsive";
 import { Icon, type IconName } from "../workspace/icons";
 import { NotFoundScreen } from "./NotFound";
 
@@ -34,7 +35,7 @@ function LogStream({ lines, filter }: { lines: LogLine[]; filter: string }) {
       aria-label="Log stream"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the log is a scrollable region (handoff §6)
       tabIndex={0}
-      className="h-[440px] min-h-0 overflow-y-auto bg-bg-inset py-2"
+      className="log-stream h-[440px] overflow-y-auto bg-bg-inset py-2"
     >
       {shown.map((line) =>
         line.kind === "diff" ? (
@@ -415,6 +416,8 @@ export function TaskDetailScreen({
   const query = useTaskDetail(taskId);
   const [filter, setFilter] = useState("");
   const [following, setFollowing] = useState(true);
+  // Phone header: Open workspace is the primary action (§4 d).
+  const phone = useViewport() === "phone";
   if (query.isSuccess && query.data === null) return <NotFoundScreen path={`tasks/${taskId}`} />;
   const detail = query.data ?? null;
   const task = detail?.task;
@@ -446,8 +449,8 @@ export function TaskDetailScreen({
         <Loading rows={18} height={18} />
       ) : (
         <div className="flex h-full min-h-0 flex-col gap-4">
-          <header className="flex flex-wrap items-start gap-4">
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <header className="page-head">
+            <div className="t">
               <p className="flex flex-wrap items-center gap-2 text-caption text-fg-tertiary">
                 <HarnessBadge id={task.harness} />
                 <StatusPill tone={mode === "control" && !viewer ? "waiting" : statusTone(task)}>
@@ -460,59 +463,101 @@ export function TaskDetailScreen({
                 {task.role === "captain" ? "Captain" : "Worker"} · depth {task.depth}
               </p>
               <h1 className="text-h1">{task.title}</h1>
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-fg-tertiary">
+              <div className="meta-grid flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-fg-tertiary">
                 <span className="inline-flex items-center gap-1 text-mono">
-                  <Icon name="branch" className="icon icon-sm" />
-                  {detail.branch}
+                  <span className="meta-k text-micro uppercase">Branch</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Icon name="branch" className="icon icon-sm" />
+                    {detail.branch}
+                  </span>
                 </span>
                 <span className="inline-flex items-center gap-1 text-mono">
-                  <Icon name="monitor" className="icon icon-sm" />
-                  {detail.workspaceName} <span className="text-caption">desktop</span>
+                  <span className="meta-k text-micro uppercase">Workspace</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Icon name="monitor" className="icon icon-sm" />
+                    {detail.workspaceName} <span className="text-caption">desktop</span>
+                  </span>
                 </span>
                 {detail.parent ? (
                   <span>
-                    parent{" "}
-                    <Link
-                      to={treeRowHref(base, detail.treeKey, task.id)}
-                      className="text-accent-text"
-                    >
-                      {detail.parent.title}
-                    </Link>
+                    <span className="meta-k text-micro uppercase">Parent</span>
+                    <span>
+                      <span className="max-md:hidden">parent </span>
+                      <Link
+                        to={treeRowHref(base, detail.treeKey, task.id)}
+                        className="text-accent-text"
+                      >
+                        {detail.parent.title}
+                      </Link>
+                    </span>
                   </span>
                 ) : null}
-                <span>{detail.elapsed}</span>
-                <UsageCell usage={task.usage} />
-                <span>budget {formatTokens(detail.budgetTokens)} tokens</span>
-              </p>
+                <span>
+                  <span className="meta-k text-micro uppercase">Elapsed</span>
+                  <span>{detail.elapsed}</span>
+                </span>
+                <span>
+                  <span className="meta-k text-micro uppercase">Usage</span>
+                  <UsageCell usage={task.usage} />
+                </span>
+                <span>
+                  <span className="meta-k text-micro uppercase">Budget</span>
+                  <span>
+                    <span className="max-md:hidden">budget </span>
+                    {formatTokens(detail.budgetTokens)} tokens
+                  </span>
+                </span>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Link to={`${base}/tasks/${task.id}/workspace`} className="btn">
+              <Link
+                to={`${base}/tasks/${task.id}/workspace`}
+                className={phone ? "btn primary" : "btn"}
+              >
                 <Icon name="layout" className="icon icon-sm" />
                 Open workspace
               </Link>
-              <button type="button" className="btn" title="Pop-out desktop is B-40">
+              <button type="button" className="btn max-md:hidden" title="Pop-out desktop is B-40">
                 <Icon name="external" className="icon icon-sm" />
                 Pop out desktop
               </button>
               {viewer ? null : (
                 <>
-                  <button type="button" className="btn">
+                  <button type="button" className="btn max-md:hidden">
                     <Icon name="pause" className="icon icon-sm" />
                     Pause
                   </button>
-                  <button type="button" className="btn danger">
+                  <button type="button" className="btn danger max-md:hidden">
                     <Icon name="stop" className="icon icon-sm" />
                     Stop
                   </button>
                 </>
               )}
+              <OverflowMenu
+                label="More task actions"
+                className="md:hidden"
+                actions={[
+                  {
+                    id: "popout",
+                    label: "Pop out desktop",
+                    icon: "external",
+                    disabledTitle: "Pop-out desktop is B-40",
+                  },
+                  ...(viewer
+                    ? []
+                    : [
+                        { id: "pause", label: "Pause", icon: "pause" as const },
+                        { id: "stop", label: "Stop", icon: "stop" as const, danger: true },
+                      ]),
+                ]}
+              />
             </div>
           </header>
           {query.isError ? (
             <Banner onRetry={() => void query.refetch()}>Couldn't load this task.</Banner>
           ) : null}
           <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
-            <Card label="Task activity" className="overflow-hidden">
+            <Card label="Task activity" className="task-activity overflow-hidden">
               <div className="border-b border-border-subtle">
                 <TabsRow
                   tab={tab}
@@ -541,7 +586,7 @@ export function TaskDetailScreen({
               ) : (
                 <>
                   <div className="flex items-center gap-3 border-b border-border-subtle px-4 py-2">
-                    <label className="flex h-7 w-56 items-center gap-2 rounded-sm border border-border-default bg-bg-inset px-2">
+                    <label className="flex h-7 w-56 min-w-0 items-center max-md:h-11 max-md:flex-1 gap-2 rounded-sm border border-border-default bg-bg-inset px-2">
                       <Icon name="filter" className="icon icon-sm text-fg-tertiary" />
                       <input
                         aria-label="Filter log"
@@ -551,8 +596,8 @@ export function TaskDetailScreen({
                         onChange={(event) => setFilter(event.target.value)}
                       />
                     </label>
-                    <span className="grow" />
-                    <span className="text-caption text-fg-tertiary">
+                    <span className="grow max-md:hidden" />
+                    <span className="text-caption text-fg-tertiary max-md:hidden">
                       stream-json · seq {detail.seq.toLocaleString("en-US")}
                     </span>
                     <button
@@ -569,7 +614,7 @@ export function TaskDetailScreen({
               )}
               {tab === "desktop" ? null : <Composer detail={detail} viewer={viewer} />}
             </Card>
-            <div className="flex min-w-0 flex-col gap-4">
+            <div className="detail-side flex min-w-0 flex-col gap-4">
               <PRCard pr={detail.pr} />
               <EvidenceCard detail={detail} org={org} project={project} />
             </div>
@@ -597,11 +642,13 @@ function TabsRow({
     { id: "errors", label: "Errors", count: counts.errors },
     { id: "files", label: "Files changed", count: counts.files },
   ];
+  const scrollRow = useScrollRow(tab);
   return (
     <div
+      ref={scrollRow}
       role="tablist"
       aria-label="Task activity"
-      className="flex items-center gap-5 overflow-x-auto px-4"
+      className="hscroll tabs-pad items-center gap-5 px-4"
     >
       {tabs.map((item) => (
         <button

@@ -80,7 +80,14 @@ function Screen({ route }: { route: Route }) {
         />
       );
     case "review":
-      return <ReviewScreen org={route.org} project={route.project} empty={route.empty} />;
+      return (
+        <ReviewScreen
+          org={route.org}
+          project={route.project}
+          empty={route.empty}
+          note={route.note}
+        />
+      );
     case "settings":
       return <SettingsScreen org={route.org} />;
     case "legacy-pane":

@@ -4,7 +4,10 @@ import { isOwnerOrAdmin, projectTone } from "../data/status";
 import { Link, navigate, useLocationState } from "../router/Router";
 import { DEFAULT_PROJECT, listPath, type NavKey, navKeyFor } from "../router/routes";
 import { Avatar, ExampleTag, Kbd, ToneDot } from "../ui/primitives";
+import { RAIL_QUERY, Sheet, useMediaQuery } from "../ui/responsive";
 import { Icon, type IconName } from "../workspace/icons";
+import { useBackTarget } from "./back";
+import { BottomNav, PhoneTopBar, SearchSheet } from "./PhoneChrome";
 import { principalFrom } from "./principal";
 import { applyTheme, useTheme } from "./theme";
 
@@ -230,8 +233,18 @@ function NavLink({
       <Icon name={entry.icon} />
       {compact ? (
         <>
-          <span className="sr-only">{entry.label}</span>
-          {entry.count && entry.count.className !== "" ? <span className="rail-dot" /> : null}
+          <span className="sr-only">
+            {entry.label}
+            {entry.count && entry.count.className !== "" ? `, ${entry.count.value}` : ""}
+          </span>
+          {entry.count && entry.count.className !== "" ? (
+            <>
+              <span className="rail-dot" aria-hidden="true" />
+              <span className="cpill rail-cpill" aria-hidden="true">
+                {entry.count.value}
+              </span>
+            </>
+          ) : null}
         </>
       ) : (
         <>
@@ -248,6 +261,26 @@ function NavLink({
 }
 
 function Sidebar({ org, project, activeKey }: { org: string; project: string; activeKey: NavKey }) {
+  return (
+    <aside
+      aria-label="Primary"
+      className="row-span-2 hidden min-h-0 flex-col gap-1 overflow-y-auto border-r border-border-subtle bg-bg-surface p-3 xl:flex"
+    >
+      <SidebarContent org={org} project={project} activeKey={activeKey} />
+    </aside>
+  );
+}
+
+/** The 232 sidebar's contents: the wide sidebar, and the tablet drawer (B-51 §3.2). */
+function SidebarContent({
+  org,
+  project,
+  activeKey,
+}: {
+  org: string;
+  project: string;
+  activeKey: NavKey;
+}) {
   const { search } = useLocationState();
   const principal = principalFrom(search);
   const entries = useNavEntries(org, project);
@@ -255,10 +288,7 @@ function Sidebar({ org, project, activeKey }: { org: string; project: string; ac
   const me = useMe();
   const admin = isOwnerOrAdmin(principal.role);
   return (
-    <aside
-      aria-label="Primary"
-      className="row-span-2 hidden min-h-0 flex-col gap-1 overflow-y-auto border-r border-border-subtle bg-bg-surface p-3 xl:flex"
-    >
+    <>
       <Link to={`/o/${org}`} className="mb-2 px-1 py-1" aria-label="Rakuen overview">
         <BrandLockup />
       </Link>
@@ -314,17 +344,41 @@ function Sidebar({ org, project, activeKey }: { org: string; project: string; ac
         </span>
         <ThemeButton />
       </div>
-    </aside>
+    </>
   );
 }
 
 /** The 56px rail: below 1280 on dashboard routes. The workspace has its own copy. */
 function Rail({ org, project, activeKey }: { org: string; project: string; activeKey: NavKey }) {
-  const { search } = useLocationState();
+  const { search, pathname } = useLocationState();
   const principal = principalFrom(search);
   const entries = useNavEntries(org, project);
+  const [drawer, setDrawer] = useState(false);
+  // A link in the drawer navigates; close the drawer with it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on navigation
+  useEffect(() => setDrawer(false), [pathname]);
+  // The rail only shows 768–1279; leaving that range (a resize, a rotation) closes the drawer.
+  const railShown = useMediaQuery(RAIL_QUERY);
+  const drawerOpen = drawer && railShown;
+  useEffect(() => {
+    if (!railShown) setDrawer(false);
+  }, [railShown]);
   return (
     <aside aria-label="Primary" className="rail dash-rail">
+      <button
+        type="button"
+        className="rail-item rail-menu"
+        aria-label="Open navigation"
+        title="Navigation"
+        aria-haspopup="dialog"
+        aria-expanded={drawerOpen}
+        onClick={() => setDrawer(true)}
+      >
+        <Icon name="menu" />
+      </button>
+      <Sheet open={drawerOpen} onClose={() => setDrawer(false)} label="Navigation" side="left">
+        <SidebarContent org={org} project={project} activeKey={activeKey} />
+      </Sheet>
       <Link to={`/o/${org}`} aria-label="Rakuen overview">
         <img className="brand-icon" src="/brand/rakuen-icon-small.svg" alt="" />
       </Link>
@@ -354,6 +408,7 @@ function Rail({ org, project, activeKey }: { org: string; project: string; activ
 function Topbar({ crumbs }: { crumbs: Crumb[] }) {
   const fixtures = useFixtures();
   const searchRef = useRef<HTMLInputElement>(null);
+  const [searching, setSearching] = useState(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
@@ -365,7 +420,7 @@ function Topbar({ crumbs }: { crumbs: Crumb[] }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <header className="flex min-w-0 items-center gap-3 border-b border-border-subtle bg-bg-canvas px-6">
+    <header className="dash-topbar flex min-w-0 items-center gap-3 border-b border-border-subtle bg-bg-canvas px-6 max-lg:pr-2 max-lg:pl-content-pad max-md:hidden">
       <nav aria-label="Breadcrumb" className="crumbs">
         {crumbs.map((crumb, index) => (
           <span key={crumb.label} className="inline-flex items-center gap-1">
@@ -394,6 +449,16 @@ function Topbar({ crumbs }: { crumbs: Crumb[] }) {
         />
         <Kbd>⌘K</Kbd>
       </label>
+      <button
+        type="button"
+        className="ibtn lg:hidden"
+        aria-label="Search"
+        title="Search"
+        onClick={() => setSearching(true)}
+      >
+        <Icon name="search" />
+      </button>
+      <SearchSheet open={searching} onClose={() => setSearching(false)} />
       <LiveIndicator />
       <button type="button" className="ib" aria-label="Notifications" title="Notifications">
         <Icon name="bell" />
@@ -407,25 +472,36 @@ export function AppShell({
   children,
   org,
   project = DEFAULT_PROJECT,
+  bottomNav = true,
 }: {
   crumbs: Crumb[];
   children: ReactNode;
   org: string;
   project?: string;
+  /** Phone bottom nav; a pushed detail page (a held note) has none (§4 f). */
+  bottomNav?: boolean;
 }) {
   const { route } = useLocationState();
   const activeKey = navKeyFor(route);
+  const back = useBackTarget();
+  const title = crumbs[crumbs.length - 1]?.label ?? "Rakuen";
   return (
-    <div className="grid h-dvh grid-cols-[56px_minmax(0,1fr)] grid-rows-[var(--topbar-h)_minmax(0,1fr)] bg-bg-canvas text-fg-primary xl:grid-cols-[var(--sidebar-w)_minmax(0,1fr)]">
+    <div className="app-shell grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[var(--topbar-h)_minmax(0,1fr)] bg-bg-canvas text-fg-primary md:grid-cols-[var(--rail-w)_minmax(0,1fr)] xl:grid-cols-[var(--sidebar-w)_minmax(0,1fr)]">
       <a className="skip-link" href="#main">
         Skip to content
       </a>
       <Sidebar org={org} project={project} activeKey={activeKey} />
       <Rail org={org} project={project} activeKey={activeKey} />
       <Topbar crumbs={crumbs} />
-      <main id="main" tabIndex={-1} className="min-h-0 overflow-y-auto p-content-pad outline-none">
+      <PhoneTopBar title={title} back={back} />
+      <main
+        id="main"
+        tabIndex={-1}
+        className={`app-main min-h-0 overflow-y-auto p-content-pad outline-none ${bottomNav ? "" : "no-bnav"}`}
+      >
         {children}
       </main>
+      {bottomNav ? <BottomNav org={org} project={project} /> : null}
     </div>
   );
 }

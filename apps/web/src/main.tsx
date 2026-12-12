@@ -6,6 +6,7 @@ import "./styles/theme.css";
 import "./styles/workspace.css";
 import "./styles/dashboard.css";
 import "./styles/lists.css";
+import "./styles/responsive.css";
 import { RouterProvider } from "@tanstack/react-router";
 import { watchHistorySteps } from "./router/historySteps";
 import { createAppRouter } from "./router/router";

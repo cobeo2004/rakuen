@@ -1,0 +1,1038 @@
+/*
+  B-51 phone and tablet layer (docs/design/B-51-responsive-handoff.md).
+  Phone < 768, tablet 768–1023. Every value is a token from tokens.css.
+  Loaded after dashboard.css and workspace.css so its rules win at equal
+  specificity. Nothing here applies at 1024 and up except touch sizing under
+  a coarse pointer (§2.3) and the task activity height fix below 1280 (§4 d).
+*/
+
+/* ---------- Shared 44px icon button ---------- */
+/* In the components layer, like .btn, so `lg:hidden` on it wins. */
+@layer components {
+  .ibtn {
+    position: relative;
+    width: var(--hit-min);
+    height: var(--hit-min);
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--fg-secondary);
+    cursor: pointer;
+    text-decoration: none;
+  }
+}
+.ibtn:hover {
+  background: var(--bg-hover);
+  color: var(--fg-primary);
+}
+.ibtn .icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Count pill: the rose unread pill from the narrow workspace tabs (SPEC §7.1). */
+.cpill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: var(--text-mono-sm);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+/* ---------- Touch sizing (§2.3): below 1024, and on any coarse pointer ---------- */
+@media (max-width: 1023px), (pointer: coarse) {
+  /* Unlayered on purpose: below 1024 (and on coarse pointers) this beats
+     Tailwind height, padding and font utilities on a .btn, unlike the layered
+     base in workspace.css. Size a touch button here, not with utilities. */
+  .btn {
+    position: relative;
+    height: 40px;
+    padding: 0 var(--space-4);
+    font: var(--text-body-sm);
+    font-weight: 500;
+  }
+  .btn::after {
+    content: "";
+    position: absolute;
+    inset: -2px 0;
+  }
+  .btn.sm {
+    height: 32px;
+    padding: 0 var(--space-3);
+    font: var(--text-caption);
+  }
+  .btn.sm::after {
+    inset: -6px 0;
+  }
+  .ib {
+    width: var(--hit-min);
+    height: var(--hit-min);
+  }
+  .ib .icon {
+    width: 20px;
+    height: 20px;
+  }
+  .pane-head {
+    height: var(--hit-min);
+  }
+  .tab-btn {
+    height: var(--hit-min);
+  }
+  .seg button,
+  .seg span {
+    height: 36px;
+    padding: 0 var(--space-3);
+    font: var(--text-body-sm);
+    font-weight: 500;
+  }
+  .fchip {
+    height: 36px;
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-md);
+    font: var(--text-body-sm);
+  }
+  .toggle {
+    width: 44px;
+    height: 26px;
+  }
+  .toggle::after {
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+  }
+  .toggle[aria-checked="true"]::after {
+    transform: translateX(18px);
+  }
+  /* 16px text stops iOS Safari zooming the page on focus. */
+  .field,
+  .field.sm,
+  .field.area,
+  .touch-input,
+  .dock .box,
+  .chat-comp .box,
+  .numf input {
+    font: 400 16px / 24px var(--font-sans);
+  }
+  /* Every other text field too (log filter, memory search, symbol search). */
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  .field,
+  .field.sm,
+  .touch-input {
+    height: var(--hit-min);
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 20px;
+    height: 20px;
+    margin: var(--space-3);
+    flex: none;
+  }
+  .rail-item {
+    width: var(--hit-min);
+    height: var(--hit-min);
+  }
+  .rail-item .icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* ---------- Sideways scroll rows (§2.4) ---------- */
+.hscroll {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  --row-pad: 0px;
+  scroll-padding-inline: var(--row-pad);
+}
+.hscroll::-webkit-scrollbar {
+  display: none;
+}
+.hscroll > * {
+  scroll-snap-align: start;
+  flex: none;
+}
+.hscroll.tabs-pad {
+  --row-pad: var(--space-4);
+}
+.hscroll.keys-pad {
+  --row-pad: var(--content-pad);
+}
+.hscroll[data-more] {
+  mask-image: linear-gradient(to right, var(--fg-primary) calc(100% - 24px), transparent);
+}
+.hscroll[data-scrolled] {
+  mask-image: linear-gradient(to right, transparent, var(--fg-primary) 24px);
+}
+.hscroll[data-scrolled][data-more] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    var(--fg-primary) 24px,
+    var(--fg-primary) calc(100% - 24px),
+    transparent
+  );
+}
+
+/* ---------- Page header (§2.5) ---------- */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+.page-head > .t {
+  display: flex;
+  flex: 1 1 320px;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.page-head .acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+@media (max-width: 767px) {
+  .page-head {
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .page-head > .t {
+    flex: none;
+    width: 100%;
+  }
+  .page-head h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* ---------- Sheets, drawer and the overflow popover (§3.3) ---------- */
+/* A sheet is open: the page behind it stays put (see lockScroll). */
+html.sheet-open,
+html.sheet-open body,
+html.sheet-open .app-main,
+html.sheet-open .ws-main {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--scrim);
+  animation: sheet-fade var(--duration-base) var(--ease-standard);
+}
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 61;
+  max-height: 85dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  padding: var(--space-2) var(--space-3) calc(var(--space-4) + env(safe-area-inset-bottom));
+  background: var(--bg-overlay);
+  border-top: 1px solid var(--border-default);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: var(--shadow-md);
+  color: var(--fg-primary);
+  outline: none;
+  animation: sheet-up var(--duration-base) var(--ease-enter);
+}
+.sheet .grab {
+  width: 36px;
+  height: 4px;
+  flex: none;
+  margin: 0 auto var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+}
+.sheet.drawer {
+  top: 0;
+  right: auto;
+  width: var(--sidebar-w);
+  max-height: none;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-top: 0;
+  border-right: 1px solid var(--border-default);
+  border-radius: 0;
+  background: var(--bg-surface);
+  animation-name: sheet-in;
+}
+.sheet-label {
+  padding: var(--space-3) var(--space-2) var(--space-1);
+  font: var(--text-micro);
+  letter-spacing: var(--tracking-micro);
+  text-transform: uppercase;
+  color: var(--fg-tertiary);
+}
+.sheet-label:first-child {
+  padding-top: 0;
+}
+.sheet-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--hit-min);
+  width: 100%;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-primary);
+  font: var(--text-body);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.sheet-row:hover {
+  background: var(--bg-hover);
+}
+.sheet-row .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--fg-secondary);
+}
+.sheet-row.danger,
+.sheet-row.danger .icon {
+  color: var(--status-failed);
+}
+.sheet-row[aria-disabled="true"] {
+  color: var(--fg-disabled);
+  cursor: not-allowed;
+}
+.sheet-row[aria-current="page"],
+.sheet-row[aria-current="true"] {
+  background: var(--bg-selected);
+}
+.sheet-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-3) var(--space-2) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.overflow-pop {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  margin-top: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-overlay);
+  box-shadow: var(--shadow-md);
+}
+.overflow-pop .sheet-row {
+  font: var(--text-body-sm);
+  font-weight: 500;
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateX(-16px);
+    opacity: 0;
+  }
+}
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .sheet.drawer {
+    animation-name: sheet-fade;
+  }
+}
+
+/* ---------- Phone shell (§3.1) ---------- */
+.ptop {
+  display: none;
+}
+.bnav {
+  display: none;
+}
+@media (max-width: 767px) {
+  .dash-rail {
+    display: none;
+  }
+  .ptop {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    height: var(--topbar-h);
+    padding: 0 var(--space-1) 0 var(--content-pad);
+    background: var(--bg-canvas);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .ptop.has-back {
+    padding-left: var(--space-1);
+  }
+  .ptop-brand {
+    width: 24px;
+    height: 24px;
+    flex: none;
+    margin-right: var(--space-2);
+  }
+  .ptop-title {
+    flex: 1;
+    min-width: 0;
+    font: var(--text-h3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bnav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    height: calc(var(--bottomnav-h) + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border-subtle);
+  }
+  .bnav > a,
+  .bnav > button {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-0-5);
+    min-height: var(--hit-min);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--fg-tertiary);
+    font: var(--text-caption);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .bnav .icon {
+    width: 20px;
+    height: 20px;
+  }
+  .bnav > [aria-current="page"] {
+    color: var(--fg-primary);
+  }
+  .bnav > [aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 28%;
+    right: 28%;
+    height: 2px;
+    border-radius: 0 0 var(--radius-xs) var(--radius-xs);
+    background: var(--accent);
+  }
+  .bnav .cpill {
+    position: absolute;
+    top: 6px;
+    left: calc(50% + 4px);
+  }
+  /* More: something inside it needs attention (§3.1). */
+  .bnav .pip {
+    position: absolute;
+    top: 8px;
+    left: calc(50% + 6px);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--status-waiting);
+    box-shadow: 0 0 0 2px var(--bg-surface);
+  }
+  .app-main {
+    padding-bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom) + var(--content-pad));
+  }
+  /* A page root is full height on desktop (h-full); on a phone it grows with its
+     content, so the main area's padding clears the bottom nav at full scroll. */
+  .app-main > * {
+    height: auto;
+    min-height: 100%;
+  }
+  .app-main.no-bnav {
+    padding-bottom: calc(env(safe-area-inset-bottom) + var(--content-pad));
+  }
+}
+
+/* ---------- Tablet shell (§3.2) ---------- */
+.rail-menu,
+.rail-cpill {
+  display: none;
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .rail-menu {
+    display: grid;
+    margin-bottom: var(--space-1);
+  }
+  .rail .rail-dot {
+    display: none;
+  }
+  .rail-cpill {
+    display: inline-flex;
+    position: absolute;
+    top: 2px;
+    right: 0;
+  }
+  /* Crumbs keep the last three. */
+  .crumbs > span:nth-last-child(n + 4) {
+    display: none;
+  }
+  /* The first crumb shown drops its leading "/" (QA: stray slash). */
+  .crumbs > span:nth-last-child(3) > .sep {
+    display: none;
+  }
+}
+
+/* Review queue rows: two chips, then "+N" for the rest (§4 f). */
+.rv-chips > .chip-more {
+  display: none;
+}
+@media (max-width: 1023px) {
+  .rv-chips > .chip:nth-child(n + 3) {
+    display: none;
+  }
+  .rv-chips > .chip-more {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 var(--space-1-5);
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-default);
+    color: var(--fg-secondary);
+    font: var(--text-caption);
+  }
+}
+
+/* ---------- Overview (§4 b) ---------- */
+@media (max-width: 1023px) {
+  .ov-col {
+    display: contents;
+  }
+  .ov-needs {
+    order: -2;
+  }
+  .ov-stats {
+    order: -1;
+  }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .ov-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ov-stats > * + * {
+    border-left: 1px solid var(--border-subtle);
+  }
+  .ov-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-5);
+    align-items: start;
+  }
+}
+@media (max-width: 767px) {
+  .ov-pair {
+    display: contents;
+  }
+  .ov-stats > :nth-child(2n) {
+    border-left: 1px solid var(--border-subtle);
+  }
+  .ov-stats > :nth-child(n + 3) {
+    border-top: 1px solid var(--border-subtle);
+  }
+}
+/* Usage values keep "4.82M tokens" on one line on phones and tablets only (§4 b);
+   desktop wraps as before. */
+@media (max-width: 1023px) {
+  .nowrap {
+    white-space: nowrap;
+  }
+}
+
+.tree-table .node-tokens {
+  display: none;
+}
+/* ---------- Task tree (§4 c) ---------- */
+/* Touch: the whole row opens the task (the title link stretches over it);
+   the caret sits above that link with its own 44px target. */
+@media (max-width: 1023px) {
+  .tree-table .tree-row {
+    position: relative;
+  }
+  .tree-table .row-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .tree-table .caret {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--hit-min);
+    height: var(--hit-min);
+    margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1);
+  }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .tree-table .col-status {
+    width: 136px;
+  }
+  .tree-table .col-progress {
+    width: 112px;
+  }
+  .tree-table .col-usage {
+    width: 84px;
+  }
+  .tree-row {
+    height: 56px;
+  }
+}
+@media (max-width: 767px) {
+  /* The treegrid keeps its roles; only the layout changes (§5). */
+  .tree-table,
+  .tree-table tbody {
+    display: block;
+  }
+  .tree-table thead,
+  .tree-table colgroup {
+    display: none;
+  }
+  .tree-table .tree-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "node node" "status progress";
+    column-gap: var(--space-3);
+    row-gap: var(--space-1);
+    height: auto;
+    min-height: 56px;
+    /* 12px on the left leaves room for the root caret's full 44px target. */
+    padding: var(--space-2) var(--space-3);
+  }
+  .tree-table .tree-row > td {
+    display: block;
+    height: auto;
+    padding: 0;
+  }
+  .tree-table .cell-node {
+    grid-area: node;
+  }
+  .tree-table .cell-status {
+    grid-area: status;
+    padding-left: var(--line2-indent, 0px);
+  }
+  .tree-table .cell-progress {
+    grid-area: progress;
+    align-self: center;
+    max-width: 200px;
+  }
+  /* Needs the td in the selector to beat `.tree-row > td { display: block }`. */
+  .tree-table .tree-row > td.cell-usage {
+    display: none;
+  }
+  .tree-table .node-tokens {
+    display: inline;
+  }
+  /* Message captain and the overflow on one line, then a full-width Tree / Timeline / Graph. */
+  .tree-actions > .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+  }
+  .tree-actions > .seg {
+    order: 1;
+    display: flex;
+    flex: 1 1 100%;
+  }
+  .tree-actions > .seg button,
+  .tree-actions > .seg span {
+    flex: 1 1 0;
+    justify-content: center;
+    height: 40px;
+  }
+  .tree-table .guide {
+    width: 12px;
+  }
+  .tree-table .guide.line::before,
+  .tree-table .guide.tee::before,
+  .tree-table .guide.elbow::before,
+  .tree-table .guide.tee::after,
+  .tree-table .guide.elbow::after {
+    left: 5px;
+  }
+  .tree-table .guide.tee::after,
+  .tree-table .guide.elbow::after {
+    width: 7px;
+  }
+  .tree-table .caret .icon {
+    width: 16px;
+    height: 16px;
+  }
+  .tl-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: var(--space-1);
+  }
+  .tl-row .tl-text {
+    grid-column: 1 / -1;
+  }
+}
+
+.sum-strip > .sum-caption {
+  display: none;
+}
+/* Summary strip on a phone: four counts, then the budget and cost lines. */
+@media (max-width: 767px) {
+  .sum-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    padding: 0;
+  }
+  .sum-strip > .sum-count {
+    padding: var(--space-3);
+  }
+  .sum-strip > .sum-count + .sum-count {
+    border-left: 1px solid var(--border-subtle);
+  }
+  .sum-strip > .sum-wide {
+    grid-column: 1 / -1;
+    width: auto;
+    padding: var(--space-3) var(--space-4) 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .sum-strip > .sum-tablet {
+    display: none;
+  }
+  .sum-strip > .sum-caption {
+    display: block;
+    grid-column: 1 / -1;
+    padding: var(--space-2) var(--space-4) var(--space-3);
+  }
+}
+
+.meta-grid .meta-k {
+  display: none;
+}
+/* ---------- Task detail (§4 d) ---------- */
+/* The activity card gets a height below 1280, so the log isn't squeezed out. */
+@media (max-width: 1279px) {
+  .task-activity {
+    height: clamp(420px, 68dvh, 720px);
+  }
+  .task-activity .log-stream {
+    flex: 1;
+    height: auto;
+  }
+}
+.task-activity .log-stream {
+  min-height: 0;
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .log-line {
+    grid-template-columns: 44px 64px 44px minmax(0, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  /* Two lines: "time · kind" over the message; line numbers hidden. */
+  .log-line {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-0-5) var(--space-1);
+    padding: var(--space-1-5) var(--space-4);
+  }
+  .log-line .n {
+    display: none;
+  }
+  .log-line .t,
+  .log-line .k {
+    grid-row: 1;
+    font: var(--text-mono-sm);
+  }
+  .log-line .k::before {
+    content: "· ";
+    color: var(--fg-tertiary);
+  }
+  .log-line .m {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
+  }
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-4);
+  }
+  .meta-grid > * {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .meta-grid .meta-k {
+    display: block;
+  }
+}
+@media (min-width: 768px) and (max-width: 1279px) {
+  .detail-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+/* ---------- Memory review (§4 f) ---------- */
+@media (max-width: 767px) {
+  .rv-note {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .rv-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    background: var(--bg-surface);
+  }
+  /* The note's own page: the bar spans the screen's bottom edge, as in the
+     mockup, and the page leaves room for it (44 + 2 x 12 + 1px border). */
+  .rv-actions.rv-page-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  }
+  .app-main.no-bnav:has(.rv-page-bar) {
+    padding-bottom: calc(69px + env(safe-area-inset-bottom) + var(--content-pad));
+  }
+  .rv-bulk {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom));
+    z-index: 25;
+    border-top: 1px solid var(--border-subtle);
+  }
+}
+@media (max-width: 1023px) {
+  /* Unlayered, like the touch sizing above: it beats size utilities on these buttons. */
+  .rv-actions .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    height: var(--hit-min);
+    font: var(--text-body-sm);
+    font-weight: 500;
+  }
+  .rv-actions .btn.sm::after {
+    inset: 0;
+  }
+  /* "If approved" choices as 44-high radio rows. */
+  .rv-choices {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .rv-choices label {
+    min-height: var(--hit-min);
+  }
+  .rv-actions .rv-spacer {
+    display: none;
+  }
+}
+
+/* ---------- Settings (§4 s1) ---------- */
+@media (max-width: 1023px) {
+  .set-nav .nav-item {
+    min-height: var(--hit-min);
+    white-space: nowrap;
+  }
+}
+@media (max-width: 767px) {
+  .set-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ---------- Workspace on phone and tablet (§4 Workspace) ---------- */
+@media (max-width: 1023px) {
+  .switcher {
+    gap: 0;
+  }
+  .switcher .tab {
+    flex: 1;
+    justify-content: center;
+    height: var(--hit-min);
+  }
+  .switcher > .saved,
+  .switcher > .grow {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .shell.has-rail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell.has-rail > .rail,
+  .shell.has-rail > .topbar {
+    display: none;
+  }
+  .shell.has-rail > .ptop {
+    grid-column: 1;
+  }
+  .ws-main {
+    padding: var(--space-2) var(--content-pad) calc(var(--space-2) + env(safe-area-inset-bottom));
+    gap: var(--space-2);
+  }
+  /* Its contents live in the top bar's overflow sheet on a phone. */
+  .ws-head {
+    display: none;
+  }
+  .switcher .tab > .icon {
+    display: none;
+  }
+}
+/* Terminal tab chip while recording is paused (handoff, Workspace). */
+.mini-chip.paused {
+  color: var(--status-waiting);
+  box-shadow: inset 0 0 0 1px var(--status-waiting);
+}
+/* Tablet workspace header: the title keeps its room beside the pill and overflow. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .ws-head > .grow {
+    display: none;
+  }
+  .ws-head .h1 {
+    flex: 1 1 0;
+    min-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Only the title gives way, so More workspace actions stays on screen. */
+  .ws-head > :not(.h1) {
+    flex: none;
+  }
+  /* A member's Request pause reason box shrinks too, so More stays on screen. */
+  .ws-head > form.row2 {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: var(--space-2);
+  }
+  .ws-head > form.row2 .reason {
+    flex: 1 1 160px;
+    width: 160px;
+    min-width: 48px;
+  }
+  .ws-head > form.row2 .btn {
+    flex: none;
+  }
+}
+/* Phone docked composer: the target on its own line, then the input and Queue. */
+@media (max-width: 767px) {
+  .dock {
+    flex-wrap: wrap;
+  }
+  .dock .target {
+    flex: 1 1 100%;
+    min-width: 0;
+    height: var(--hit-min);
+    overflow: hidden;
+  }
+  .dock .target b {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dock .box {
+    flex: 1 1 0;
+    min-width: 0;
+    height: var(--hit-min);
+  }
+}
+.keyrow {
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
+}
+.keyrow .key {
+  min-width: var(--hit-min);
+  height: var(--hit-min);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-raised);
+  color: var(--fg-primary);
+  font: var(--text-mono);
+  cursor: pointer;
+}
+.keyrow .key[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--accent-text);
+}
+.keyrow .key.locked {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+  .keyrow {
+    display: none;
+  }
+}
+
+/* ---------- Sign-in (§4 a) ---------- */
+@media (max-width: 1023px) {
+  .signin-tree {
+    display: none;
+  }
+}

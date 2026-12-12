@@ -83,6 +83,9 @@
   --spacing-sidebar-w: var(--sidebar-w);
   --spacing-topbar-h: var(--topbar-h);
   --spacing-content-pad: var(--content-pad);
+  --spacing-rail-w: var(--rail-w);
+  --spacing-hit-min: var(--hit-min);
+  --spacing-bottomnav-h: var(--bottomnav-h);
 
   --radius-xs: var(--radius-xs);
   --radius-sm: var(--radius-sm);

@@ -1,5 +1,5 @@
 import { RouteScreen } from "../App";
-import { taskParent, treeParent } from "./describe";
+import { evidenceParent, reviewParent, taskParent, treeParent } from "./describe";
 import {
   validateEvidenceSearch,
   validateHomeSearch,
@@ -61,13 +61,13 @@ export const projectTreesLeaf = {
 /** The org's evidence index (B-52): `/o/$org/evidence` and the short `/evidence`. */
 export const evidenceLeaf = {
   validateSearch: validateEvidenceSearch,
-  staticData: { screen: "evidence" },
+  staticData: { screen: "evidence", parent: evidenceParent },
   component: RouteScreen,
 } as const;
 
 export const projectEvidenceLeaf = {
   validateSearch: validateProjectEvidenceSearch,
-  staticData: { screen: "evidence" },
+  staticData: { screen: "evidence", parent: evidenceParent },
   component: RouteScreen,
 } as const;
 
@@ -90,7 +90,7 @@ export const memoryLeaf = {
 
 export const reviewLeaf = {
   validateSearch: validateReviewSearch,
-  staticData: { screen: "review" },
+  staticData: { screen: "review", parent: reviewParent },
   component: RouteScreen,
 } as const;
 

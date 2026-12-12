@@ -163,7 +163,13 @@ export function routeFor(
         symbol: str(search.symbol),
       };
     case "review":
-      return { name: "review", org, project, empty: search.empty === "1" };
+      return {
+        name: "review",
+        org,
+        project,
+        empty: search.empty === "1",
+        note: str(search.note) || null,
+      };
     case "settings":
       return { name: "settings", org, section: "recording-memory" };
   }
@@ -268,6 +274,36 @@ export const taskParent: ParentResolver = ({ route, data }) => {
     return pathFor({ name: "overview", org: route.org, project: route.project });
   }
   return pathFor({ name: "tree", org: route.org, project: route.project, treeKey, view: "tree" });
+};
+
+/**
+ * A held note opened as its own page (phone, `?note=`) goes back to the review
+ * queue; the queue itself falls back to the file-tree parent, Memory.
+ */
+export const reviewParent: ParentResolver = ({ route }) => {
+  if (route.name !== "review" || route.note === null) return null;
+  const queue = pathFor({ ...route, note: null });
+  return route.empty ? `${queue}?empty=1` : queue;
+};
+
+/**
+ * An evidence item opened as its own view (below 1024, `?item=`) goes back to
+ * the gallery with the same filters; the gallery falls back to the file-tree
+ * parent (the org or project overview).
+ */
+export const evidenceParent: ParentResolver = ({ route }) => {
+  if (route.name !== "evidence" || route.item === null) return null;
+  const params = new URLSearchParams();
+  if (route.kind !== "all") params.set("kind", route.kind);
+  if (route.projectFilter !== null) params.set("project", route.projectFilter);
+  if (route.pr !== null) params.set("pr", route.pr);
+  if (route.task !== null) params.set("task", route.task);
+  if (route.unmet) params.set("unmet", "1");
+  if (route.stale) params.set("stale", "1");
+  if (route.q !== null) params.set("q", route.q);
+  const query = params.toString();
+  const gallery = pathFor(route);
+  return query ? `${gallery}?${query}` : gallery;
 };
 
 /** The live tree goes back to its project's list of trees (B-52). */

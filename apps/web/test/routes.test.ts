@@ -21,6 +21,7 @@ import {
   withSticky,
 } from "../src/router/routes.ts";
 import { parseSearch, stringifySearch } from "../src/router/search.ts";
+import { bottomKeyFor, labelFor, showsBack } from "../src/shell/back.ts";
 
 // The screens pull in xterm, which needs a browser. These tests check which
 // screen a URL selects, not how it draws, so the route components are stubbed.
@@ -143,12 +144,17 @@ describe("route table against TanStack Router", () => {
         symbol: "verifyTotp",
       },
     ],
-    ["/review", "", { name: "review", org: O, project: P, empty: false }],
-    ["/memory/review", "?empty=1", { name: "review", org: O, project: P, empty: true }],
+    ["/review", "", { name: "review", org: O, project: P, empty: false, note: null }],
+    ["/memory/review", "?empty=1", { name: "review", org: O, project: P, empty: true, note: null }],
     [
       "/o/acme-labs/p/rakuen/memory/review",
       "",
-      { name: "review", org: O, project: P, empty: false },
+      { name: "review", org: O, project: P, empty: false, note: null },
+    ],
+    [
+      "/o/acme-labs/p/rakuen/memory/review",
+      "?note=n2",
+      { name: "review", org: O, project: P, empty: false, note: "n2" },
     ],
     ["/settings", "", { name: "settings", org: O, section: "recording-memory" }],
     ["/o/acme-labs/settings", "", { name: "settings", org: O, section: "recording-memory" }],
@@ -617,7 +623,7 @@ describe("parent for Back (B-51)", () => {
     );
     expect(await parentOf("/o/acme-labs/p/rakuen/evidence")).toBe("/o/acme-labs/p/rakuen");
     expect(await parentOf("/o/acme-labs/trees")).toBe("/o/acme-labs");
-    expect(await parentOf("/o/acme-labs/evidence?item=log_12")).toBe("/o/acme-labs");
+    expect(await parentOf("/o/acme-labs/evidence?kind=test-log")).toBe("/o/acme-labs");
   });
 
   it("uses the file-tree parent everywhere else", async () => {
@@ -633,6 +639,31 @@ describe("parent for Back (B-51)", () => {
     expect(await parentOf("/o/acme-labs")).toBeNull();
     expect(await parentOf("/")).toBeNull();
     expect(await parentOf("/sign-in")).toBeNull();
+  });
+
+  it("sends a held note opened as its own page back to the review queue", async () => {
+    expect(await parentOf("/o/acme-labs/p/rakuen/memory/review?note=n2")).toBe(
+      "/o/acme-labs/p/rakuen/memory/review",
+    );
+    expect(await parentOf("/review?note=n2&empty=1")).toBe(
+      "/o/acme-labs/p/rakuen/memory/review?empty=1",
+    );
+    expect(await parentOf("/o/acme-labs/p/rakuen/memory/review?note=")).toBe(
+      "/o/acme-labs/p/rakuen/memory",
+    );
+  });
+
+  it("sends an evidence item opened as its own view back to the gallery, filters kept", async () => {
+    expect(await parentOf("/o/acme-labs/evidence?item=log_8")).toBe("/o/acme-labs/evidence");
+    expect(
+      await parentOf("/o/acme-labs/evidence?kind=test-log&stale=1&q=api&project=rakuen&item=log_8"),
+    ).toBe("/o/acme-labs/evidence?kind=test-log&project=rakuen&stale=1&q=api");
+    expect(await parentOf("/o/acme-labs/p/rakuen/evidence?pr=48&item=shot_32")).toBe(
+      "/o/acme-labs/p/rakuen/evidence?pr=48",
+    );
+    // The gallery itself goes to its overview.
+    expect(await parentOf("/o/acme-labs/evidence")).toBe("/o/acme-labs");
+    expect(await parentOf("/o/acme-labs/p/rakuen/evidence")).toBe("/o/acme-labs/p/rakuen");
   });
 
   it("walks the canonical path, so short and /orgs aliases get the same Back", async () => {
@@ -692,5 +723,44 @@ describe("scrolling on back and forward", () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
     expect(scrollTo).not.toHaveBeenCalled();
     expect([...router.subscribers].some((l) => l.eventType === "onRendered")).toBe(false);
+  });
+});
+
+describe("phone top bar and bottom nav (B-51)", () => {
+  it("names the Back target after the page it opens", async () => {
+    const { router } = await open("/");
+    expect(labelFor(router, "/o/acme-labs/p/rakuen/trees/LIN-142")).toBe("task tree");
+    expect(labelFor(router, "/o/acme-labs/p/rakuen/tasks/task-web")).toBe("task");
+    expect(labelFor(router, "/o/acme-labs/p/rakuen/memory/review?empty=1")).toBe("review queue");
+    expect(labelFor(router, "/o/acme-labs/p/rakuen/memory")).toBe("Memory");
+    expect(labelFor(router, "/o/acme-labs/p/rakuen")).toBe("Overview");
+    expect(labelFor(router, "/o/acme-labs")).toBe("Overview");
+    expect(labelFor(router, "/o/acme-labs/p/rakuen/trees")).toBe("Task trees");
+    expect(labelFor(router, "/o/acme-labs/evidence?kind=test-log")).toBe("Evidence");
+  });
+
+  it("shows Back below a list and the brand on top-level pages", async () => {
+    expect(showsBack(await routeAt("/o/acme-labs/p/rakuen"))).toBe(false);
+    expect(showsBack(await routeAt("/o/acme-labs/p/rakuen/memory"))).toBe(false);
+    expect(showsBack(await routeAt("/sign-in"))).toBe(false);
+    expect(showsBack(await routeAt("/o/acme-labs/p/rakuen/tasks/task-web"))).toBe(true);
+    expect(showsBack(await routeAt("/o/acme-labs/p/rakuen/trees/LIN-142"))).toBe(true);
+    expect(showsBack(await routeAt("/o/acme-labs/p/rakuen/memory/review"))).toBe(true);
+    expect(showsBack(await routeAt("/o/acme-labs/settings/recording-memory"))).toBe(true);
+    // B-52: the trees list is the bottom nav's Trees; Evidence opens from More.
+    expect(showsBack(await routeAt("/o/acme-labs/trees"))).toBe(false);
+    expect(showsBack(await routeAt("/o/acme-labs/p/rakuen/trees"))).toBe(false);
+    expect(showsBack(await routeAt("/o/acme-labs/evidence"))).toBe(true);
+  });
+
+  it("lights the bottom-nav item for the page, and Needs you for its anchor", async () => {
+    const overview = await routeAt("/o/acme-labs/p/rakuen");
+    expect(bottomKeyFor(overview, "")).toBe("overview");
+    expect(bottomKeyFor(overview, "#needs-you")).toBe("needs-you");
+    expect(bottomKeyFor(await routeAt("/o/acme-labs/p/rakuen/trees/LIN-142"), "")).toBe("trees");
+    expect(bottomKeyFor(await routeAt("/o/acme-labs/p/rakuen/memory/review"), "")).toBe("memory");
+    expect(bottomKeyFor(await routeAt("/o/acme-labs/p/rakuen/memory", "?view=graph"), "")).toBe(
+      null,
+    );
   });
 });

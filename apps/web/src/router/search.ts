@@ -160,10 +160,12 @@ export function validateMemorySearch(raw: Raw): MemorySearch {
 
 export interface ReviewSearch {
   empty?: "1" | undefined;
+  /** B-51: the held note open as its own page on a phone. */
+  note?: string | undefined;
 }
 
 export function validateReviewSearch(raw: Raw): ReviewSearch {
-  return present(raw, { empty: oneOf(raw.empty, ["1"] as const) });
+  return present(raw, { empty: oneOf(raw.empty, ["1"] as const), note: text(raw.note) });
 }
 
 /**

@@ -48,7 +48,10 @@ export type IconName =
   | "refresh"
   | "sort"
   | "trash"
-  | "video";
+  | "video"
+  | "more"
+  | "menu"
+  | "logout";
 
 const PATHS: Record<IconName, string> = {
   terminal: "M4 6h16M4 12h8M4 18h12",
@@ -104,6 +107,9 @@ const PATHS: Record<IconName, string> = {
   sort: "M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5",
   trash: "M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.5 11v5.5M13.5 11v5.5",
   video: "M5 6h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm11 4.5 5-3v9l-5-3z",
+  more: "M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
 };
 
 export function Icon({ name, className }: { name: IconName; className?: string }) {

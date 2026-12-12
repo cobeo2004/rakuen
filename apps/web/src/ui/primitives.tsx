@@ -3,6 +3,7 @@ import type { Tone } from "../data/status";
 import type { HarnessId, MemoryStatus, Usage } from "../data/types";
 import { usageParts } from "../data/usage";
 import { Icon, type IconName } from "../workspace/icons";
+import { useScrollRow } from "./responsive";
 
 export const HARNESS_LABEL: Record<HarnessId, { full: string; short: string }> = {
   claude: { full: "Claude Code", short: "Claude" },
@@ -249,11 +250,13 @@ export function Tabs<T extends string>({
   value: T;
   onChange: (next: T) => void;
 }) {
+  const scrollRow = useScrollRow(value);
   return (
     <div
+      ref={scrollRow}
       role="tablist"
       aria-label={label}
-      className="flex items-center gap-5 overflow-x-auto px-4"
+      className="hscroll tabs-pad items-center gap-5 px-4"
       onKeyDown={(event) => {
         const index = tabs.findIndex((tab) => tab.id === value);
         let next = -1;
@@ -503,13 +506,13 @@ export function PageHeader({
   above?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-start gap-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+    <header className="page-head">
+      <div className="t">
         {above}
         <h1 className="text-h1 text-fg-primary">{title}</h1>
         {sub ? <p className="text-body-sm text-fg-secondary">{sub}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="acts">{actions}</div> : null}
     </header>
   );
 }
