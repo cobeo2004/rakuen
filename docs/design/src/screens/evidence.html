@@ -8,7 +8,7 @@
 .fchip { display: inline-flex; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-full); font: var(--text-caption); color: var(--fg-secondary); box-shadow: inset 0 0 0 1px var(--border-default); white-space: nowrap; }
 .fchip b { font: var(--text-mono-sm); color: var(--fg-tertiary); font-weight: 400; }
 .fchip .dot { width: 6px; height: 6px; }
-.log-filter { display: flex; align-items: center; gap: var(--space-2); width: 220px; height: 28px; padding: 0 var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-inset); color: var(--fg-tertiary); font: var(--text-body-sm); }
+.log-filter { display: flex; align-items: center; gap: var(--space-2); width: 240px; height: 32px; padding: 0 var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-inset); color: var(--fg-tertiary); font: var(--text-body-sm); }
 .scroll { flex: 1; min-height: 0; overflow: auto; }
 .grp { border-bottom: 1px solid var(--border-subtle); }
 .grp-h { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; font: var(--text-body-sm); min-width: 0; }
@@ -71,6 +71,8 @@
 <main class="main">
   <div class="row">
     <div class="grow"><h1 class="h1">Evidence</h1><div class="sm muted" style="margin-top:var(--space-1)">Screenshots, recordings and test logs that workers attach to prove acceptance criteria, grouped by pull request.</div></div>
+    <button class="btn">Project: All {{ICON:chev-down:icon icon-sm}}</button>
+    <div class="log-filter">{{ICON:search:icon icon-sm}}Filter by label, task or PR</div>
   </div>
 
   <div class="ev-layout" data-step="default">
@@ -78,11 +80,8 @@
       <div class="tbar">
         <span class="seg" role="radiogroup" aria-label="Kind"><span class="on">All<b>13</b></span><span>Screenshots<b>4</b></span><span>Recordings<b>2</b></span><span>Test logs<b>5</b></span><span>Other<b>2</b></span></span>
         <span class="vr"></span>
-        <button class="btn sm">Project: All {{ICON:chev-down:icon icon-sm}}</button>
         <span class="fchip"><span class="dot" style="--c:var(--status-waiting)"></span>Unmet criteria <b>2</b></span>
         <span class="fchip"><span class="dot" style="--c:var(--status-cancelled)"></span>Stale <b>1</b></span>
-        <span class="grow"></span>
-        <div class="log-filter">{{ICON:search:icon icon-sm}}Filter by label, task or PR</div>
       </div>
       <div class="scroll" role="list" aria-label="Evidence by pull request">
         <section class="grp" role="listitem">

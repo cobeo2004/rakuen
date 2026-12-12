@@ -91,7 +91,7 @@ Table (`role="grid"`, B-38's tree table metrics):
 - **Pull request** cell: status pill of the tree's PR (Draft = `status-cancelled`, Open = `status-succeeded`, In review = `status-review`, Merged = `status-review`) plus the number(s) "#48, #49" in mono; under it the criteria line in caption: "2 of 3 criteria" (`status-waiting` when short, `status-succeeded` when all met). No PR: caption `fg-tertiary` "No pull request yet" (active) or "No pull request" (finished).
   - The criteria count links to h filtered to that PR.
 - **Usage** cell: `UsageCell`, right-aligned, as in c ("1.42M $2.09 ≈$3.85").
-- **Updated** cell: relative time in `text-mono`, `fg-secondary`, right-aligned; `title` carries the absolute time.
+- **Updated** cell: relative time in `text-mono`, `fg-secondary`, right-aligned; `title` carries the absolute time. The column is 96 wide so the "UPDATED" header (micro, tracked) fits inside it and its right edge lines up with the times. Column widths: Status 150, Nodes 176, Pull request 168, Usage 176, Updated 96; Tree takes the rest.
 
 Footer (`border-subtle` top, caption `fg-tertiary`): the c legend "≈$ notional: subscription login (Claude Code, Codex), not billed per token. Plain $ is real API spend." plus "Nodes: count · depth." *(draft)*; right "Showing 7 of 31" (rows rendered, so it grows when Finished is open). The list loads 50 at a time; at the bottom of the scroll a "Load more" secondary sm button *(derived)*.
 
@@ -140,15 +140,15 @@ No row-level actions in this pass. Pause and Stop stay on the live tree, where t
 **Header:**
 
 - h1 "Evidence", caption "Screenshots, recordings and test logs that workers attach to prove acceptance criteria, grouped by pull request." *(draft)*.
-- No header actions.
+- Right, the scope controls for the whole page: "Project: All" (secondary, chevron) and the filter input "Filter by label, task or PR" (240 wide, 32 high, `bg-inset`, `radius-md`, search icon). They sit in the header so the gallery toolbar fits on one row at 1440.
 
 **Body grid:** `1fr 400px`, `space-5` gap (task detail's grid).
 
-**Gallery card** (left, scrolls inside). Toolbar as on g:
+**Gallery card** (left, scrolls inside). Toolbar, styled as on g, **one row at ≥1280**:
 
 - `Segmented` (label "Kind"): "All 13" · "Screenshots 4" · "Recordings 2" · "Test logs 5" · "Other 2". Other = coverage, trace and HAR.
-- 1px divider, "Project: All" menu, chips "Unmet criteria 2" (`status-waiting` dot; counts groups) and "Stale 1" (`status-cancelled` dot).
-- Right: filter input "Filter by label, task or PR".
+- 1px divider, then the chips "Unmet criteria 2" (`status-waiting` dot; counts groups) and "Stale 1" (`status-cancelled` dot).
+- Nothing else goes in this row: at 1440 it takes about 600 of the card's 708 inner width. A new control here goes in the page header instead.
 
 Groups (`role="list"`, each group a `listitem` section, `border-subtle` between):
 
@@ -182,8 +182,8 @@ Groups (`role="list"`, each group a `listitem` section, `border-subtle` between)
 **Breakpoints:**
 
 - ≥1280: as drawn.
-- 1024–1279 *(derived)*: rail shell; grid `1fr 340px`; thumbs 3-up.
-- <1024 *(derived)*: one column, thumbs 2-up. Selecting a thumb opens the detail as its own view with a "Back to evidence" ghost button at the top; `item` stays in the URL so Back works. The kind segmented scrolls sideways.
+- 1024–1279 *(derived)*: rail shell; grid `1fr 340px`; thumbs 3-up. This is the one width where the gallery toolbar may wrap: the chips drop to a second row under the segmented control. The header keeps Project and the filter; below about 1120 the filter shrinks to 180.
+- <1024 *(derived)*: one column, thumbs 2-up. Selecting a thumb opens the detail as its own view with a "Back to evidence" ghost button at the top; `item` stays in the URL so Back works. The kind segmented scrolls sideways; Project, the filter and the two chips move into a "Filters" sheet (filter icon button, 32×32, `aria-label="Filters"`), as on g.
 
 **States:**
 
@@ -237,7 +237,7 @@ On top of B-38 §6:
 
 - **Focus order, g:** header "New task" → segmented → chip → Project → Started by → filter → sort → grid → footer "Load more".
 - **Grid, g:** `role="grid"` with roving tabindex on rows. ↑/↓ move rows, Home/End first/last, Enter opens the live tree. Group rows are `role="row"` with one `rowheader` cell and are skipped by ↑/↓. The Nodes bar is `role="img"` with the counts as its name. The row's accessible name is "LIN-142, Add two-factor sign-in, Needs input, rakuen, updated 1 minute ago".
-- **Focus order, h:** header → kind segmented → Project → chips → filter → first group's thumbs (one tab stop per group; arrows move inside the grid) → next group → detail panel (close → links → copy → footer buttons).
+- **Focus order, h:** header (Project → filter) → kind segmented → chips → first group's thumbs (one tab stop per group; arrows move inside the grid) → next group → detail panel (close → links → copy → footer buttons).
 - **Thumbs, h:** each thumb is a `button` named "totp-error-state, screenshot, proves AC2, stale" (stale only when it is). ←/→/↑/↓ move within a group's grid, Enter or Space selects, and selection moves focus to nothing (the panel updates; `aria-live="polite"` on the panel head announces the new label).
 - **Images:** screenshots get `alt` = label + "screenshot of" the task title; recordings get a text alternative from the label and duration. Test-log tiles are text already.
 - **Status is never colour-only:** "Stale" carries its word; criteria counts are words ("2 of 3 criteria"); the selected ring is paired with `aria-selected`.
