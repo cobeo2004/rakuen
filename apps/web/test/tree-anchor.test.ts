@@ -14,6 +14,8 @@ import {
   ancestorsOf,
   applyRowAnchor,
   expandAll,
+  isRowAnchorFragment,
+  landAtTop,
   nextRowAnchor,
   type RowAnchor,
   rowAnchorId,
@@ -166,6 +168,39 @@ describe("one anchor per navigation", () => {
     );
   });
 
+  it("leaves the tree alone for a hash that is not a row anchor, such as the #main skip link", () => {
+    const selected = nextRowAnchor(null, { ...nav, hash: "#task-task-db", fromHistory: false });
+    const skip = nextRowAnchor(selected, {
+      ...nav,
+      navKey: "k2 /o/acme-labs/p/rakuen/trees/LIN-142#main",
+      hash: "#main",
+      fromHistory: false,
+    });
+    expect(skip).toBe(selected);
+    expect(nextRowAnchor(null, { ...nav, hash: "#main", fromHistory: false })).toEqual({
+      navKey: nav.navKey,
+      taskId: null,
+      expand: [],
+      move: false,
+    });
+  });
+
+  it("treats task-… as a row anchor even when it names no task, and a bare id only when it does", () => {
+    expect(isRowAnchorFragment("task-nope")).toBe(true);
+    expect(isRowAnchorFragment("#task-task-db")).toBe(true);
+    expect(isRowAnchorFragment("main")).toBe(false);
+    const bare = buildTree(
+      [{ ...(tasks[0] as FlatTask), id: "abc", rootId: "abc", parentId: null }],
+      "abc",
+    );
+    expect(nextRowAnchor(null, { ...nav, root: bare, hash: "#abc", fromHistory: false })).toEqual({
+      navKey: nav.navKey,
+      taskId: "abc",
+      expand: [],
+      move: true,
+    });
+  });
+
   it("moves nothing for a location with no hash, such as a query switch", () => {
     expect(nextRowAnchor(null, { ...nav, hash: "", fromHistory: false })).toEqual({
       navKey: nav.navKey,
@@ -308,6 +343,28 @@ describe("applying the anchor to the rendered tree, in order", () => {
   });
 });
 
+describe("opening the tree at the top", () => {
+  it("scrolls the tree's scroller to the top, then focuses main without scrolling", () => {
+    const calls: string[] = [];
+    const record = (name: string) => ({
+      scrollTo: (options: ScrollToOptions) => calls.push(`${name} ${JSON.stringify(options)}`),
+    });
+    landAtTop(record("scroller"), record("page"), {
+      focus: (options) => calls.push(`main ${JSON.stringify(options)}`),
+    });
+    expect(calls).toEqual([
+      'scroller {"top":0,"behavior":"instant"}',
+      'main {"preventScroll":true}',
+    ]);
+  });
+
+  it("scrolls the page when nothing inside scrolls", () => {
+    const calls: string[] = [];
+    landAtTop(null, { scrollTo: () => calls.push("page") }, null);
+    expect(calls).toEqual(["page"]);
+  });
+});
+
 describe("the router's own jump to #hash", () => {
   const tree: Route = {
     name: "tree",
@@ -321,6 +378,11 @@ describe("the router's own jump to #hash", () => {
   it("leaves the live tree's #task- rows to the tree, so the row is not scrolled twice", () => {
     expect(jumpsToHash(tree, "task-task-db")).toBe(false);
     expect(jumpsToHash(tree, "task-verifier")).toBe(false);
+  });
+
+  it("still jumps to any other hash on the tree page, such as the #main skip link", () => {
+    expect(jumpsToHash(tree, "main")).toBe(true);
+    expect(jumpsToHash(tree, "abc")).toBe(true);
   });
 
   it("still jumps on every other page", () => {

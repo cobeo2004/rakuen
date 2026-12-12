@@ -6,6 +6,7 @@ import { buildTree, flattenTree, parentIndex, type TreeRow } from "../data/tree"
 import {
   applyRowAnchor,
   expandAll,
+  landAtTop,
   nextRowAnchor,
   type RowAnchor,
   rowAnchorId,
@@ -60,27 +61,15 @@ function Guides({ row }: { row: TreeRow }) {
   );
 }
 
-/**
- * "Opens the tree at the top" for a hash that names no task: scroll the
- * nearest scrolling ancestor (the shell's `main` today) to the top, and take
- * focus off a tree row so the keyboard doesn't start from the middle.
- */
-function showTreeTop(table: HTMLTableElement | null): void {
-  if (!table) return;
-  let scroller: HTMLElement | null = table.parentElement;
-  while (scroller) {
-    const { overflowY } = getComputedStyle(scroller);
-    if (
-      (overflowY === "auto" || overflowY === "scroll") &&
-      scroller.scrollHeight > scroller.clientHeight
-    )
-      break;
-    scroller = scroller.parentElement;
+/** The tree's nearest scrolling ancestor (the shell's `main` today), or null for the page. */
+function scrollerOf(table: HTMLTableElement): HTMLElement | null {
+  for (let node = table.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) {
+      return node;
+    }
   }
-  if (scroller) scroller.scrollTo({ top: 0, behavior: "instant" });
-  else window.scrollTo({ top: 0, behavior: "instant" });
-  const active = document.activeElement;
-  if (active instanceof HTMLElement && table.contains(active)) active.blur();
+  return null;
 }
 
 export function TreeTable({
@@ -113,7 +102,10 @@ export function TreeTable({
       {
         row: (index) => refs.current[index] ?? null,
         setFocusIndex,
-        showTop: () => showTreeTop(tableRef.current),
+        showTop: () => {
+          const table = tableRef.current;
+          if (table) landAtTop(scrollerOf(table), window, document.getElementById("main"));
+        },
       },
     );
     if (done) appliedFor.current = anchor.navKey;

@@ -51,6 +51,15 @@ export function taskFromHash(hash: string, taskIds: ReadonlySet<string>): string
   return candidates.find((id) => taskIds.has(id)) ?? null;
 }
 
+/**
+ * Whether a fragment is in the row anchor form, `task-…`, whether or not it
+ * names a task here. Other fragments are row anchors only in the old bare
+ * form, when they name a task of this tree (see `taskFromHash`).
+ */
+export function isRowAnchorFragment(fragment: string): boolean {
+  return fragment.replace(/^#/, "").startsWith(ROW_ANCHOR_PREFIX);
+}
+
 /** Ids of every task in the nested tree, the ones a reader can see. */
 export function treeTaskIds(root: TreeNode | null): Set<string> {
   const ids = new Set<string>();
@@ -113,9 +122,14 @@ export function nextRowAnchor(
 ): RowAnchor | null {
   if (current && current.navKey === input.navKey) return current;
   if (!input.root) return current;
-  const hasHash = input.hash.replace(/^#/, "") !== "";
-  const move = hasHash && !input.fromHistory;
-  const taskId = taskFromHash(input.hash, treeTaskIds(input.root));
+  const fragment = input.hash.replace(/^#/, "");
+  const taskId = taskFromHash(fragment, treeTaskIds(input.root));
+  // A hash that is not a row anchor (the shell's `#main` skip link, say)
+  // belongs to the page: keep the tree as it is and let the browser jump.
+  if (taskId === null && fragment !== "" && !isRowAnchorFragment(fragment)) {
+    return current ?? { navKey: input.navKey, taskId: null, expand: [], move: false };
+  }
+  const move = fragment !== "" && !input.fromHistory;
   if (taskId === null) return { navKey: input.navKey, taskId: null, expand: [], move };
   return {
     navKey: input.navKey,
@@ -148,7 +162,7 @@ export interface AnchorTable {
   row(index: number): AnchorTarget | null;
   /** Make this row the treegrid's one `tabIndex=0` row. */
   setFocusIndex(index: number): void;
-  /** Scroll the tree's scroll container to the top, and take focus out of the tree. */
+  /** Scroll the tree's scroll container to the top, and move focus to the main region. */
   showTop(): void;
 }
 
@@ -183,4 +197,19 @@ export function applyRowAnchor(
   table.setFocusIndex(index);
   showAnchoredRow(node);
   return true;
+}
+
+/**
+ * "Opens the tree at the top" for a row anchor that names no task: scroll the
+ * tree's scroll container (or the page, when nothing inside scrolls) to the
+ * top, and move focus to the main region without scrolling again, so the
+ * keyboard starts from the top of the page's content, as after the skip link.
+ */
+export function landAtTop(
+  scroller: { scrollTo(options: ScrollToOptions): void } | null,
+  page: { scrollTo(options: ScrollToOptions): void },
+  main: { focus(options: FocusOptions): void } | null,
+): void {
+  (scroller ?? page).scrollTo({ top: 0, behavior: "instant" });
+  main?.focus({ preventScroll: true });
 }
