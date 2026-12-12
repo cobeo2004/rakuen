@@ -13,11 +13,14 @@
     "@rakuen/adapter-fake": "workspace:*",
     "@rakuen/core": "workspace:*",
     "@rakuen/memory": "workspace:*",
+    "@rakuen/store-pg": "workspace:*",
     "@rakuen/workspace-docker": "workspace:*",
     "hono": "^4.10.4",
     "ws": "^8.18.3"
   },
   "devDependencies": {
-    "@types/ws": "^8.18.1"
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.1",
+    "pg": "^8.23.1"
   }
 }

@@ -75,6 +75,7 @@ export { type TerminalMode, terminalMode } from "./steer.js";
 export {
   type Evidence,
   type EvidenceKind,
+  type FinishedTaskStatus,
   type NewTask,
   type Note,
   type Org,

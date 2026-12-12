@@ -6,6 +6,9 @@ import type { OrgId, ProjectId, TaskId } from "./ids.js";
 
 export type TaskStatus = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled";
 
+/** The statuses a claimed (`running`) task can end in. */
+export type FinishedTaskStatus = Extract<TaskStatus, "succeeded" | "failed" | "cancelled">;
+
 export type TaskRole = "captain" | "worker";
 
 export interface Org {
@@ -90,6 +93,19 @@ export interface Store {
   getTask(id: TaskId): Promise<Task | null>;
   insertTask(input: NewTask): Promise<Task>;
   updateTaskStatus(id: TaskId, status: TaskStatus): Promise<void>;
+  /**
+   * Claim the oldest `queued` task and mark it `running`, atomically (B-10).
+   * Returns `null` when nothing is queued. Two callers never get the same task.
+   * Order is FIFO by insertion. A priority can be added later as an extra sort
+   * key without changing this signature.
+   */
+  claimNextTask(): Promise<Task | null>;
+  /**
+   * End a claimed task: set `status` only if the task is still `running`.
+   * Returns false when it was not (already cancelled, finished, or unknown),
+   * so a late result never overwrites a status someone else set mid-turn.
+   */
+  finishRunningTask(id: TaskId, status: FinishedTaskStatus): Promise<boolean>;
   listChildTasks(parentId: TaskId): Promise<Task[]>;
   appendEvent(event: TaskEvent): Promise<TaskEvent>;
   listEvents(taskId: TaskId, afterSeq?: number): Promise<TaskEvent[]>;
@@ -120,6 +136,14 @@ export abstract class UnimplementedStore implements Store {
 
   async updateTaskStatus(_id: TaskId, _status: TaskStatus): Promise<void> {
     throw new NotImplementedError(`${this.id}.updateTaskStatus`);
+  }
+
+  async claimNextTask(): Promise<Task | null> {
+    throw new NotImplementedError(`${this.id}.claimNextTask`);
+  }
+
+  async finishRunningTask(_id: TaskId, _status: FinishedTaskStatus): Promise<boolean> {
+    throw new NotImplementedError(`${this.id}.finishRunningTask`);
   }
 
   async listChildTasks(_parentId: TaskId): Promise<Task[]> {

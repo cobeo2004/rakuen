@@ -206,16 +206,17 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-08
+- **Status:** implemented on `team/scheduler`: `Store.claimNextTask`, `PgStore`'s `FOR UPDATE SKIP LOCKED` claim, `StoreScheduler` and `SchedulerWorker` in yardd, no new migration. Nothing claims in the running process until B-13 starts a worker with a runner. A task left `running` by a crash is not requeued yet; the lease column for that is proposed as B-50. DB tests share B-08's `TEST_DATABASE_URL` follow-up.
 
 **Goal.** Replace `InMemoryScheduler` with a scheduler that claims queued tasks from Postgres and survives a process restart.
 
 **Acceptance criteria**
 
-- [ ] A queued task becomes `running` when claimed.
-- [ ] Restarting `yardd` does not drop a queued row.
-- [ ] Two claims cannot take the same task.
-- [ ] Ordering is FIFO. The interface can grow a high/normal priority later without a schema break.
-- [ ] The in-memory class can stay for unit tests, but the process uses Postgres.
+- [x] A queued task becomes `running` when claimed.
+- [x] Restarting `yardd` does not drop a queued row.
+- [x] Two claims cannot take the same task.
+- [x] Ordering is FIFO. The interface can grow a high/normal priority later without a schema break.
+- [x] The in-memory class can stay for unit tests, but the process uses Postgres.
 
 ### B-11 — Docker workspace provider
 
@@ -262,6 +263,29 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] `yard run --harness fake` exits 0 and prints a `turn.completed` event.
 - [ ] `--harness claude-code` reaches `ClaudeCodeAdapter`.
 - [ ] The README documents the command and the keys it does not embed.
+
+### B-50 — Requeue tasks a dead scheduler worker left `running`
+
+- **Milestone:** MVP W1: core + Claude Code
+- **Labels:** `lane:platform`
+- **Dependencies:** B-10
+- **Status:** proposed. Needs a migration, so it waits for the owner's approval before anyone builds it.
+
+**Goal.** B-10 flips a claimed task to `running`. If the yardd process dies mid-turn, that row stays `running` forever and nothing picks it up again. Give each claim a lease so a lapsed claim goes back to the queue.
+
+**Proposal.** Migration `0002_task_lease` adds three columns to `task`: `claimed_by text NULL`, `lease_until timestamptz NULL`, and `attempts integer NOT NULL DEFAULT 0`, plus an index on `(status, lease_until)`. `claimNextTask` sets `claimed_by` and `lease_until` (lease default 5 minutes) and increments `attempts`. The running worker extends `lease_until` while the turn runs (a heartbeat), and `finishRunningTask` also checks `claimed_by`, so a worker whose lease was taken over cannot finish the task. A sweep, or the claim statement itself, also takes `running` rows whose `lease_until` has passed; when `attempts` has reached the limit the task becomes `failed` instead of being claimed again. The new columns are nullable or defaulted, so existing rows and `claimNext()` callers do not change.
+
+**Alternatives with no migration** (raised in B-10 review, for the owner to weigh against the columns above):
+
+- _Requeue on startup._ When yardd starts, set every `running` task back to `queued`. Only safe while one yardd process owns the queue; with two, a restart would steal the other's live tasks.
+- _`updated_at` heartbeat and a sweeper._ The worker touches `task.updated_at` every N seconds while a turn runs, and a sweeper requeues `running` rows older than the timeout. Works across processes with no new column, but it reuses a column other writes also bump, has no attempt count (so no give-up after N crashes), and the sweep is a full scan unless an index on `(status, updated_at)` is added, which is itself a migration.
+
+**Acceptance criteria**
+
+- [ ] A task whose worker stops heartbeating is claimable again after its lease runs out.
+- [ ] A task that keeps the lease alive is never claimed twice.
+- [ ] After N lapsed leases (setting, default 3) the task is `failed` with a reason event.
+- [ ] The migration is additive and runs twice cleanly.
 
 ---
 

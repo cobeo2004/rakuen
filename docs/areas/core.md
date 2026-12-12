@@ -4,7 +4,7 @@
 
 | Port                | Role today                                                             |
 | ------------------- | ---------------------------------------------------------------------- |
-| `Store`             | Task tree, events, evidence, notes. `UnimplementedStore` throws.       |
+| `Store`             | Task tree, events, evidence, notes, the B-10 claim and finish.         |
 | `Bus`               | At-least-once events. Subscribers are expected to use `dedupeBySeq`.   |
 | `WorkspaceProvider` | create, exec, files, snapshot, destroy, screenshot, record, `openPty`. |
 | `HarnessAdapter`    | `startTurn`, optional `steer`, `interrupt`, `usage`.                   |

@@ -75,6 +75,9 @@ importers:
       '@rakuen/memory':
         specifier: workspace:*
         version: link:../../packages/memory
+      '@rakuen/store-pg':
+        specifier: workspace:*
+        version: link:../../packages/store-pg
       '@rakuen/workspace-docker':
         specifier: workspace:*
         version: link:../../packages/workspaces/docker
@@ -85,9 +88,15 @@ importers:
         specifier: ^8.18.3
         version: 8.23.1
     devDependencies:
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
       '@types/ws':
         specifier: ^8.18.1
         version: 8.18.2
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
 
   packages/adapters/claude:
     dependencies:

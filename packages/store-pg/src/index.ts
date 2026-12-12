@@ -1,5 +1,6 @@
 import type {
   Evidence,
+  FinishedTaskStatus,
   NewTask,
   Note,
   Org,
@@ -66,6 +67,52 @@ const TASK_COLUMNS = [
   "prompt",
 ] as const;
 
+/** Connect timeout for a store-owned pool. */
+export const DEFAULT_CONNECTION_TIMEOUT_MS = 5_000;
+
+export interface PgStoreOptions {
+  /** Connect timeout for a store-owned pool, in ms. Default 5000. */
+  connectionTimeoutMillis?: number;
+  /**
+   * Called when an idle client of a store-owned pool errors. Defaults to a
+   * console line with the error code and message only (never the connection
+   * string). An injected pool is the caller's to listen on.
+   */
+  onPoolError?: (err: Error) => void;
+}
+
+/** Default pool error log: code and message only. */
+export function logPoolError(err: Error): void {
+  const code = (err as { code?: unknown }).code;
+  console.error(
+    `store-pg: idle client error${typeof code === "string" ? ` ${code}` : ""}: ${err.message}`,
+  );
+}
+
+/**
+ * The B-10 claim as one statement, exported so tests can check the SQL
+ * without a database. See `PgStore.claimNextTask`.
+ */
+export function claimNextTaskQuery(db: Kysely<Database>) {
+  return db
+    .updateTable("task")
+    .set({ status: "running", updated_at: sql<Date>`now()` })
+    .where(
+      "id",
+      "=",
+      db
+        .selectFrom("task")
+        .select("id")
+        .where("status", "=", "queued")
+        .orderBy("created_at")
+        .orderBy("id")
+        .limit(1)
+        .forUpdate()
+        .skipLocked(),
+    )
+    .returning(TASK_COLUMNS);
+}
+
 /** Build a Kysely instance over a pool. The caller owns the pool. */
 export function createDb(pool: pg.Pool): Kysely<Database> {
   return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
@@ -84,9 +131,17 @@ export class PgStore implements Store {
   readonly #ownsPool: boolean;
   #closed = false;
 
-  constructor(poolOrConnectionString: pg.Pool | string) {
+  constructor(poolOrConnectionString: pg.Pool | string, options: PgStoreOptions = {}) {
     if (typeof poolOrConnectionString === "string") {
-      this.#pool = new pg.Pool({ connectionString: poolOrConnectionString });
+      this.#pool = new pg.Pool({
+        connectionString: poolOrConnectionString,
+        // A black-holed host would otherwise hang the first query (and boot).
+        connectionTimeoutMillis: options.connectionTimeoutMillis ?? DEFAULT_CONNECTION_TIMEOUT_MS,
+      });
+      // An idle client that the server drops (restart, pg_terminate_backend)
+      // emits 'error' on the pool. Without a listener Node exits. The pool
+      // discards that client and opens a new one on the next query.
+      this.#pool.on("error", options.onPoolError ?? logPoolError);
       this.#ownsPool = true;
     } else {
       this.#pool = poolOrConnectionString;
@@ -98,6 +153,14 @@ export class PgStore implements Store {
   /** Apply pending migrations on this store's connection. */
   migrate(options?: MigrateOptions): Promise<MigrateOutcome> {
     return migrate(this.db, options);
+  }
+
+  /**
+   * Fail fast when the database is unreachable or not migrated: runs
+   * `SELECT 1 FROM task LIMIT 0`, which reads no rows.
+   */
+  async checkSchema(): Promise<void> {
+    await sql`SELECT 1 FROM task LIMIT 0`.execute(this.db);
   }
 
   /** Release the pool if this store created it. An injected pool stays open for its owner. */
@@ -152,6 +215,29 @@ export class PgStore implements Store {
     if (result.numUpdatedRows === 0n) {
       throw new Error(`task ${id} not found`);
     }
+  }
+
+  /**
+   * FIFO claim (B-10). One statement: pick the oldest queued row with
+   * `FOR UPDATE SKIP LOCKED` on the `(status, created_at)` index, flip it to
+   * `running`, return it. A concurrent claimer skips the locked row and takes
+   * the next one, so two claims never return the same task. Ties on
+   * `created_at` (rows inserted in one transaction) break on `id`.
+   */
+  async claimNextTask(): Promise<Task | null> {
+    const row = await claimNextTaskQuery(this.db).executeTakeFirst();
+    return row ? taskFromRow(row) : null;
+  }
+
+  /** `UPDATE ... WHERE id = $1 AND status = 'running'`; true when a row changed. */
+  async finishRunningTask(id: TaskId, status: FinishedTaskStatus): Promise<boolean> {
+    const result = await this.db
+      .updateTable("task")
+      .set({ status, updated_at: sql<Date>`now()` })
+      .where("id", "=", id)
+      .where("status", "=", "running")
+      .executeTakeFirst();
+    return result.numUpdatedRows > 0n;
   }
 
   async listChildTasks(parentId: TaskId): Promise<Task[]> {
