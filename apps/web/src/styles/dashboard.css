@@ -214,6 +214,10 @@
 
 .tree-row {
   height: 52px;
+  /* A #task-<id> link scrolls the row clear of anything that sticks above the
+     rows in its scroll container (handoff §3b). Nothing sticks there today;
+     a layout that adds a sticky header sets --tree-sticky-top to its height. */
+  scroll-margin-top: calc(var(--tree-sticky-top, 0px) + var(--space-4));
 }
 .tree-row:hover {
   background: var(--bg-hover);

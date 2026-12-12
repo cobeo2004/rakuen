@@ -6,6 +6,7 @@ import "./styles/theme.css";
 import "./styles/workspace.css";
 import "./styles/dashboard.css";
 import { RouterProvider } from "@tanstack/react-router";
+import { watchHistorySteps } from "./router/historySteps";
 import { createAppRouter } from "./router/router";
 import { legacyPaneOf } from "./router/routes";
 import { mountTerminalPane } from "./terminal/mount";
@@ -53,6 +54,7 @@ if (
     workspaceLabel: "ws-rakuen-01 · sh",
   });
 } else {
+  watchHistorySteps(window);
   const router = createAppRouter();
   createRoot(root).render(
     <StrictMode>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTaskDetail } from "../data/DashboardData";
 import { statusTone } from "../data/status";
+import { treeRowHref } from "../data/treeAnchor";
 import type { EvidenceItem, LogLine, PullRequest, TaskDetail } from "../data/types";
 import { formatTokens } from "../data/usage";
 import { Link, setQuery, useLocationState } from "../router/Router";
@@ -454,7 +455,7 @@ export function TaskDetailScreen({
                   <span>
                     parent{" "}
                     <Link
-                      to={`${base}/trees/${detail.treeKey}#${task.id}`}
+                      to={treeRowHref(base, detail.treeKey, task.id)}
                       className="text-accent-text"
                     >
                       {detail.parent.title}
