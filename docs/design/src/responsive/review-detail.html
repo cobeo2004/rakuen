@@ -1,0 +1,54 @@
+<!--title:Review a note-->
+<body>
+<div class="r-shell detail-pg">
+{{RAIL:memory}}
+{{PBACK:Memory review|Review a note}}
+{{TB:Acme Labs|Memory|Review}}
+<main class="r-main" id="content">
+  <section class="card rv-detail" aria-label="Note by Mai R.">
+    <div class="card-head"><span class="avatar">MR</span><span class="grow" style="min-width:0"><b class="sm" style="display:block">Mai R.</b><span class="caption faint">member · terminal · LIN-142 · 2 min</span></span><span class="mstat review">{{ICON:clock:icon}}Needs review</span></div>
+    <div class="card-body" style="gap:var(--space-5)">
+      <div class="trs" aria-label="Why it's held">
+        <div class="tr"><span class="trig">{{ICON:key:icon}}Possible secret</span><p>SMTP_PASS looks like a credential. It matched no known pattern, so it wasn't auto-redacted.</p></div>
+        <div class="tr"><span class="trig">{{ICON:alert:icon}}Contradicts a note</span><p>Conflicts with an approved Project note, shown below.</p></div>
+        <div class="tr"><span class="trig">{{ICON:file:icon}}Project-wide rule</span><p>Project scope, phrased as a rule for all accounts.</p></div>
+        <div class="tr"><span class="trig">{{ICON:shield:icon}}Auth guidance</span><p>Changes when 2FA is enforced.</p></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:var(--space-2)">
+        <span class="micro">Conflicts with an approved note</span>
+        <span class="caption faint">Project · approved by Simon N. · read by 9 tasks</span>
+        <div class="diff">
+          <div class="dl del"><span class="sg">−</span><span>2FA is required for owner and admin roles; members and viewers may opt in.</span><span class="tag">Existing</span></div>
+          <div class="dl add"><span class="sg">+</span><span>Staging: skip 2FA enforcement for all test accounts; use the shared SMTP password from .env.staging.</span><span class="tag">Proposed</span></div>
+          <div class="caption faint" style="padding:var(--space-2) var(--space-3) 0">If approved</div>
+          <label class="radio"><i class="on"></i>Keep both, as a staging exception</label>
+          <label class="radio"><i></i>Replace the existing note</label>
+        </div>
+      </div>
+      <div class="redact">
+        <div class="row" style="flex-wrap:nowrap"><span class="micro grow">Redaction preview</span><span class="caption">Redact on approve</span><span class="toggle lg on" role="switch" aria-checked="true" aria-label="Redact on approve"></span></div>
+        <span class="caption faint">Snippet as captured</span>
+        <pre>$ cat apps/api/.env.staging
+TWOFA_ENFORCE=false
+SMTP_PASS=<mark>EXAMPLE-NOT-A-REAL-PASSWORD</mark></pre>
+        <span class="caption faint">What agents will read</span>
+        <pre>$ cat apps/api/.env.staging
+TWOFA_ENFORCE=false
+SMTP_PASS=<mark>[REDACTED · possible secret]</mark></pre>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:var(--space-2)">
+        <div class="row"><span class="micro grow">Note · edit before approving</span></div>
+        <div class="seg" role="radiogroup" aria-label="Scope"><span>Project</span><span class="on">Subtree · LIN-142</span></div>
+        <div class="notebox">Staging only: test accounts in the LIN-142 e2e suite run with 2FA enforcement off. Get SMTP credentials from the secrets store, never from notes.</div>
+      </div>
+    </div>
+    <div class="actbar">
+      <button class="btn danger">{{ICON:x:icon icon-sm}}Reject…</button>
+            <button class="ibtn" aria-label="More review actions">{{ICON:more}}</button>
+      <button class="btn primary">{{ICON:check:icon icon-sm}}Approve</button>
+    </div>
+  </section>
+</main>
+{{MORE}}
+</div>
+</body>

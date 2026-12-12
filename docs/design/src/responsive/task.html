@@ -1,0 +1,92 @@
+<!--title:Task detail-->
+<body>
+<div class="r-shell">
+{{RAIL:trees}}
+{{PBACK:LIN-142|Web: 2FA screens}}
+{{TB:rakuen|LIN-142|Web: 2FA screens}}
+<main class="r-main" id="content">
+  <header class="r-head">
+    <div class="t">
+      <div class="badges">{{H:cursor}}<span class="status running">Running · turn 5</span><span class="caption faint">Worker · depth 1</span></div>
+      <h1 class="h1">Web: 2FA screens</h1>
+    </div>
+    <div class="acts">
+      <button class="btn fill">{{ICON:layout:icon icon-sm}}Open workspace</button>
+      <button class="btn tab-only">{{ICON:external:icon icon-sm}}Pop out desktop</button>
+      <button class="btn tab-only">{{ICON:pause:icon icon-sm}}Pause</button>
+      <button class="btn danger tab-only">{{ICON:stop:icon icon-sm}}Stop</button>
+    </div>
+  </header>
+  <dl class="kv" style="margin:0">
+    <div><dt class="k">Branch</dt><dd class="v mono" style="margin:0">rakuen/t-0193-2fa-screens</dd></div>
+    <div><dt class="k">Parent</dt><dd class="v" style="margin:0"><a href="tree.html" style="color:var(--accent-text)">Captain · rakuen</a></dd></div>
+    <div><dt class="k">Workspace</dt><dd class="v mono" style="margin:0">ws-rakuen-01 · desktop</dd></div>
+    <div><dt class="k">Elapsed</dt><dd class="v" style="margin:0">17m 42s</dd></div>
+    <div><dt class="k">Usage</dt><dd class="v" style="margin:0">{{U:184k|1.47|api}}</dd></div>
+    <div><dt class="k">Budget</dt><dd class="v" style="margin:0">400k tokens</dd></div>
+  </dl>
+
+  <!-- Activity keeps an explicit height below 1280, so the log can never collapse to zero. -->
+  <section class="card activity" aria-label="Task activity">
+    <div class="tabs hscroll" role="tablist">
+      <span class="tab active" role="tab" aria-selected="true">Log <span class="n">312</span></span>
+      <span class="tab" role="tab">Desktop <span class="dot" style="--c:var(--status-succeeded);width:6px;height:6px"></span></span>
+      <span class="tab" role="tab">Messages <span class="n">38</span></span>
+      <span class="tab" role="tab">Errors <span class="n">1</span></span>
+      <span class="tab" role="tab">Tool calls <span class="n">141</span></span>
+      <span class="tab" role="tab">Files <span class="n">9</span></span>
+    </div>
+    <div class="logbar">
+      <label class="input" style="height:40px">{{ICON:filter:icon icon-sm}}<span class="faint" style="font:var(--text-body-sm)">Filter log</span></label>
+      <button class="btn follow on" aria-pressed="true">Following</button>
+    </div>
+    <div class="log" role="log" aria-live="off" tabindex="0">
+      <div class="ll"><span class="ln">296</span><span class="pre"><span class="ts">14:03:10</span><span class="k">tool</span></span><span class="msg"><b>edit</b> web/src/auth/TotpStep.tsx</span></div>
+      <div class="ll tool"><span class="ln">297</span><span class="pre"><span class="ts">14:03:41</span><span class="k">tool</span></span><span class="msg"><b>shell</b> pnpm vitest run web/src/auth</span></div>
+      <div class="ll ok"><span class="ln">298</span><span class="pre"><span class="ts">14:03:58</span><span class="k">ok</span></span><span class="msg">✓ 23 tests passed (2.1s)</span></div>
+      <div class="ll warn"><span class="ln">300</span><span class="pre"><span class="ts">14:04:09</span><span class="k">warn</span></span><span class="msg">vite: port 5173 in use, using 5174</span></div>
+      <div class="ll tool"><span class="ln">301</span><span class="pre"><span class="ts">14:04:15</span><span class="k">tool</span></span><span class="msg"><b>evidence.screenshot</b>("totp-step") → shot_31</span></div>
+      <div class="ll err"><span class="ln">302</span><span class="pre"><span class="ts">14:04:31</span><span class="k">error</span></span><span class="msg">playwright: locator('text=attempts left') not found within 5000ms</span></div>
+      <div class="ll agent"><span class="ln">303</span><span class="pre"><span class="ts">14:04:33</span><span class="k">agent</span></span><span class="msg">The banner renders after the 401; waiting on the response instead of a fixed timeout.</span></div>
+      <div class="ll tool"><span class="ln">304</span><span class="pre"><span class="ts">14:04:50</span><span class="k">tool</span></span><span class="msg"><b>edit</b> web/e2e/two-factor.spec.ts</span></div>
+      <div class="ll ok"><span class="ln">305</span><span class="pre"><span class="ts">14:05:12</span><span class="k">ok</span></span><span class="msg">✓ two-factor.spec.ts · 4 passed</span></div>
+      <div class="ll tool"><span class="ln">306</span><span class="pre"><span class="ts">14:05:14</span><span class="k">tool</span></span><span class="msg"><b>evidence.screenshot</b>("totp-error-state") → shot_32</span></div>
+      <div class="ll tool"><span class="ln">310</span><span class="pre"><span class="ts">14:06:03</span><span class="k">tool</span></span><span class="msg"><b>git</b> push origin rakuen/t-0193-2fa-screens → PR #49 updated</span></div>
+      <div class="ll agent"><span class="ln">311</span><span class="pre"><span class="ts">14:06:05</span><span class="k">agent</span></span><span class="msg">AC1 and AC2 have evidence. Writing the recovery-code test next.</span></div>
+    </div>
+    <div class="composer">
+      <div class="row" style="gap:var(--space-2)"><label class="input" style="background:var(--bg-inset)"><span class="faint">Message this worker…</span></label><button class="btn primary" style="height:var(--hit-min)">{{ICON:send:icon icon-sm}}Queue</button></div>
+      <span class="hint">Queues for the next turn. Cursor CLI can't be steered mid-turn.</span>
+    </div>
+  </section>
+
+  <div class="detail-side">
+    <section class="card pr" aria-label="Linked pull request">
+      <div class="card-head">{{ICON:pr}}<span class="h3 grow">Linked pull request</span><a class="caption" href="#" style="color:var(--accent-text);display:inline-flex;align-items:center;gap:var(--space-1);min-height:var(--hit-min)">GitHub{{ICON:external:icon icon-sm}}</a></div>
+      <div class="card-body">
+        <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="status cancelled">Draft</span><span class="sm" style="font-weight:500">#49 Web: two-factor sign-in screens</span></div>
+        <span class="branch">rakuen/t-0193-2fa-screens → main <span style="color:var(--status-succeeded)">+412</span> <span style="color:var(--status-failed)">−38</span> · 9 files</span>
+        <div><div class="chk">{{ICON:check:icon icon-sm}}<span>ci / test-web</span><span class="r">2m 14s</span></div><div class="chk wait">{{ICON:clock:icon icon-sm}}<span>yard/evidence</span><span class="r">2 of 3 criteria</span></div></div>
+      </div>
+    </section>
+    <section class="card" aria-label="Evidence">
+      <div class="card-head">{{ICON:image}}<span class="h3 grow">Evidence</span><span class="mono faint" style="font:var(--text-mono-sm)">on a41c9e2</span></div>
+      <div class="thumbs">
+        <a class="thumb" href="#"><span class="img live"><span class="win"></span><span class="tag"><span class="dot" style="--c:var(--status-succeeded);width:6px;height:6px"></span>LIVE</span></span><span class="lbl">{{ICON:monitor:icon icon-sm}}<span>Desktop</span><span class="id">agent</span></span></a>
+        <a class="thumb" href="#"><span class="img"><span class="win"></span></span><span class="lbl">{{ICON:camera:icon icon-sm}}<span>totp-step</span><span class="id">shot_31</span></span></a>
+        <a class="thumb" href="#"><span class="img"><span class="win"></span></span><span class="lbl">{{ICON:camera:icon icon-sm}}<span>totp-error-state</span><span class="id">shot_32</span></span></a>
+        <a class="thumb" href="#"><span class="img"><span class="win"></span><span class="tag" style="left:auto;right:var(--space-1-5);top:auto;bottom:var(--space-1-5)">0:42</span></span><span class="lbl">{{ICON:video:icon icon-sm}}<span>recovery-code-flow</span><span class="id">rec_7</span></span></a>
+      </div>
+      <div class="claims">
+        <span class="micro">Acceptance criteria → evidence</span>
+        <div class="claim"><span class="ac">AC1</span><span>Valid TOTP signs in</span><span class="row" style="flex-wrap:nowrap"><span class="ids">shot_31</span><span class="ok-i">{{ICON:check:icon icon-sm}}</span></span></div>
+        <div class="claim"><span class="ac">AC2</span><span>Wrong code shows attempts left</span><span class="row" style="flex-wrap:nowrap"><span class="ids">shot_32</span><span class="ok-i">{{ICON:check:icon icon-sm}}</span></span></div>
+        <div class="claim"><span class="ac">AC3</span><span>Recovery code signs in once <span class="caption faint" style="display:block">rec_7 · test pending</span></span><span class="wait-i">{{ICON:clock:icon icon-sm}}</span></div>
+      </div>
+    </section>
+  </div>
+</main>
+{{BNAV:trees}}
+{{MORE}}
+</div>
+</body>

@@ -1,0 +1,41 @@
+<!--title:Task workspace-->
+<body>
+<div class="r-shell ws-pg">
+{{RAIL:trees}}
+{{PBACK:Web: 2FA screens|Workspace}}
+{{TB:LIN-142|Web: 2FA screens|Workspace}}
+<main class="r-main" id="content">
+  <div class="tabs ws-tabs" role="tablist" aria-label="Workspace pane">
+    <span class="tab active" role="tab" aria-selected="true">{{ICON:terminal:icon icon-sm}}Terminal <span class="mini-rec">REC</span></span>
+    <span class="tab" role="tab">{{ICON:message:icon icon-sm}}Chat <span class="cpill">2</span></span>
+    <span class="tab" role="tab">{{ICON:monitor:icon icon-sm}}Desktop <span class="dot" style="--c:var(--status-succeeded);width:6px;height:6px"></span></span>
+  </div>
+  <section class="ws-pane" aria-label="Terminal">
+    <div class="ws-meta"><span class="grow mono">ws-rakuen-01 · zsh · 48×30</span><span>Read-write</span><button class="ibtn" aria-label="More terminal actions">{{ICON:more}}</button></div>
+<pre class="term" role="log" aria-label="Terminal output"><span class="p">➜</span> <span class="c">pnpm -F web test LockoutBanner</span>
+ RUN  v2.1.4 apps/web
+ <span class="ok">✓</span> LockoutBanner › shows generic copy 12ms
+ <span class="ok">✓</span> LockoutBanner › disables code entry 8ms
+ <span class="ok">✓</span> LockoutBanner › keeps recovery link 6ms
+ Tests  3 passed (3) · 412ms
+<span class="p">➜</span> <span class="c">git diff --stat</span>
+ .../LockoutBanner.tsx      | 18 ++++++----
+ .../LockoutBanner.test.tsx | 24 ++++++++
+<span class="p">➜</span> <span class="c">pnpm e2e --grep lockout</span>
+Running 2 tests using 1 worker
+ <span class="ok">✓</span> lockout › banner after rate limit (2.1s)
+ <span class="w">⚠</span> lockout › recovery link retrying…
+<span class="p">➜</span> <span class="c">git st</span><span class="cur"></span></pre>
+    <div class="term-foot">{{ICON:key:icon icon-sm}}<span class="grow">Typing as Simon N. · every keystroke is recorded</span><span class="mono">seq 4,815</span></div>
+    <div class="keyrow hscroll" role="toolbar" aria-label="Extra keys">
+      <span class="key">esc</span><span class="key">tab</span><span class="key latch" aria-pressed="true">ctrl</span><span class="key">alt</span><span class="key">↑</span><span class="key">↓</span><span class="key">←</span><span class="key">→</span><span class="key">~</span><span class="key">|</span><span class="key">/</span><span class="key">-</span>
+    </div>
+    <div class="dock">
+      <span class="to">To {{HL:cursor}} Cursor CLI worker · queues for next turn</span>
+      <div class="row" style="gap:var(--space-2)"><label class="input"><span class="faint">Message this worker…</span></label><button class="btn primary" style="height:var(--hit-min)">{{ICON:send:icon icon-sm}}Queue</button></div>
+    </div>
+  </section>
+</main>
+{{MORE}}
+</div>
+</body>
