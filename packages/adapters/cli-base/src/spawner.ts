@@ -198,3 +198,36 @@ export function fixtureSpawner(
     },
   };
 }
+
+export interface FixtureStep {
+  source: FixtureSource;
+  options?: FixtureOptions;
+}
+
+/**
+ * One fixture per spawn, in order: the first turn replays the first step, the
+ * second turn the second, and so on. Used for multi-turn cases such as resume.
+ * A spawn past the last step throws, which the base reports as `spawn`.
+ */
+export function fixtureSequence(steps: readonly FixtureStep[]): FixtureSpawner {
+  const calls: FixtureSpawnCall[] = [];
+  const children: FixtureChild[] = [];
+  const spawners = steps.map((step) => fixtureSpawner(step.source, step.options));
+  return {
+    calls,
+    children,
+    spawn(cmd, args, opts) {
+      const next = spawners[calls.length];
+      if (next === undefined) {
+        throw new Error(
+          `fixture sequence has ${steps.length} step(s); spawn ${calls.length + 1} has none`,
+        );
+      }
+      const child = next.spawn(cmd, args, opts);
+      const call = next.calls.at(-1);
+      if (call !== undefined) calls.push(call);
+      children.push(child);
+      return child;
+    },
+  };
+}

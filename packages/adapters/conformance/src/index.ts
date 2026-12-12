@@ -1,0 +1,20 @@
+/** Framework-free cases. Vitest registrations import `@rakuen/adapter-conformance/vitest`. */
+export {
+  CAPABILITY_GATED_CASES,
+  type CapabilityGatedCase,
+  type CaseOutcome,
+  CONFORMANCE_CASE_TITLES,
+  CONFORMANCE_CASES,
+  CONFORMANCE_MCP,
+  CONFORMANCE_PROMPTS,
+  type ConformanceCase,
+  type ConformanceRegistration,
+  type ConformanceSubject,
+  DEFAULT_CONFORMANCE_TIMEOUT_MS,
+  DEFAULT_CONFORMANCE_WORKSPACE,
+  runConformanceCase,
+  skipReason,
+  subjectOf,
+  turnProblems,
+  usageProblems,
+} from "./cases.js";

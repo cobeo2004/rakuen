@@ -9,6 +9,7 @@
     { "path": "packages/adapters/gemini" },
     { "path": "packages/adapters/opencode" },
     { "path": "packages/adapters/fake" },
+    { "path": "packages/adapters/conformance" },
     { "path": "packages/yard-mcp" },
     { "path": "packages/memory" },
     { "path": "packages/codegraph" },

@@ -65,7 +65,7 @@ export class GenericCliAdapter extends StreamJsonCliAdapter {
 
   protected buildArgv(req: StartTurnRequest, _ctx: TurnContext): string[] {
     if (req.prompt === "explode") throw new Error("bad request");
-    return [...this.argv];
+    return req.sessionId === undefined ? [...this.argv] : [...this.argv, "--resume", req.sessionId];
   }
 
   protected mapLine(json: JsonObject, ctx: TurnContext): LineMapping | null {

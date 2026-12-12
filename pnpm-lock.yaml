@@ -106,18 +106,36 @@ importers:
       '@rakuen/core':
         specifier: workspace:*
         version: link:../../core
+    devDependencies:
+      '@rakuen/adapter-conformance':
+        specifier: workspace:*
+        version: link:../conformance
 
   packages/adapters/cli-base:
     dependencies:
       '@rakuen/core':
         specifier: workspace:*
         version: link:../../core
+    devDependencies:
+      '@rakuen/adapter-conformance':
+        specifier: workspace:*
+        version: link:../conformance
 
   packages/adapters/codex:
     dependencies:
       '@rakuen/core':
         specifier: workspace:*
         version: link:../../core
+
+  packages/adapters/conformance:
+    dependencies:
+      '@rakuen/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)
 
   packages/adapters/cursor:
     dependencies:
@@ -130,6 +148,10 @@ importers:
       '@rakuen/core':
         specifier: workspace:*
         version: link:../../core
+    devDependencies:
+      '@rakuen/adapter-conformance':
+        specifier: workspace:*
+        version: link:../conformance
 
   packages/adapters/gemini:
     dependencies:

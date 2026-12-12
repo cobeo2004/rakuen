@@ -31,6 +31,8 @@ export {
   type FixtureSource,
   type FixtureSpawnCall,
   type FixtureSpawner,
+  type FixtureStep,
+  fixtureSequence,
   fixtureSpawner,
   nodeSpawner,
   SIGTERM_EXIT_CODE,

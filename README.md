@@ -10,6 +10,7 @@ This repository is the Phase 0 skeleton: the workspace layout, the ports in `pac
 - `apps/web` — React 19, Vite, Tailwind CSS v4, TanStack Query. Design tokens live in `apps/web/src/styles/tokens.css`.
 - `packages/core` — types and the ports: `Store`, `Bus`, `WorkspaceProvider`, `HarnessAdapter`, `ArtifactStore`, `AuthPolicy`
 - `packages/adapters/{claude,codex,cursor,gemini,opencode,fake}` — one adapter per harness; `fake` runs in tests
+- `packages/adapters/{cli-base,conformance}` — the shared stream-json CLI base, and the conformance suite every adapter registers with
 - `packages/workspaces/{docker,cua,cf-container,e2b}` — workspace providers
 - `packages/yard-mcp` — context-plane tool catalogue
 - `packages/{memory,codegraph,auth,store-pg,store-d1,bus-pg,bus-cf}` — stubs for the remaining ports
