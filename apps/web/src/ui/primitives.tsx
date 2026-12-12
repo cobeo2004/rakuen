@@ -187,6 +187,8 @@ export interface SegmentOption<T extends string> {
   id: T;
   label: string;
   disabledTitle?: string;
+  /** Shown after the label in mono; null renders "—" while loading. */
+  count?: number | null;
 }
 
 /** A radio group (fieldset + legend), as the workspace preset control does. */
@@ -219,6 +221,7 @@ export function Segmented<T extends string>({
             }}
           >
             {option.label}
+            {option.count !== undefined ? <b>{option.count ?? "—"}</b> : null}
           </button>
         );
       })}
@@ -302,12 +305,15 @@ export function Banner({
   children,
   onRetry,
 }: {
-  tone?: "error" | "warn";
+  tone?: "error" | "warn" | "info";
   children: ReactNode;
   onRetry?: () => void;
 }) {
   return (
-    <div className={`dash-banner ${tone === "warn" ? "warn" : ""}`} role="alert">
+    <div
+      className={`dash-banner ${tone === "error" ? "" : tone}`}
+      role={tone === "info" ? "status" : "alert"}
+    >
       <Icon name="alert" className="icon icon-sm" />
       <span className="grow">{children}</span>
       {onRetry ? (

@@ -1,12 +1,16 @@
 import { RouteScreen } from "../App";
 import { taskParent, treeParent } from "./describe";
 import {
+  validateEvidenceSearch,
   validateHomeSearch,
   validateMemorySearch,
+  validateProjectEvidenceSearch,
+  validateProjectTreesSearch,
   validateReviewSearch,
   validateSignInSearch,
   validateTaskSearch,
   validateTreeSearch,
+  validateTreesSearch,
 } from "./search";
 
 /**
@@ -37,6 +41,33 @@ export const overviewLeaf = {
 export const treeLeaf = {
   validateSearch: validateTreeSearch,
   staticData: { screen: "tree", parent: treeParent },
+  component: RouteScreen,
+} as const;
+
+/** The org's task trees (B-52): `/o/$org/trees` and the short `/trees`. */
+export const treesLeaf = {
+  validateSearch: validateTreesSearch,
+  staticData: { screen: "trees" },
+  component: RouteScreen,
+} as const;
+
+/** One project's task trees: the org list with the project filter locked. */
+export const projectTreesLeaf = {
+  validateSearch: validateProjectTreesSearch,
+  staticData: { screen: "trees" },
+  component: RouteScreen,
+} as const;
+
+/** The org's evidence index (B-52): `/o/$org/evidence` and the short `/evidence`. */
+export const evidenceLeaf = {
+  validateSearch: validateEvidenceSearch,
+  staticData: { screen: "evidence" },
+  component: RouteScreen,
+} as const;
+
+export const projectEvidenceLeaf = {
+  validateSearch: validateProjectEvidenceSearch,
+  staticData: { screen: "evidence" },
   component: RouteScreen,
 } as const;
 

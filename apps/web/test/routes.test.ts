@@ -37,6 +37,34 @@ async function open(href: string) {
   return { router, route: describeMatches(matches, location.pathname), location };
 }
 
+const trees = (over: Partial<Extract<Route, { name: "trees" }>> = {}): Route => ({
+  name: "trees",
+  org: O,
+  project: null,
+  status: "all",
+  needs: false,
+  projectFilter: null,
+  by: null,
+  q: null,
+  sort: "activity",
+  ...over,
+});
+
+const evidence = (over: Partial<Extract<Route, { name: "evidence" }>> = {}): Route => ({
+  name: "evidence",
+  org: O,
+  project: null,
+  kind: "all",
+  projectFilter: null,
+  pr: null,
+  task: null,
+  unmet: false,
+  stale: false,
+  q: null,
+  item: null,
+  ...over,
+});
+
 async function routeAt(pathname: string, search = ""): Promise<Route> {
   return (await open(`${pathname}${search}`)).route;
 }
@@ -121,6 +149,40 @@ describe("route table against TanStack Router", () => {
       "",
       { name: "settings", org: O, section: "recording-memory" },
     ],
+    ["/o/acme-labs/trees", "", trees()],
+    [
+      "/o/acme-labs/trees",
+      "?status=finished&needs=1&project=docs-site&by=me&q=otp&sort=usage",
+      trees({
+        status: "finished",
+        needs: true,
+        projectFilter: "docs-site",
+        by: "me",
+        q: "otp",
+        sort: "usage",
+      }),
+    ],
+    ["/o/acme-labs/trees", "?status=bogus&sort=bogus&by=you", trees()],
+    ["/o/acme-labs/p/rakuen/trees", "?project=docs-site", trees({ project: P })],
+    ["/trees", "", trees()],
+    ["/o/acme-labs/evidence", "", evidence()],
+    [
+      "/o/acme-labs/evidence",
+      "?kind=test-log&project=rakuen&pr=49&task=task-web&unmet=1&stale=1&q=otp&item=log_12",
+      evidence({
+        kind: "test-log",
+        projectFilter: P,
+        pr: "49",
+        task: "task-web",
+        unmet: true,
+        stale: true,
+        q: "otp",
+        item: "log_12",
+      }),
+    ],
+    ["/o/acme-labs/evidence", "?kind=bogus&unmet=yes", evidence()],
+    ["/o/acme-labs/p/rakuen/evidence", "?project=docs-site", evidence({ project: P })],
+    ["/evidence", "", evidence()],
     ["/nope", "", { name: "not-found", path: "/nope" }],
     ["/tasks", "", { name: "not-found", path: "/tasks" }],
     ["/tasks/a/b", "", { name: "not-found", path: "/tasks/a/b" }],
@@ -135,7 +197,8 @@ describe("route table against TanStack Router", () => {
   it("keeps the routes that were never there not found", async () => {
     for (const path of [
       "/o/acme-labs/p",
-      "/o/acme-labs/p/rakuen/trees",
+      "/o/acme-labs/p/rakuen/evidence/x",
+      "/o/acme-labs/trees/LIN-142",
       "/o/acme-labs/p/rakuen/review",
       "/o/acme-labs/p/rakuen/trees/LIN-142/x",
       "/o/acme-labs/p/rakuen/memory/review/x",
@@ -225,6 +288,8 @@ describe("route table against TanStack Router", () => {
     expect(navKeyFor(await routeAt("/memory", "?view=graph"))).toBe("graph");
     expect(navKeyFor(await routeAt("/memory", "?view=split"))).toBe("memory");
     expect(navKeyFor(await routeAt("/review"))).toBe("memory");
+    expect(navKeyFor(await routeAt("/o/acme-labs/trees"))).toBe("trees");
+    expect(navKeyFor(await routeAt("/o/acme-labs/p/rakuen/evidence"))).toBe("evidence");
     expect(navKeyFor(await routeAt("/nope"))).toBeNull();
   });
 });
@@ -467,11 +532,20 @@ describe("parent for Back (B-51)", () => {
     expect(await parentOf("/tasks/task-web", loading)).toBe("/o/acme-labs/p/rakuen");
   });
 
-  it("sends the live tree to the project overview until the trees list exists", async () => {
+  it("sends the live tree to its project's list of trees (B-52)", async () => {
     expect(await parentOf("/o/acme-labs/p/rakuen/trees/LIN-142?view=timeline")).toBe(
+      "/o/acme-labs/p/rakuen/trees",
+    );
+    expect(await parentOf("/trees/LIN-142")).toBe("/o/acme-labs/p/rakuen/trees");
+  });
+
+  it("sends the lists to the overview they belong to", async () => {
+    expect(await parentOf("/o/acme-labs/p/rakuen/trees?status=active")).toBe(
       "/o/acme-labs/p/rakuen",
     );
-    expect(await parentOf("/trees/LIN-142")).toBe("/o/acme-labs/p/rakuen");
+    expect(await parentOf("/o/acme-labs/p/rakuen/evidence")).toBe("/o/acme-labs/p/rakuen");
+    expect(await parentOf("/o/acme-labs/trees")).toBe("/o/acme-labs");
+    expect(await parentOf("/o/acme-labs/evidence?item=log_12")).toBe("/o/acme-labs");
   });
 
   it("uses the file-tree parent everywhere else", async () => {

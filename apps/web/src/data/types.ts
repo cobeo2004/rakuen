@@ -100,6 +100,8 @@ export type NeedsYouItem =
       text: string;
       detail: string;
       project: string;
+      /** The pull request waiting on approval; "View evidence" filters the evidence index to it. */
+      prNumber: number;
     }
   | { kind: "pause"; id: string; text: string }
   | { kind: "memory"; id: string; text: string; count: number };
@@ -324,5 +326,195 @@ export interface DashboardData {
   memory(project: string): Promise<MemoryData>;
   review(project: string, empty: boolean): Promise<ReviewData>;
   recordingSettings(org: string): Promise<RecordingSettings>;
+  /** The org's trees, or one project's (B-52). yardd: `GET /api/orgs/:org/trees`. */
+  trees(org: string, query: TreeListQuery): Promise<TreeList>;
+  /** Evidence grouped by pull request (B-52). yardd: `GET /api/orgs/:org/evidence`. */
+  evidence(org: string, query: EvidenceQuery): Promise<EvidenceIndex>;
+  /** Evidence the reader can see, or null. Resolves `?item=` when it is not on the loaded page. */
+  evidenceItem(
+    org: string,
+    id: string,
+    viewer: EvidenceQuery["viewer"],
+  ): Promise<EvidenceGroup | null>;
+  /** A signed link for "Copy link" and "Open full size", or null when none can be issued (example data). */
+  evidenceLink(id: string): Promise<EvidenceLink | null>;
+  /**
+   * Ask for a stale item to be captured again on the PR head (owner, admin, member).
+   * yardd: `POST /api/evidence/:id/recapture`; refuses a second request while one is pending.
+   */
+  recaptureEvidence(id: string, viewer: EvidenceQuery["viewer"]): Promise<EvidenceRecapture>;
+  /** Owners and admins only. yardd: `DELETE /api/evidence/:id` with `{ reason? }`; no undo. */
+  deleteEvidence(id: string, reason: string | null, viewer: EvidenceQuery["viewer"]): Promise<void>;
   events: TreeEventSource;
+}
+
+/* Task trees list and evidence index (B-52). */
+
+/** Where a tree came from: a Linear issue, a GitHub issue, or a task started in the dashboard. */
+export interface TreeSource {
+  kind: "linear" | "github" | "dashboard";
+  /** "LIN-142", "#212"; null for a dashboard task. */
+  key: string | null;
+}
+
+/** Bars in the Nodes cell. `review` is a running node with an open PR, as in the live tree. */
+export type NodeBucket =
+  | "running"
+  | "waiting"
+  | "review"
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "queued";
+
+export type PrState = "draft" | "open" | "review" | "merged";
+
+/** Real API spend and notional subscription usage, side by side (a tree mixes both). */
+export interface UsageTotal {
+  tokens: number;
+  api: number | null;
+  notional: number | null;
+}
+
+/** One row of the trees list. Field names follow the handoff's `TreeSummary`. */
+export interface TreeListItem {
+  treeKey: string;
+  rootTaskId: string;
+  project: string;
+  title: string;
+  source: TreeSource;
+  captainHarness: HarnessId;
+  status: TaskStatus;
+  /** "Running", "Needs input", "Needs approval", "Rate-limited", "In review", "Done", "Failed", "Cancelled". */
+  statusLabel: string;
+  /** Waiting on a person: a question or a merge approval. Rate-limited is waiting but not this. */
+  needsYou: boolean;
+  nodeCounts: Partial<Record<NodeBucket, number>>;
+  depth: number;
+  /** The tree's pull requests, the one whose state the row shows first. */
+  prs: { number: number; state: PrState }[];
+  /** The tree's acceptance criteria, null with no pull request. */
+  criteria: { met: number; total: number } | null;
+  usage: UsageTotal;
+  startedBy: { id: string; name: string };
+  startedAt: string;
+  updatedAt: string;
+  lastError: string | null;
+}
+
+export interface TreeListQuery {
+  /** The project a project-scoped list is locked to, or the org list's `?project=`. */
+  project: string | null;
+  status: "all" | "active" | "finished";
+  needs: boolean;
+  /** `?by=me`: the reader's user id. */
+  startedBy: string | null;
+  q: string | null;
+  sort: "activity" | "started" | "usage";
+  /** Opaque, from `nextCursor`. */
+  cursor: string | null;
+  /** The dev principal until sign-in exists; yardd reads the session instead. */
+  viewer: { role: Role; userId: string };
+}
+
+export interface TreeList {
+  items: TreeListItem[];
+  nextCursor: string | null;
+  /** Rows matching every filter, across all pages. */
+  total: number;
+  /** For the segmented control and the chip: every filter but the state and Needs you. */
+  counts: { all: number; active: number; finished: number; needsYou: number };
+  /** For the header: the reader's whole list, filters ignored. */
+  summary: {
+    running: number;
+    runningProjects: number;
+    needsYou: number;
+    last30Days: number;
+    lastFinishedAt: string | null;
+  };
+  /** Projects the reader can see, for the Project filter. */
+  projects: string[];
+}
+
+export type EvidenceKind = "screenshot" | "recording" | "test-log" | "coverage" | "trace" | "har";
+
+export interface EvidenceSummary {
+  id: string;
+  kind: EvidenceKind;
+  label: string;
+  taskId: string;
+  taskTitle: string;
+  taskHarness: HarnessId;
+  commitSha: string;
+  /** The commit is not the PR head. */
+  stale: boolean;
+  /** Commits between this evidence and the PR head, when stale. */
+  behind: number | null;
+  /** Criteria this item proves, and whether each is met. */
+  claims: { id: string; met: boolean }[];
+  createdAt: string;
+  createdBy: "worker" | "verifier" | "person";
+  sha256: string;
+  screenshot?: { width: number; height: number; format: string };
+  recording?: { durationSec: number; format: string };
+  testLog?: { passed: number; failed: number; pending: number; file: string };
+  /** Coverage, trace, HAR: the headline value and one line about it. */
+  other?: { headline: string; detail: string };
+  /** Which drawn placeholder stands in for the image in example data. */
+  sketch?: "form" | "form-error" | "doc" | "doc-error" | "phone";
+  /** Signed, short-lived; absent in example data and when the blob failed to load. */
+  thumbUrl?: string;
+  previewFailed?: boolean;
+  /** A pending re-capture request, so the button reads "Re-capture requested" after a reload. */
+  recapture?: EvidenceRecapture;
+}
+
+export interface EvidenceRecapture {
+  requestedAt: string;
+  /** User id. */
+  requestedBy: string;
+}
+
+export interface EvidenceGroup {
+  pr: { number: number; title: string; state: PrState; headSha: string; url: string } | null;
+  project: string;
+  treeKey: string;
+  treeTitle: string;
+  /** "LIN-142", "#212": the tree's source key, for the group caption. */
+  sourceKey: string;
+  criteria: { id: string; text: string; met: boolean }[];
+  items: EvidenceSummary[];
+}
+
+export interface EvidenceQuery {
+  project: string | null;
+  kind: "all" | "screenshot" | "recording" | "test-log" | "other";
+  pr: string | null;
+  task: string | null;
+  unmet: boolean;
+  stale: boolean;
+  q: string | null;
+  cursor: string | null;
+  viewer: { role: Role; userId: string };
+}
+
+export interface EvidenceIndex {
+  groups: EvidenceGroup[];
+  nextCursor: string | null;
+  counts: {
+    all: number;
+    screenshot: number;
+    recording: number;
+    testLog: number;
+    other: number;
+    unmetGroups: number;
+    stale: number;
+  };
+  projects: string[];
+}
+
+/** A signed link to one piece of evidence (yardd `POST /api/evidence/:id/link`). */
+export interface EvidenceLink {
+  url: string;
+  expiresAt: string;
 }

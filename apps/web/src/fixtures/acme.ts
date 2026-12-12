@@ -460,6 +460,7 @@ export function fixtureOverview(state: DemoState, project: string | null): Overv
           text: "Approve merge of PR #45 into main",
           detail: "docs-site · evidence 3/3 criteria · needs 2FA step-up",
           project: "docs-site",
+          prNumber: 45,
         },
         { kind: "memory", id: "ny-m", text: "4 memory notes are waiting for review", count: 4 },
       ];

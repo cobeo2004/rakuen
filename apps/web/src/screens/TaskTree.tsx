@@ -434,7 +434,7 @@ export function TreeScreen({
       crumbs={[
         { label: "Acme Labs", to: `/o/${org}` },
         { label: project, to: `/o/${org}/p/${project}` },
-        { label: "Task trees" },
+        { label: "Task trees", to: `/o/${org}/p/${project}/trees` },
         { label: snapshot?.treeKey ?? treeKey },
       ]}
     >

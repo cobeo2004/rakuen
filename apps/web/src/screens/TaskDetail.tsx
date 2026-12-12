@@ -331,13 +331,31 @@ function EvidenceThumb({ item }: { item: EvidenceItem }) {
   );
 }
 
-function EvidenceCard({ detail }: { detail: TaskDetail }) {
+function EvidenceCard({
+  detail,
+  org,
+  project,
+}: {
+  detail: TaskDetail;
+  org: string;
+  project: string;
+}) {
   return (
     <Card label="Evidence">
       <CardHead
         title="Evidence"
         icon="image"
-        right={<span className="text-mono-sm text-fg-tertiary">on {detail.commit}</span>}
+        right={
+          <span className="inline-flex items-center gap-2">
+            <span className="text-mono-sm text-fg-tertiary">on {detail.commit}</span>
+            <Link
+              to={`/o/${org}/p/${project}/evidence?task=${encodeURIComponent(detail.task.id)}`}
+              className="btn sm ghost"
+            >
+              See all
+            </Link>
+          </span>
+        }
       />
       {detail.evidence.length === 0 ? (
         <p className="p-4 text-body-sm text-fg-secondary">
@@ -553,7 +571,7 @@ export function TaskDetailScreen({
             </Card>
             <div className="flex min-w-0 flex-col gap-4">
               <PRCard pr={detail.pr} />
-              <EvidenceCard detail={detail} />
+              <EvidenceCard detail={detail} org={org} project={project} />
             </div>
           </div>
         </div>

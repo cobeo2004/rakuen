@@ -76,13 +76,22 @@ export function navigate(href: string, options: { replace?: boolean } = {}): voi
  * old value over. The hash is dropped, as before.
  */
 export function setQuery(key: string, value: string | null): void {
+  setQueries({ [key]: value });
+}
+
+/** `setQuery` for several keys in one history entry (a list's "Clear filters"). */
+export function setQueries(patch: Record<string, string | null>): void {
   const router = getAppRouter();
   const { href, searchStr } = router.latestLocation;
   const current = router.options.parseSearch(searchStr);
+  const next = { ...current };
+  for (const [key, value] of Object.entries(patch)) {
+    (next as Record<string, unknown>)[key] = value ?? undefined;
+  }
   void router.navigate({
     // The path as it stands in the URL (still encoded), like an href.
     to: href.split(/[?#]/, 1)[0] ?? "/",
-    search: { ...current, [key]: value ?? undefined },
+    search: next,
     replace: true,
     resetScroll: false,
   } as Parameters<typeof router.navigate>[0]);

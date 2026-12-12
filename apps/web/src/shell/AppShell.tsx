@@ -156,8 +156,6 @@ export function useNavEntries(org: string, project: string): NavEntry[] {
   const stats = overview.data?.stats;
   const memoryItem = overview.data?.needsYou.find((item) => item.kind === "memory");
   const reviewCount = memoryItem && memoryItem.kind === "memory" ? memoryItem.count : 0;
-  const latest =
-    overview.data?.projects.find((item) => item.slug === project)?.latestTree ?? "LIN-142";
   const base = `/o/${org}/p/${project}`;
   return [
     { key: "overview", label: "Overview", icon: "home", to: `/o/${org}` },
@@ -165,7 +163,7 @@ export function useNavEntries(org: string, project: string): NavEntry[] {
       key: "trees",
       label: "Task trees",
       icon: "tree",
-      to: `${base}/trees/${latest}`,
+      to: `/o/${org}/trees`,
       count: stats ? { value: stats.runningTrees, className: "" } : undefined,
     },
     {
@@ -180,8 +178,7 @@ export function useNavEntries(org: string, project: string): NavEntry[] {
       key: "evidence",
       label: "Evidence",
       icon: "image",
-      to: null,
-      disabledTitle: "Evidence browser: not designed yet",
+      to: `/o/${org}/evidence`,
     },
     {
       key: "memory",
@@ -274,11 +271,7 @@ function Sidebar({ org, project, activeKey }: { org: string; project: string; ac
       <p className="mt-4 px-2 text-micro uppercase text-fg-tertiary">Projects</p>
       <nav aria-label="Projects" className="flex flex-col gap-1">
         {(overview.data?.projects ?? []).map((item) => (
-          <Link
-            key={item.slug}
-            to={`/o/${org}/p/${item.slug}/trees/${item.latestTree ?? "LIN-142"}`}
-            className="nav-item"
-          >
+          <Link key={item.slug} to={`/o/${org}/p/${item.slug}/trees`} className="nav-item">
             <ToneDot tone={projectTone(item)} label={`${item.name}: ${projectTone(item)}`} />
             {item.name}
           </Link>

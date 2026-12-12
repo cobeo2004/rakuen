@@ -181,7 +181,7 @@ function NeedsYouRow({ item, viewer, org }: { item: NeedsYouItem; viewer: boolea
                 <Icon name="shield" className="icon icon-sm" />
                 Approve
               </button>
-              <Link to={`/tasks/task-web`} className="btn sm">
+              <Link to={`/o/${org}/evidence?pr=${item.prNumber}`} className="btn sm">
                 View evidence
               </Link>
             </div>

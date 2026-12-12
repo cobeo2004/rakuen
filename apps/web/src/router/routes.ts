@@ -21,6 +21,11 @@ export type MemoryView = "memory" | "graph" | "split";
 export type MemoryTab = "notes" | "decisions" | "recaps";
 export type MemoryFilter = "all" | "live" | "review" | "mine";
 export type Role = "owner" | "admin" | "member" | "viewer";
+/** Task trees list (B-52): which trees the segmented control shows. */
+export type TreeState = "all" | "active" | "finished";
+export type TreeSort = "activity" | "started" | "usage";
+/** Evidence index (B-52): `other` is coverage, trace and HAR. */
+export type EvidenceKindFilter = "all" | "screenshot" | "recording" | "test-log" | "other";
 
 export type Route =
   | { name: "legacy-pane"; pane: LegacyPane }
@@ -36,6 +41,31 @@ export type Route =
       mode: "view" | "control";
     }
   | { name: "workspace"; org: string; project: string; taskId: string }
+  | {
+      /** `project` is the route's own project (the list locked to it); `projectFilter` is `?project=` on the org list. */
+      name: "trees";
+      org: string;
+      project: string | null;
+      status: TreeState;
+      needs: boolean;
+      projectFilter: string | null;
+      by: "me" | null;
+      q: string | null;
+      sort: TreeSort;
+    }
+  | {
+      name: "evidence";
+      org: string;
+      project: string | null;
+      kind: EvidenceKindFilter;
+      projectFilter: string | null;
+      pr: string | null;
+      task: string | null;
+      unmet: boolean;
+      stale: boolean;
+      q: string | null;
+      item: string | null;
+    }
   | {
       name: "memory";
       org: string;
@@ -82,6 +112,9 @@ export const MEMORY_TABS = ["notes", "decisions", "recaps"] as const;
 export const FILTERS = ["all", "live", "review", "mine"] as const;
 export const STATES = ["running", "empty", "waiting", "pr"] as const;
 export const ROLES = ["owner", "admin", "member", "viewer"] as const;
+export const TREE_STATES = ["all", "active", "finished"] as const;
+export const TREE_SORTS = ["activity", "started", "usage"] as const;
+export const EVIDENCE_KINDS = ["all", "screenshot", "recording", "test-log", "other"] as const;
 
 export function parseGlobalQuery(search: string): GlobalQuery {
   const params = new URLSearchParams(search);
@@ -105,6 +138,11 @@ function enc(value: string): string {
   return encodeURIComponent(value);
 }
 
+/** The org's list (`/o/:org/trees`) or one project's (`/o/:org/p/:project/trees`). */
+export function listPath(org: string, project: string | null, list: "trees" | "evidence"): string {
+  return project ? `/o/${enc(org)}/p/${enc(project)}/${list}` : `/o/${enc(org)}/${list}`;
+}
+
 /** Canonical path (no query) for a route. */
 export function pathFor(route: Route): string {
   switch (route.name) {
@@ -118,6 +156,10 @@ export function pathFor(route: Route): string {
         : `/o/${enc(route.org)}`;
     case "tree":
       return `/o/${enc(route.org)}/p/${enc(route.project)}/trees/${enc(route.treeKey)}`;
+    case "trees":
+      return listPath(route.org, route.project, "trees");
+    case "evidence":
+      return listPath(route.org, route.project, "evidence");
     case "task":
       return `/o/${enc(route.org)}/p/${enc(route.project)}/tasks/${enc(route.taskId)}`;
     case "workspace":
@@ -166,10 +208,13 @@ export function navKeyFor(route: Route): NavKey {
   switch (route.name) {
     case "overview":
       return "overview";
+    case "trees":
     case "tree":
     case "task":
     case "workspace":
       return "trees";
+    case "evidence":
+      return "evidence";
     case "memory":
       return route.view === "graph" ? "graph" : "memory";
     case "review":

@@ -15,6 +15,8 @@
 
 import {
   type DemoState,
+  EVIDENCE_KINDS,
+  type EvidenceKindFilter,
   FILTERS,
   MEMORY_TABS,
   type MemoryFilter,
@@ -27,6 +29,10 @@ import {
   STEPS,
   TABS,
   type TaskTab,
+  TREE_SORTS,
+  TREE_STATES,
+  type TreeSort,
+  type TreeState,
   VIEWS,
 } from "./routes";
 
@@ -158,4 +164,67 @@ export interface ReviewSearch {
 
 export function validateReviewSearch(raw: Raw): ReviewSearch {
   return present(raw, { empty: oneOf(raw.empty, ["1"] as const) });
+}
+
+/**
+ * Task trees list (B-52). The handoff's tree-state key is `state`, but `state`
+ * is already the sticky fixture switch on every page (`?state=empty`), so the
+ * list uses `status`.
+ */
+export interface TreesSearch {
+  status?: TreeState | undefined;
+  needs?: "1" | undefined;
+  project?: string | undefined;
+  by?: "me" | undefined;
+  q?: string | undefined;
+  sort?: TreeSort | undefined;
+}
+
+export function validateTreesSearch(raw: Raw): TreesSearch {
+  return present(raw, {
+    status: oneOf(raw.status, TREE_STATES),
+    needs: oneOf(raw.needs, ["1"] as const),
+    project: text(raw.project),
+    by: oneOf(raw.by, ["me"] as const),
+    q: text(raw.q),
+    sort: oneOf(raw.sort, TREE_SORTS),
+  });
+}
+
+/**
+ * A project's list is the org list with the project locked, so `?project=` is
+ * dropped there. (TanStack keeps keys a validator leaves out, so it is set to
+ * `undefined` instead.)
+ */
+export function validateProjectTreesSearch(raw: Raw): TreesSearch {
+  return { ...validateTreesSearch(raw), ...("project" in raw ? { project: undefined } : {}) };
+}
+
+/** Evidence index (B-52). `item` is an evidence id, never a blob URL. */
+export interface EvidenceSearch {
+  kind?: EvidenceKindFilter | undefined;
+  project?: string | undefined;
+  pr?: string | undefined;
+  task?: string | undefined;
+  unmet?: "1" | undefined;
+  stale?: "1" | undefined;
+  q?: string | undefined;
+  item?: string | undefined;
+}
+
+export function validateEvidenceSearch(raw: Raw): EvidenceSearch {
+  return present(raw, {
+    kind: oneOf(raw.kind, EVIDENCE_KINDS),
+    project: text(raw.project),
+    pr: text(raw.pr),
+    task: text(raw.task),
+    unmet: oneOf(raw.unmet, ["1"] as const),
+    stale: oneOf(raw.stale, ["1"] as const),
+    q: text(raw.q),
+    item: text(raw.item),
+  });
+}
+
+export function validateProjectEvidenceSearch(raw: Raw): EvidenceSearch {
+  return { ...validateEvidenceSearch(raw), ...("project" in raw ? { project: undefined } : {}) };
 }
