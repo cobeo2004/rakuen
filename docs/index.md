@@ -17,6 +17,7 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
   - [0006 better-auth, multi-org from the start](adr/0006-better-auth.md)
   - [0007 Self-hosted and Cloudflare](adr/0007-self-hosted-and-cloudflare.md)
   - [0008 Kysely for the Postgres schema and store](adr/0008-kysely-for-postgres.md)
+  - [0009 TanStack Router with file-based routes](adr/0009-tanstack-router-file-routes.md)
 
 ## Harnesses
 
@@ -43,7 +44,7 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
 - [Harness adapters](areas/harness-adapters.md)
 - [Workspaces](areas/workspaces.md)
 - [yard-mcp, memory, and the code graph](areas/yard-mcp.md)
-- [Web](areas/web.md). Routed dashboard screens (sign-in, overview, task tree, task detail, memory and code graph, memory review, settings) on fake data, plus the task workspace.
+- [Web](areas/web.md). Routed dashboard screens (TanStack Router, file-based routes) (sign-in, overview, task tree, task detail, memory and code graph, memory review, settings) on fake data, plus the task workspace.
 - [Auth](areas/auth.md)
 - [Deployment](areas/deployment.md)
 

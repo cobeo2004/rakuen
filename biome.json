@@ -12,7 +12,8 @@
       "!docs/plan",
       "!docs/harnesses/cli-matrix.md",
       "!docs/design",
-      "!apps/web/public/harness"
+      "!apps/web/public/harness",
+      "!apps/web/src/routeTree.gen.ts"
     ]
   },
   "formatter": {
