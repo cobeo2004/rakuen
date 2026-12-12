@@ -16,11 +16,15 @@ export {
   stripApiKeys,
 } from "./env.js";
 export {
+  DEFAULT_MAX_LINE_CHARS,
   type JsonLine,
   type JsonObject,
+  type OversizedLine,
   parseJsonLine,
+  type ReadLinesOptions,
   readJsonLines,
   readLines,
+  scanLines,
 } from "./lines.js";
 export {
   type ChildExit,

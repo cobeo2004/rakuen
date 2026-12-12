@@ -22,12 +22,17 @@ export interface SpawnOptions {
   cwd: string;
   /** The complete child environment. Nothing is inherited from the parent process. */
   env: Readonly<Record<string, string>>;
+  /**
+   * Text written to the child's stdin, which is then closed. Used to keep the
+   * prompt off the host argv, where `ps` shows it. Unset: stdin is empty.
+   */
+  stdin?: string;
 }
 
 /**
  * The seam between an adapter and the place its CLI runs. Today that is a
  * local process (`nodeSpawner`) or a replayed fixture (`fixtureSpawner`).
- * Docker-exec streaming (B-11) plugs in here as another implementation.
+ * yardd adapts `DockerWorkspaceProvider.spawnExec` into one for `yard run` (B-13).
  */
 export interface Spawner {
   spawn(cmd: string, args: readonly string[], opts: SpawnOptions): ChildHandle;
@@ -39,8 +44,12 @@ export const nodeSpawner: Spawner = {
     const child = spawnChild(cmd, [...args], {
       cwd: opts.cwd,
       env: { ...opts.env },
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
     });
+    // Stdin is a pipe either way: closed at once (empty) or after the input.
+    // A CLI that exits without reading stdin makes the write fail with EPIPE.
+    child.stdin.on("error", () => {});
+    child.stdin.end(opts.stdin);
     const exited = new Promise<ChildExit>((resolve) => {
       let settled = false;
       child.once("error", (error) => {
@@ -138,7 +147,15 @@ export function fixtureSpawner(
     calls,
     children,
     spawn(cmd, args, opts) {
-      calls.push({ cmd, args: [...args], opts: { cwd: opts.cwd, env: { ...opts.env } } });
+      calls.push({
+        cmd,
+        args: [...args],
+        opts: {
+          cwd: opts.cwd,
+          env: { ...opts.env },
+          ...(opts.stdin === undefined ? {} : { stdin: opts.stdin }),
+        },
+      });
       const chunks = fixtureChunks(source, options.chunkSize);
       const kills: string[] = [];
       let killed = false;

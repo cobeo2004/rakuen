@@ -1,3 +1,4 @@
+import { Outlet } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { DashboardDataProvider, useTaskDetail } from "./data/DashboardData";
 import { fakeDashboardData } from "./data/fake";
@@ -82,14 +83,27 @@ function Screen({ route }: { route: Route }) {
   }
 }
 
-export function App() {
-  const { route, search } = useLocationState();
+/** Root route component: one fake data source per fixture state, then the matched page. */
+export function RootLayout() {
+  const { search } = useLocationState();
   const state = parseGlobalQuery(search).state;
   // One fake source per fixture state. A yardd-backed DashboardData replaces this later.
   const data = useMemo(() => fakeDashboardData(state), [state]);
   return (
     <DashboardDataProvider data={data}>
-      <Screen route={route} />
+      <Outlet />
     </DashboardDataProvider>
   );
+}
+
+/** Leaf route component: the screen for the matched route (see `router/leaves.ts`). */
+export function RouteScreen() {
+  const { route } = useLocationState();
+  return <Screen route={route} />;
+}
+
+/** Root `notFoundComponent`: any path no file route matches. */
+export function NotFoundRoute() {
+  const { pathname } = useLocationState();
+  return <NotFoundScreen path={pathname} />;
 }

@@ -46,12 +46,14 @@ The base owns the rest:
 
 ### Spawner seam
 
-`Spawner.spawn(cmd, args, { cwd, env })` returns a `ChildHandle` (`stdout` / `stderr` async iterables, `exited`, `kill`). `cwd` is `ws.cwd`.
+`Spawner.spawn(cmd, args, { cwd, env, stdin })` returns a `ChildHandle` (`stdout` / `stderr` async iterables, `exited`, `kill`). `cwd` is `ws.cwd`. `stdin`, when set, is written to the child's stdin and closed; it comes from the adapter's `buildStdin(req)` (default none).
 
-- `nodeSpawner` runs a local child process with exactly the env it was given. It is the default.
+- `nodeSpawner` runs a local child process with exactly the env it was given. It is the default. Its stdin is an empty pipe unless `stdin` is set.
 - `fixtureSpawner` replays a JSONL file, an array of lines, or raw chunks, with an exit code, a per-chunk delay, `chunkSize` re-cutting (to split lines across chunks), stderr lines, and `holdOpen`. `kill` ends the replay with signal SIGTERM and code 143. Later adapters use it for offline tests.
 - `fixtureSequence(steps)` replays one fixture per spawn, in order, for multi-turn cases such as resume. A spawn past the last step fails the turn with reason `spawn`.
-- Docker-exec streaming (B-11) is not built. It plugs in here as another `Spawner`.
+- Docker-exec streaming is `DockerWorkspaceProvider.spawnExec`. yardd's `dockerSpawner(provider, ws)` wraps it as a `Spawner` (`stdin` becomes `input`, sent through `docker exec -i`), and `yard run` builds `ClaudeCodeAdapter` with it, `hostEnv: {}`, and `promptVia: "stdin"`, so nothing from the host shell reaches the container and the prompt is not on the host argv.
+
+**Line cap.** `readLines`, `readJsonLines`, and `scanLines` take `maxLineChars` (default `DEFAULT_MAX_LINE_CHARS`, 4 Mi UTF-16 units). A longer line is reported once (`scanLines` yields `{ oversized: true, head }`, `readJsonLines` an `invalid` line with the first 200 characters) and the rest of it is dropped up to its newline, so a CLI that prints megabytes without a newline cannot run the reader out of memory. The stream itself has no byte cap; stderr keeps only a 2,000-character tail.
 
 ### Env rule
 
@@ -59,11 +61,11 @@ Hard rule 6 and the [auth design](../harnesses/auth.md). The child env is `req.e
 
 Adapters default to `auth: "subscription"`. In that mode `stripApiKeys` removes `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `CURSOR_API_KEY`, `GROK_BUILD_API_KEY`, and any other `*_API_KEY`, from either side. With `auth: "api-key"`, a key in `req.env` reaches the child; a host key never does, because it is not on the allowlist. Env values are never logged. The `--mcp-config` argument can carry an MCP server's `env`, so do not log argv either.
 
-Known limitation: argv is visible to other local users through `ps` and `/proc/<pid>/cmdline`. Claude's `--mcp-config` is passed inline, so an MCP server `env` (for example a yard-mcp token) in `req.mcp` is exposed that way on a shared host. Until B-11 moves execution into the container, run workers on a single-user host or keep tokens out of MCP `env`. The fix is a 0600 config file passed by path, which the matrix says `--mcp-config` accepts.
+Known limitation: argv is visible to other local users through `ps` and `/proc/<pid>/cmdline`. With `promptVia: "stdin"` the prompt stays off it, but Claude's `--mcp-config` is still passed inline (also on the host `docker exec` argv), so an MCP server `env` (for example a yard-mcp token) in `req.mcp` is exposed that way on a shared host. Until B-11 moves execution into the container, run workers on a single-user host or keep tokens out of MCP `env`. The fix is a 0600 config file passed by path, which the matrix says `--mcp-config` accepts.
 
 ## Claude Code adapter
 
-`ClaudeCodeAdapter` (backlog B-12) takes `ClaudeCodeAdapterOptions`: `spawner` (default `nodeSpawner`), `auth`, `hostEnv`, `permissionMode`, `allowedTools`, `newSessionId`. Argv, per the [CLI matrix §2](../harnesses/cli-matrix.md):
+`ClaudeCodeAdapter` (backlog B-12) takes `ClaudeCodeAdapterOptions`: `spawner` (default `nodeSpawner`), `auth`, `hostEnv`, `permissionMode`, `allowedTools`, `newSessionId`, `promptVia` (`argv` by default; `stdin` writes the prompt to the CLI's stdin and drops `-- <prompt>`, since `claude -p` reads the prompt from stdin when none is given). Argv, per the [CLI matrix §2](../harnesses/cli-matrix.md):
 
 ```sh
 claude -p --output-format stream-json --verbose \
@@ -96,7 +98,7 @@ Line mapping:
 
 `usage()` reads the `result` line: `usage.input_tokens` / `output_tokens` (or the `modelUsage` sum when `usage` is missing), `total_cost_usd`, and the model with the most output tokens in `modelUsage` (else the init model).
 
-Fixtures are hand-written under `packages/adapters/claude/test/fixtures/` with placeholder session ids. The conformance suite runs against these fixtures (see below). Not done here: the live turn inside `yard-ws` (it needs a key or a subscription token; B-12's live criterion stays open), mid-turn `steer`, and Docker streaming (B-11).
+Fixtures are hand-written under `packages/adapters/claude/test/fixtures/` with placeholder session ids. The conformance suite runs against these fixtures (see below). Not done here: the live turn inside `yard-ws` (it needs a key or a subscription token; B-12's live criterion stays open), and mid-turn `steer`.
 
 CI does not call the real CLIs. See ADR 0003. One base test spawns a tiny `node -e` child to prove kill and exit handling; no test spawns a harness binary.
 
@@ -145,4 +147,4 @@ A registration can also set `unsupported` (reasons, only for the capability-gate
 
 Fixtures for Claude Code's cases include `interrupt.jsonl` (init and partial output, held open until killed), `spawn-subtasks.jsonl`, and `resume-first-session.jsonl`.
 
-Not built yet: the live entry that runs the same cases against a real CLI inside `yard-ws` and skips a harness whose key is unset (B-05's third criterion). It waits on the `yard-ws` image (B-02), Docker-exec streaming (B-11), and real-harness conformance on a self-hosted runner (B-43); how that run gets credentials follows the [auth design](../harnesses/auth.md). CI never calls a live harness.
+Not built yet: the live entry that runs the same cases against a real CLI inside `yard-ws` and skips a harness whose key is unset (B-05's third criterion). It waits on the `yard-ws` image (B-02) and real-harness conformance on a self-hosted runner (B-43); how that run gets credentials follows the [auth design](../harnesses/auth.md). CI never calls a live harness.

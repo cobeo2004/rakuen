@@ -126,6 +126,11 @@ export abstract class StreamJsonCliAdapter implements HarnessAdapter {
   /** Per-harness usage mapper. Return `null` when the line carries no usage. The last hit wins. */
   protected abstract mapUsage(json: JsonObject): Usage | null;
 
+  /** Text for the child's stdin, such as the prompt. Default: none (stdin stays empty). */
+  protected buildStdin(_req: StartTurnRequest): string | undefined {
+    return undefined;
+  }
+
   /** The child env. The default follows the env rule; override only to add to `allow`. */
   protected buildEnv(req: StartTurnRequest): Record<string, string> {
     return this.childEnv(req);
@@ -186,7 +191,12 @@ export abstract class StreamJsonCliAdapter implements HarnessAdapter {
 
     let child: ChildHandle;
     try {
-      child = this.spawner.spawn(this.command, argv, { cwd: ws.cwd, env });
+      const stdin = this.buildStdin(req);
+      child = this.spawner.spawn(this.command, argv, {
+        cwd: ws.cwd,
+        env,
+        ...(stdin === undefined ? {} : { stdin }),
+      });
     } catch (error) {
       finish("failed");
       yield event("turn.started", startedPayload());
