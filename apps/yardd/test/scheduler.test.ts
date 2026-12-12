@@ -45,9 +45,9 @@ function newTask(id: string): NewTask {
   };
 }
 
-async function waitFor(check: () => boolean, ms = 2000): Promise<void> {
+async function waitFor(check: () => boolean | Promise<boolean>, ms = 2000): Promise<void> {
   const deadline = Date.now() + ms;
-  while (!check()) {
+  while (!(await check())) {
     if (Date.now() > deadline) throw new Error("timed out");
     await new Promise((r) => setTimeout(r, 5));
   }
@@ -114,8 +114,12 @@ describe("SchedulerWorker", () => {
     await worker.stop();
     expect(seen).toEqual(["a", "boom", "c"]);
     expect(errors).toEqual(["boom"]);
-    // A throwing handler leaves the task failed, not running.
-    expect([...scheduler.finished]).toEqual([["boom", "failed"]]);
+    // A throwing handler leaves the task failed, not running; the others succeed.
+    expect([...scheduler.finished]).toEqual([
+      ["a", "succeeded"],
+      ["boom", "failed"],
+      ["c", "succeeded"],
+    ]);
   });
 
   it("picks up a task enqueued while idle, and stop() ends the loop", async () => {
@@ -200,7 +204,7 @@ describe("SchedulerWorker with a store", () => {
     expect((await store.getTask(taskId("crash")))?.status).toBe("failed");
   });
 
-  it("reports a finish() failure too, and keeps going", async () => {
+  it("reports every failed finish() try, retries, and keeps going", async () => {
     const scheduler = new InMemoryScheduler();
     await scheduler.enqueue(newTask("x"));
     await scheduler.enqueue(newTask("y"));
@@ -215,12 +219,25 @@ describe("SchedulerWorker with a store", () => {
         seen.push(task.id);
         if (task.id === "x") throw new Error("handler failed");
       },
-      { idleMs: 5, onError: (err) => errors.push((err as Error).message) },
+      {
+        idleMs: 5,
+        finishAttempts: 3,
+        finishRetryMs: 1,
+        onError: (err) => errors.push((err as Error).message),
+      },
     );
     worker.start();
     await waitFor(() => seen.length === 2);
     await worker.stop();
-    expect(errors).toEqual(["handler failed", "finish failed"]);
+    expect(errors).toEqual([
+      "handler failed",
+      "finish failed",
+      "finish failed",
+      "finish failed",
+      "finish failed",
+      "finish failed",
+      "finish failed",
+    ]);
   });
 });
 
@@ -293,12 +310,17 @@ describe("schedulerFromEnv", () => {
 
 /** A scheduler whose renewals and sweeps a test scripts. */
 class ScriptedScheduler implements Scheduler {
-  readonly leaseMs = 30;
+  leaseMs = 30;
   readonly queue: Task[] = [];
   renewals = 0;
   /** Renewals answer true until this many have happened. */
   holdFor = Number.POSITIVE_INFINITY;
   renewError: Error | null = null;
+  /** With `renewError`, only the first this many renewals throw. */
+  failRenewals = Number.POSITIVE_INFINITY;
+  /** The first this many `finish` calls throw. */
+  failFinishes = 0;
+  finishCalls = 0;
   readonly finished: Array<[TaskId, FinishedTaskStatus]> = [];
   sweeps: Array<ReclaimedTasks | Error> = [];
   sweepCalls = 0;
@@ -316,11 +338,13 @@ class ScriptedScheduler implements Scheduler {
 
   async renew(_id: TaskId): Promise<boolean> {
     this.renewals++;
-    if (this.renewError) throw this.renewError;
+    if (this.renewError && this.renewals <= this.failRenewals) throw this.renewError;
     return this.renewals <= this.holdFor;
   }
 
   async finish(id: TaskId, status: FinishedTaskStatus): Promise<boolean> {
+    this.finishCalls++;
+    if (this.finishCalls <= this.failFinishes) throw new Error("finish blip");
     this.finished.push([id, status]);
     return true;
   }
@@ -408,25 +432,101 @@ describe("SchedulerWorker leases (B-50)", () => {
     expect(scheduler.finished).toEqual([]);
   });
 
-  it("reports a renewal that throws and keeps the turn going", async () => {
+  it("reports a renewal that throws and keeps the turn while a later one lands", async () => {
     const scheduler = new ScriptedScheduler();
-    scheduler.renewError = new Error("db down");
+    scheduler.leaseMs = 60; // safety deadline 54ms; renewals every 10ms
+    scheduler.renewError = new Error("db blip");
+    scheduler.failRenewals = 2;
     await scheduler.enqueue(newTask("flaky-db"));
     const errors: string[] = [];
     let aborted = false;
     const worker = new SchedulerWorker(
       scheduler,
       async (_task, { signal }) => {
-        await waitFor(() => scheduler.renewals >= 2);
+        await new Promise((r) => setTimeout(r, 150));
         aborted = signal.aborted;
       },
       { idleMs: 5, renewEveryMs: 10, onError: (err) => errors.push((err as Error).message) },
     );
     worker.start();
-    await waitFor(() => scheduler.queue.length === 0 && errors.length >= 2);
+    await waitFor(() => scheduler.finished.length === 1);
     await worker.stop();
     expect(aborted).toBe(false);
-    expect(errors.every((m) => m === "db down")).toBe(true);
+    expect(errors).toEqual(["db blip", "db blip"]);
+    expect(scheduler.finished).toEqual([["flaky-db", "succeeded"]]);
+  });
+
+  it("stops the turn before the lease lapses when no renewal lands", async () => {
+    const scheduler = new ScriptedScheduler();
+    scheduler.leaseMs = 100; // stop at 90ms
+    scheduler.renewError = new Error("db down");
+    await scheduler.enqueue(newTask("cut-off"));
+    const lost: Array<[string, string]> = [];
+    let claimedAt = 0;
+    let abortedAfter = -1;
+    let reason: unknown;
+    const worker = new SchedulerWorker(
+      scheduler,
+      (_task, { signal }) =>
+        new Promise<void>((_resolve, reject) => {
+          claimedAt = performance.now();
+          signal.addEventListener("abort", () => {
+            abortedAfter = performance.now() - claimedAt;
+            reason = signal.reason;
+            reject(new Error("turn stopped"));
+          });
+        }),
+      {
+        idleMs: 5,
+        renewEveryMs: 20,
+        onError: () => {},
+        onLeaseLost: (task, why) => lost.push([task.id, why]),
+      },
+    );
+    worker.start();
+    await waitFor(() => lost.length === 1);
+    await worker.stop();
+    expect(lost).toEqual([["cut-off", "expired"]]);
+    expect(String(reason)).toContain("no renewal confirmed for 90ms");
+    expect(abortedAfter).toBeGreaterThanOrEqual(80);
+    expect(abortedAfter).toBeLessThan(100);
+    // It may no longer hold the task, so it records nothing.
+    expect(scheduler.finished).toEqual([]);
+  });
+
+  it("finishes a task the handler left running, retrying a finish that throws", async () => {
+    const scheduler = new ScriptedScheduler();
+    scheduler.failFinishes = 2;
+    await scheduler.enqueue(newTask("forgot"));
+    const errors: string[] = [];
+    const worker = new SchedulerWorker(scheduler, async () => {}, {
+      idleMs: 5,
+      finishRetryMs: 1,
+      onError: (err) => errors.push((err as Error).message),
+    });
+    worker.start();
+    await waitFor(() => scheduler.finished.length === 1);
+    await worker.stop();
+    expect(scheduler.finishCalls).toBe(3);
+    expect(errors).toEqual(["finish blip", "finish blip"]);
+    expect(scheduler.finished).toEqual([["forgot", "succeeded"]]);
+  });
+
+  it("keeps a status the handler set itself", async () => {
+    const store = new MemoryStore();
+    const scheduler = new StoreScheduler(store, { workerId: "w" });
+    await scheduler.enqueue(newTask("own"));
+    const worker = new SchedulerWorker(
+      scheduler,
+      async (task) => {
+        await scheduler.finish(task.id, "cancelled");
+      },
+      { idleMs: 5 },
+    );
+    worker.start();
+    await waitFor(async () => (await store.getTask(taskId("own")))?.status === "cancelled");
+    await worker.stop();
+    expect((await store.getTask(taskId("own")))?.status).toBe("cancelled");
   });
 
   it("InMemoryScheduler renews a claimed task until it finishes", async () => {
@@ -554,11 +654,42 @@ describe("lease settings from the env (B-50)", () => {
     }
   });
 
-  it("throws on a value that is not a whole number of at least 1", () => {
-    for (const bad of ["0", "-5", "1.5", "five"]) {
+  it("throws on a value that is not plain digits", () => {
+    for (const bad of ["0", "-5", "1.5", "five", "1e3", "0x10", "+5", "5 5", "Infinity"]) {
       expect(() => leaseSettingsFromEnv({ YARDD_TASK_MAX_ATTEMPTS: bad })).toThrow(
-        /YARDD_TASK_MAX_ATTEMPTS must be a whole number >= 1/,
+        /YARDD_TASK_MAX_ATTEMPTS must be a whole number from 1 to 1000/,
       );
     }
+    expect(leaseSettingsFromEnv({ YARDD_TASK_MAX_ATTEMPTS: " 7 " }).maxAttempts).toBe(7);
+  });
+
+  it("bounds the lease to 1s through 24h and the sweep to 1s through the lease", () => {
+    for (const bad of ["999", "86400001", "2147483648", "99999999999999999"]) {
+      expect(() => leaseSettingsFromEnv({ YARDD_TASK_LEASE_MS: bad })).toThrow(
+        /YARDD_TASK_LEASE_MS must be a whole number from 1000 to 86400000/,
+      );
+    }
+    expect(leaseSettingsFromEnv({ YARDD_TASK_LEASE_MS: "86400000" }).leaseMs).toBe(86_400_000);
+    expect(() =>
+      leaseSettingsFromEnv({ YARDD_TASK_LEASE_MS: "60000", YARDD_LEASE_SWEEP_MS: "60001" }),
+    ).toThrow(/YARDD_LEASE_SWEEP_MS must be a whole number from 1000 to 60000/);
+    expect(() => leaseSettingsFromEnv({ YARDD_LEASE_SWEEP_MS: "999" })).toThrow(
+      /YARDD_LEASE_SWEEP_MS/,
+    );
+    expect(() => leaseSettingsFromEnv({ YARDD_TASK_MAX_ATTEMPTS: "1001" })).toThrow(
+      /YARDD_TASK_MAX_ATTEMPTS/,
+    );
+    // A lease shorter than the default sweep pulls the default sweep down to it.
+    expect(leaseSettingsFromEnv({ YARDD_TASK_LEASE_MS: "10000" })).toEqual({
+      leaseMs: 10_000,
+      maxAttempts: 3,
+      sweepEveryMs: 10_000,
+    });
+  });
+
+  it("StoreScheduler refuses a lease past the timer limit", () => {
+    expect(() => new StoreScheduler(new MemoryStore(), { leaseMs: 2_147_483_648 })).toThrow(
+      /leaseMs 2147483648 must be a whole number from 1 to 2147483647/,
+    );
   });
 });

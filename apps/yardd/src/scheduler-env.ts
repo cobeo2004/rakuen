@@ -9,30 +9,73 @@ import {
 
 /** Lease settings (B-50), from the env or the defaults. */
 export interface LeaseSettings {
-  /** `YARDD_TASK_LEASE_MS`, default 300000 (5 minutes). */
+  /** `YARDD_TASK_LEASE_MS`, default 300000 (5 minutes), 1000 to 86400000 (24 hours). */
   leaseMs: number;
-  /** `YARDD_TASK_MAX_ATTEMPTS`, default 3. */
+  /** `YARDD_TASK_MAX_ATTEMPTS`, default 3, 1 to 1000. */
   maxAttempts: number;
-  /** `YARDD_LEASE_SWEEP_MS`, default 30000. */
+  /** `YARDD_LEASE_SWEEP_MS`, default 30000 (or the lease if shorter), 1000 to the lease. */
   sweepEveryMs: number;
 }
 
-function positiveInt(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+/** Shortest lease the env accepts: 1 second. */
+export const MIN_LEASE_MS = 1_000;
+/** Longest lease the env accepts: 24 hours, well under the 2^31-1 ms timer limit. */
+export const MAX_LEASE_MS = 86_400_000;
+/** Most attempts the env accepts. */
+export const MAX_TASK_ATTEMPTS = 1_000;
+/** Shortest sweep period the env accepts: 1 second. */
+export const MIN_LEASE_SWEEP_MS = 1_000;
+
+/** Plain decimal digits only: no sign, exponent, hex, fraction or spaces inside. */
+function boundedInt(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
   const raw = env[name];
   if (raw === undefined || raw.trim() === "") return fallback;
-  const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value < 1) {
-    throw new RangeError(`${name} must be a whole number >= 1, got ${JSON.stringify(raw)}`);
+  const text = raw.trim();
+  const value = /^\d{1,16}$/.test(text) ? Number(text) : Number.NaN;
+  if (!Number.isSafeInteger(value) || value < min || value > max) {
+    throw new RangeError(
+      `${name} must be a whole number from ${min} to ${max}, got ${JSON.stringify(raw)}`,
+    );
   }
   return value;
 }
 
-/** Read the B-50 lease settings. Throws on a value that is not a whole number >= 1. */
+/**
+ * Read the B-50 lease settings. Throws on a value that is not plain decimal
+ * digits or is out of range: lease 1s to 24h, attempts 1 to 1000, sweep 1s up
+ * to the lease (a sweep slower than the lease would leave lapsed tasks
+ * stranded for longer than a lease).
+ */
 export function leaseSettingsFromEnv(env: NodeJS.ProcessEnv): LeaseSettings {
+  const leaseMs = boundedInt(
+    env,
+    "YARDD_TASK_LEASE_MS",
+    DEFAULT_TASK_LEASE_MS,
+    MIN_LEASE_MS,
+    MAX_LEASE_MS,
+  );
   return {
-    leaseMs: positiveInt(env, "YARDD_TASK_LEASE_MS", DEFAULT_TASK_LEASE_MS),
-    maxAttempts: positiveInt(env, "YARDD_TASK_MAX_ATTEMPTS", DEFAULT_TASK_MAX_ATTEMPTS),
-    sweepEveryMs: positiveInt(env, "YARDD_LEASE_SWEEP_MS", DEFAULT_LEASE_SWEEP_MS),
+    leaseMs,
+    maxAttempts: boundedInt(
+      env,
+      "YARDD_TASK_MAX_ATTEMPTS",
+      DEFAULT_TASK_MAX_ATTEMPTS,
+      1,
+      MAX_TASK_ATTEMPTS,
+    ),
+    sweepEveryMs: boundedInt(
+      env,
+      "YARDD_LEASE_SWEEP_MS",
+      Math.min(DEFAULT_LEASE_SWEEP_MS, leaseMs),
+      MIN_LEASE_SWEEP_MS,
+      leaseMs,
+    ),
   };
 }
 

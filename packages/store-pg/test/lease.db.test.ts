@@ -9,7 +9,7 @@ import {
 } from "@rakuen/core";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createMigrator, MIGRATIONS, PgStore } from "../src/index.js";
+import { createMigrator, MIGRATIONS, PgStore, RECLAIM_SEQ_RETRIES } from "../src/index.js";
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -309,6 +309,117 @@ describe.skipIf(!url)("PgStore task leases (B-50) against Postgres", () => {
     await lapse("quiet");
     expect((await store.reclaimExpiredTasks({ maxAttempts: 1 })).failed).toEqual(["quiet"]);
     expect((await store.listEvents(taskId("quiet"))).map((e) => e.seq)).toEqual([0]);
+  });
+
+  async function raceTask(id: string): Promise<void> {
+    await store.insertTask(root(id));
+    await store.appendEvent({
+      id: `${id}-e0`,
+      taskId: taskId(id),
+      rootId: taskId(id),
+      projectId: project,
+      seq: 0,
+      type: "turn.started",
+      ts: new Date().toISOString(),
+      payload: {},
+    });
+    await store.claimNextTask({ claimedBy: "dead", leaseMs: 60_000 });
+    await lapse(id);
+  }
+
+  it("a sweep skips a task whose event a writer has not committed, then takes the next seq", async () => {
+    await raceTask("busy");
+    const writer = await pool().connect();
+    try {
+      await writer.query("BEGIN");
+      await writer.query(
+        `INSERT INTO event (id, task_id, root_id, project_id, seq, type, ts, payload)
+         VALUES ('busy-e1', 'busy', 'busy', $1, 1, 'turn.output', now(), '{}'::jsonb)`,
+        [project],
+      );
+      // The writer's foreign key check holds a key-share lock on the task row,
+      // so the sweep's FOR UPDATE SKIP LOCKED passes over it instead of racing.
+      expect(await store.reclaimExpiredTasks({ maxAttempts: 1 })).toEqual({
+        requeued: [],
+        failed: [],
+      });
+      await writer.query("COMMIT");
+    } finally {
+      writer.release();
+    }
+    expect(await store.reclaimExpiredTasks({ maxAttempts: 1 })).toEqual({
+      requeued: [],
+      failed: ["busy"],
+    });
+    const events = await store.listEvents(taskId("busy"));
+    expect(events.map((e) => [e.seq, e.type])).toEqual([
+      [0, "turn.started"],
+      [1, "turn.output"],
+      [2, "status"],
+    ]);
+  });
+
+  /**
+   * A store whose first `failures` sweep statements fail with `error` before
+   * reaching Postgres. Stands in for a writer that commits seq max+1 after the
+   * sweep's snapshot, a window too narrow to hit on purpose.
+   */
+  function storeFailingSweeps(
+    failures: number,
+    error: object,
+  ): { store: PgStore; tries: () => number } {
+    const p = pool();
+    let tries = 0;
+    const connect = p.connect.bind(p) as () => Promise<pg.PoolClient>;
+    const patched = new WeakSet<pg.PoolClient>();
+    (p as unknown as { connect: () => Promise<pg.PoolClient> }).connect = async () => {
+      const client = await connect();
+      if (!patched.has(client)) {
+        patched.add(client);
+        const query = client.query.bind(client) as (...args: unknown[]) => Promise<unknown>;
+        (client as unknown as { query: (...args: unknown[]) => Promise<unknown> }).query = (
+          ...args: unknown[]
+        ) => {
+          const text = typeof args[0] === "string" ? args[0] : "";
+          if (text.includes("'lease-expired:'")) {
+            tries++;
+            if (tries <= failures) return Promise.reject(Object.assign(new Error("dup"), error));
+          }
+          return query(...args);
+        };
+      }
+      return client;
+    };
+    return { store: new PgStore(p), tries: () => tries };
+  }
+
+  const seqConflict = { code: "23505", constraint: "event_task_id_seq_key" };
+
+  it("a sweep whose reason event loses the seq race runs again", async () => {
+    await raceTask("race");
+    const flaky = storeFailingSweeps(2, seqConflict);
+    expect(await flaky.store.reclaimExpiredTasks({ maxAttempts: 1 })).toEqual({
+      requeued: [],
+      failed: ["race"],
+    });
+    expect(flaky.tries()).toBe(3);
+    expect((await store.listEvents(taskId("race"))).map((e) => e.seq)).toEqual([0, 1]);
+  });
+
+  it("a sweep gives up after RECLAIM_SEQ_RETRIES and never retries other errors", async () => {
+    await raceTask("stuck");
+    const always = storeFailingSweeps(Number.POSITIVE_INFINITY, seqConflict);
+    await expect(always.store.reclaimExpiredTasks({ maxAttempts: 1 })).rejects.toMatchObject(
+      seqConflict,
+    );
+    expect(always.tries()).toBe(RECLAIM_SEQ_RETRIES);
+    const other = storeFailingSweeps(1, { code: "23505", constraint: "event_pkey" });
+    await expect(other.store.reclaimExpiredTasks({ maxAttempts: 1 })).rejects.toMatchObject({
+      constraint: "event_pkey",
+    });
+    expect(other.tries()).toBe(1);
+    // Nothing changed: the task is still running and will be swept next time.
+    expect((await lease("stuck")).status).toBe("running");
   });
 
   it("two sweepers at once never handle the same task twice", async () => {

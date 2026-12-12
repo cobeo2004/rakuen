@@ -112,7 +112,7 @@ describe.skipIf(!url)("yardd scheduler on Postgres", () => {
   }
 
   it("B-50: a task claimed by a yardd that crashed is run by the next one", async () => {
-    const env = { DATABASE_URL: databaseUrl, YARDD_TASK_LEASE_MS: "300" };
+    const env = { DATABASE_URL: databaseUrl, YARDD_TASK_LEASE_MS: "1000" };
     const crashed = schedulerFromEnv(env);
     await crashed.scheduler.enqueue(task("mid-turn"));
     expect((await crashed.scheduler.claimNext())?.id).toBe("mid-turn");
@@ -148,7 +148,7 @@ describe.skipIf(!url)("yardd scheduler on Postgres", () => {
   it("B-50: past YARDD_TASK_MAX_ATTEMPTS the sweep fails the task with a reason event", async () => {
     const env = {
       DATABASE_URL: databaseUrl,
-      YARDD_TASK_LEASE_MS: "100",
+      YARDD_TASK_LEASE_MS: "1000",
       YARDD_TASK_MAX_ATTEMPTS: "1",
     };
     const crashed = schedulerFromEnv(env);

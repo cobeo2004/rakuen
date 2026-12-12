@@ -45,6 +45,9 @@ export interface LeaseOptions {
   maxAttempts?: number;
 }
 
+/** Longest delay `setTimeout` honours; above it Node fires after 1ms. */
+export const MAX_TIMER_MS = 2_147_483_647;
+
 /** `host:pid:xxxxxxxx`, unique per scheduler instance. */
 export function defaultWorkerId(): string {
   return `${hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`;
@@ -68,8 +71,10 @@ export class StoreScheduler implements Scheduler {
     this.workerId = options.workerId ?? defaultWorkerId();
     this.leaseMs = options.leaseMs ?? DEFAULT_TASK_LEASE_MS;
     this.maxAttempts = options.maxAttempts ?? DEFAULT_TASK_MAX_ATTEMPTS;
-    if (!Number.isSafeInteger(this.leaseMs) || this.leaseMs <= 0) {
-      throw new RangeError(`leaseMs ${String(this.leaseMs)} must be a positive whole number`);
+    if (!Number.isSafeInteger(this.leaseMs) || this.leaseMs <= 0 || this.leaseMs > MAX_TIMER_MS) {
+      throw new RangeError(
+        `leaseMs ${String(this.leaseMs)} must be a whole number from 1 to ${MAX_TIMER_MS}`,
+      );
     }
     if (!Number.isSafeInteger(this.maxAttempts) || this.maxAttempts < 1) {
       throw new RangeError(`maxAttempts ${String(this.maxAttempts)} must be a whole number >= 1`);
@@ -151,45 +156,69 @@ export class InMemoryScheduler implements Scheduler {
 /** What the handler gets beside the task. */
 export interface ClaimContext {
   /**
-   * Aborts when the worker loses the claim (B-50): a renewal found the task
-   * no longer `running` under this worker (cancelled, finished elsewhere, or
-   * reclaimed after the lease lapsed). Stop the turn; the result will not be
-   * recorded.
+   * Aborts when the worker can no longer be sure it holds the claim (B-50):
+   * a renewal found the task no longer `running` under this worker
+   * (cancelled, finished elsewhere, or reclaimed), or no renewal has been
+   * confirmed for 90% of the lease, so a sweep may hand the task to another
+   * worker. Stop the turn; the worker will not record its result.
    */
   signal: AbortSignal;
 }
 
 export type ClaimHandler = (task: Task, context: ClaimContext) => Promise<void>;
 
+/** Why a worker gave up a claim: someone else owns the task now, or renewals stopped landing. */
+export type LeaseLossReason = "taken" | "expired";
+
+/** Share of the lease after which a worker with no confirmed renewal stops the turn. */
+export const LEASE_SAFETY_FRACTION = 0.9;
+
 export interface SchedulerWorkerOptions {
   /** Wait between polls when the queue is empty. Default 1000ms. */
   idleMs?: number;
   /** Lease renewal period while a turn runs. Default a third of `scheduler.leaseMs`. */
   renewEveryMs?: number;
-  /** Called when a claim, a renewal or a handler throws. The worker keeps going. */
+  /** Tries for the final `finish` call before giving up. Default 3. */
+  finishAttempts?: number;
+  /** Wait before the second `finish` try, doubled for each later one. Default 200ms. */
+  finishRetryMs?: number;
+  /** Called when a claim, a renewal, a handler or a finish throws. The worker keeps going. */
   onError?: (err: unknown, task: Task | null) => void;
-  /** Called once when a renewal finds the claim gone. Default: a console line. */
-  onLeaseLost?: (task: Task) => void;
+  /** Called once when the worker gives up a claim. Default: a console line. */
+  onLeaseLost?: (task: Task, reason: LeaseLossReason) => void;
 }
 
 /**
- * Poll loop: claim a task, hand it to `handler`, repeat. When the queue is
- * empty it sleeps `idleMs`. One task at a time; run more workers for more.
- * The handler owns the turn and the final status. If the handler throws,
- * the worker marks the task `failed` so it is not left `running`.
+ * Poll loop: claim a task, hand it to `handler`, record the outcome, repeat.
+ * When the queue is empty it sleeps `idleMs`. One task at a time; run more
+ * workers for more.
  *
- * While the handler runs, the worker renews the lease every `renewEveryMs`
- * (B-50). If a renewal finds the claim gone, the handler's signal aborts and
- * the worker does not mark the task. A renewal that throws (Postgres down) is
- * reported and retried on the next tick; the lease covers the gap until it lapses.
+ * Outcome: after the handler resolves the worker calls
+ * `scheduler.finish(id, "succeeded")`, and after it throws
+ * `finish(id, "failed")`, retrying a `finish` that throws. `finish` only
+ * changes a task still `running` under this worker, so a handler that already
+ * set its own final status keeps it.
+ *
+ * Leases (B-50): while the handler runs, the worker renews every
+ * `renewEveryMs`. It aborts the handler's `signal`, and records nothing, when
+ * a renewal finds the claim gone or when no renewal has been confirmed for
+ * `LEASE_SAFETY_FRACTION` of the lease (counted from when the last successful
+ * claim or renewal was sent), since by then a sweep may give the task to
+ * another worker.
+ *
+ * Delivery is at-least-once: if the process dies, or every `finish` try
+ * fails, after the turn did its work, the lease lapses and the task runs again
+ * (up to the attempt limit). Runners (B-13) must make a repeated turn safe.
  */
 export class SchedulerWorker {
   readonly #scheduler: Scheduler;
   readonly #handler: ClaimHandler;
   readonly #idleMs: number;
   readonly #renewEveryMs: number;
+  readonly #finishAttempts: number;
+  readonly #finishRetryMs: number;
   readonly #onError: (err: unknown, task: Task | null) => void;
-  readonly #onLeaseLost: (task: Task) => void;
+  readonly #onLeaseLost: (task: Task, reason: LeaseLossReason) => void;
   #running = false;
   #loop: Promise<void> | null = null;
   #wake: (() => void) | null = null;
@@ -200,11 +229,15 @@ export class SchedulerWorker {
     this.#handler = handler;
     this.#idleMs = options.idleMs ?? 1000;
     this.#renewEveryMs = options.renewEveryMs ?? Math.max(1, Math.floor(scheduler.leaseMs / 3));
+    this.#finishAttempts = Math.max(1, options.finishAttempts ?? 3);
+    this.#finishRetryMs = options.finishRetryMs ?? 200;
     this.#onError = options.onError ?? ((err) => console.error("scheduler worker:", err));
     this.#onLeaseLost =
       options.onLeaseLost ??
-      ((task) =>
-        console.error(`scheduler worker: lost the lease on ${task.id}; stopping its turn`));
+      ((task, reason) =>
+        console.error(
+          `scheduler worker: ${reason === "taken" ? "lost the lease on" : "could not renew the lease on"} ${task.id}; stopping its turn`,
+        ));
   }
 
   start(): void {
@@ -225,47 +258,92 @@ export class SchedulerWorker {
   async #run(): Promise<void> {
     while (this.#running) {
       let task: Task | null = null;
+      // The lease runs from when the claim was sent, not when it returned.
+      const claimSentAt = performance.now();
       try {
         task = await this.#scheduler.claimNext();
       } catch (err) {
         this.#onError(err, null);
       }
-      if (task) await this.#handle(task);
+      if (task) await this.#handle(task, claimSentAt);
       if (!task && this.#running) await this.#sleep();
     }
   }
 
-  async #handle(task: Task): Promise<void> {
+  async #handle(task: Task, claimSentAt: number): Promise<void> {
     const lease = new AbortController();
+    const safeMs = this.#scheduler.leaseMs * LEASE_SAFETY_FRACTION;
+    let confirmedAt = claimSentAt;
+    let deadline: ReturnType<typeof setTimeout> | null = null;
+
+    const lose = (reason: LeaseLossReason) => {
+      if (lease.signal.aborted) return;
+      lease.abort(
+        new Error(
+          reason === "taken"
+            ? `lease on task ${task.id} lost`
+            : `lease on task ${task.id} expired: no renewal confirmed for ${Math.round(safeMs)}ms`,
+        ),
+      );
+      this.#onLeaseLost(task, reason);
+    };
+    const arm = () => {
+      if (deadline) clearTimeout(deadline);
+      const left = confirmedAt + safeMs - performance.now();
+      deadline = setTimeout(() => lose("expired"), Math.max(0, left));
+    };
+    arm();
+
     let renewing = false;
     const heartbeat = setInterval(() => {
       if (renewing || lease.signal.aborted) return;
       renewing = true;
+      const sentAt = performance.now();
       this.#scheduler
         .renew(task.id)
         .then((held) => {
-          if (held || lease.signal.aborted) return;
-          lease.abort(new Error(`lease on task ${task.id} lost`));
-          this.#onLeaseLost(task);
+          if (lease.signal.aborted) return;
+          if (!held) {
+            lose("taken");
+            return;
+          }
+          confirmedAt = Math.max(confirmedAt, sentAt);
+          arm();
         })
         .catch((err: unknown) => this.#onError(err, task))
         .finally(() => {
           renewing = false;
         });
     }, this.#renewEveryMs);
+
     try {
-      await this.#handler(task, { signal: lease.signal });
-    } catch (err) {
-      this.#onError(err, task);
-      if (!lease.signal.aborted) {
-        try {
-          await this.#scheduler.finish(task.id, "failed");
-        } catch (finishErr) {
-          this.#onError(finishErr, task);
-        }
+      let outcome: FinishedTaskStatus = "succeeded";
+      try {
+        await this.#handler(task, { signal: lease.signal });
+      } catch (err) {
+        this.#onError(err, task);
+        outcome = "failed";
       }
+      // Keep renewing while the outcome is written, so retries stay under the lease.
+      if (!lease.signal.aborted) await this.#finish(task, outcome, lease.signal);
     } finally {
       clearInterval(heartbeat);
+      if (deadline) clearTimeout(deadline);
+    }
+  }
+
+  /** `finish` with retries. False from `finish` (already ended) is not retried. */
+  async #finish(task: Task, outcome: FinishedTaskStatus, signal: AbortSignal): Promise<void> {
+    for (let attempt = 1; attempt <= this.#finishAttempts; attempt++) {
+      try {
+        await this.#scheduler.finish(task.id, outcome);
+        return;
+      } catch (err) {
+        this.#onError(err, task);
+        if (attempt === this.#finishAttempts || signal.aborted) return;
+        await new Promise((r) => setTimeout(r, this.#finishRetryMs * 2 ** (attempt - 1)));
+        if (signal.aborted) return;
+      }
     }
   }
 

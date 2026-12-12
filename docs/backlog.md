@@ -293,12 +293,14 @@ Follow-ups:
 - Codex, Cursor, Gemini, and OpenCode in `yard run` once their adapters run.
 - A network for harness turns: a live turn needs `--network` set to a Docker network with egress; the default is `none`.
 
+Notes from B-50: the scheduler delivers a task at least once. A turn that did its work but whose `finish` never landed (crash, database down) runs again after the lease lapses, so the runner must make a repeated turn safe. Deploy `0002_task_lease` and B-50 before this turns on workers: the migration requeues every `running` row.
+
 ### B-50 — Requeue tasks a dead scheduler worker left `running`
 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-10
-- **Status:** implemented on top of B-10, lease columns chosen by the owner on 2026-12-12. Migration `0002_task_lease`, `Store.claimNextTask` with a lease, `renewTaskLease`, `finishRunningTask` with a holder check, `reclaimExpiredTasks`; `SchedulerWorker` renews and aborts on a lost lease; yardd runs a `LeaseSweeper` on Postgres. Settings `YARDD_TASK_LEASE_MS`, `YARDD_TASK_MAX_ATTEMPTS`, `YARDD_LEASE_SWEEP_MS`. The migration is a sensitive path: merging waits for the owner.
+- **Status:** implemented on top of B-10, lease columns chosen by the owner on 2026-12-12. Migration `0002_task_lease`, `Store.claimNextTask` with a lease, `renewTaskLease`, `finishRunningTask` with a holder check, `reclaimExpiredTasks`; `SchedulerWorker` renews and aborts on a lost lease; yardd runs a `LeaseSweeper` on Postgres. Settings `YARDD_TASK_LEASE_MS` (1s to 24h), `YARDD_TASK_MAX_ATTEMPTS`, `YARDD_LEASE_SWEEP_MS` (up to the lease). The worker records the outcome after the handler, so delivery is at-least-once. Deploy before B-13 turns on workers. The migration is a sensitive path: merging waits for the owner.
 
 **Goal.** B-10 flips a claimed task to `running`. If the yardd process dies mid-turn, that row stays `running` forever and nothing picks it up again. Give each claim a lease so a lapsed claim goes back to the queue.
 

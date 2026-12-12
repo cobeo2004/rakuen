@@ -19,7 +19,7 @@ import {
 } from "@rakuen/core";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import pg from "pg";
-import { mapAppendEventError } from "./errors.js";
+import { isEventSeqConflict, mapAppendEventError } from "./errors.js";
 import {
   eventFromRow,
   eventToRow,
@@ -38,6 +38,7 @@ import type { Database } from "./schema.js";
 export {
   DuplicateEventError,
   EVENT_TASK_SEQ_CONSTRAINT,
+  isEventSeqConflict,
   mapAppendEventError,
   PG_UNIQUE_VIOLATION,
 } from "./errors.js";
@@ -54,6 +55,9 @@ export {
 } from "./migrate.js";
 export { MIGRATIONS } from "./migrations/index.js";
 export type { Database } from "./schema.js";
+
+/** Tries for one sweep when its failure event loses a seq race (B-50). */
+export const RECLAIM_SEQ_RETRIES = 5;
 
 const TASK_COLUMNS = [
   "id",
@@ -320,6 +324,19 @@ export class PgStore implements Store {
     if (!Number.isSafeInteger(limit) || limit < 1) {
       throw new RangeError(`limit ${String(limit)} must be a whole number >= 1`);
     }
+    // The failure event takes seq max(seq)+1. A concurrent appendEvent can
+    // take that seq first; Postgres then rejects the whole statement (no task
+    // changes either), so run it again against the new max(seq).
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.#reclaimExpiredOnce(maxAttempts, limit);
+      } catch (err) {
+        if (!isEventSeqConflict(err) || attempt >= RECLAIM_SEQ_RETRIES) throw err;
+      }
+    }
+  }
+
+  async #reclaimExpiredOnce(maxAttempts: number, limit: number): Promise<ReclaimedTasks> {
     const { rows } = await sql<{ outcome: "requeued" | "failed"; id: string }>`
       WITH expired AS (
         SELECT id, claimed_by, attempts FROM task
