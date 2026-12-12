@@ -241,7 +241,7 @@ async function runOnce(options: YardRunOptions, deps: YardRunDeps): Promise<numb
       outcome = result;
       settle();
     },
-    onWarning: (line) => deps.err(`yard run: ${line}`),
+    onWarning: (line) => deps.err(`yard run: ${redactSecrets(line)}`),
     ...(options.image === undefined ? {} : { image: options.image }),
     ...(deps.signal === undefined ? {} : { signal: deps.signal }),
   });

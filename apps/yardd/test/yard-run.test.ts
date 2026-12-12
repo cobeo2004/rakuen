@@ -194,6 +194,24 @@ describe("yard run --harness fake", () => {
     expect(run.calls.some((call) => call.args[0] === "run")).toBe(false);
   });
 
+  it("redacts secrets in warning lines", async () => {
+    const secret = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789";
+    const { docker } = fakeDocker();
+    class LeakyRemove extends DockerWorkspaceProvider {
+      override async destroy(): Promise<void> {
+        throw new Error(`docker rm failed: ANTHROPIC_API_KEY=${secret}`);
+      }
+    }
+    const run = await yard(["run", "hello"], {
+      createProvider: (options) =>
+        new LeakyRemove({ ...options, docker, nameSuffix: () => "abcd1234" }),
+    });
+    expect(run.code).toBe(EXIT.ok);
+    const warning = run.err.find((line) => line.includes("could not remove workspace"));
+    expect(warning).toBeDefined();
+    expect(run.err.join("\n")).not.toContain(secret);
+  });
+
   it("redacts secrets in printed events", async () => {
     const run = await yard(["run", "my key is sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"]);
     expect(run.out.join("\n")).not.toContain("sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789");
