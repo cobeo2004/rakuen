@@ -178,7 +178,16 @@ SHEET_JS = """
     const a = r.querySelector(".active, .on");
     if (!a) return;
     const right = a.offsetLeft - r.offsetLeft + a.offsetWidth + 32;
-    if (right > r.clientWidth) r.scrollLeft = right - r.clientWidth;
+    if (right <= r.clientWidth) return;
+    // Snap to the start of an item, so the left edge never shows half a label.
+    const need = right - r.clientWidth;
+    const kids = [...r.children].map(k => k.offsetLeft - r.offsetLeft);
+    const start = kids.find(x => x >= need);
+    r.scrollLeft = Math.max(0, (start ?? need) - 8);
+  });
+  document.querySelectorAll(".hscroll").forEach(r => {
+    const mark = () => r.classList.toggle("scrolled", r.scrollLeft > 0);
+    mark(); r.addEventListener("scroll", mark, { passive: true });
   });
   document.querySelectorAll(".scrim").forEach(el => el.addEventListener("click", () => { el.parentElement.hidden = true; }));
 })();

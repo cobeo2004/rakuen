@@ -94,7 +94,7 @@ Applies below 1024 **and** under `@media (pointer: coarse)` at any width (a touc
 
 ### 2.4 Rows that would overflow
 
-Never wrap or clip a tab row or a chip row. Make it one horizontal scrolling row (`overflow-x: auto`, scrollbar hidden) with a 24px fade at the right edge (`mask-image` gradient), so it's clear there's more. The active tab scrolls into view on load. Applies to: task detail tabs, memory tabs, review reason chips, settings sub-nav, tree filter chips.
+Never wrap or clip a tab row or a chip row. Make it one horizontal scrolling row (`overflow-x: auto`, scrollbar hidden, `scroll-snap-type: x proximity` with items snapping to their start) with a 24px fade at the right edge (`mask-image` gradient), so it's clear there's more. Once the row is scrolled away from its start, the left edge gets the same 24px fade. The active tab scrolls into view on load, stopping at the start of an item so the left edge never shows half a label. Applies to: task detail tabs, memory tabs, review reason chips, settings sub-nav, tree filter chips.
 
 ### 2.5 Page headers
 
@@ -205,7 +205,7 @@ Approving a merge works on phone and tablet, with the same roles and the same 2F
 
 Everything the workspace does on desktop works on phone and tablet: typing in the terminal, chat, recording controls, Save as memory, and taking control of the desktop. Role gating is unchanged.
 
-**Panes.** Below 1024 one pane shows at a time (SPEC §7.1). A full-width tab row under the top bar switches it: Terminal (REC chip), Chat (rose unread pill), Desktop (live dot: `status-succeeded` while the agent drives, `status-waiting` while a human has control). Tabs are 44 high and split the width in three. The default pane is Terminal. Swiping sideways on the pane does **not** switch tabs, because the terminal and the desktop need horizontal drags. The chosen pane is saved with the layout (`workspace.layout.v1`, as SPEC §7.1's narrow primary pane). On tablet (768–1023) it is the same tab row inside the rail shell; at 1024 and up, SPEC §7.1's two- and three-pane rules apply.
+**Panes.** Below 1024 one pane shows at a time (SPEC §7.1). A full-width tab row under the top bar switches it: Terminal (REC chip), Chat (rose unread pill), Desktop (live dot: `status-succeeded` while the agent drives, `status-waiting` while a human has control). Tabs are 44 high and split the width in three. On phone the tab icons are dropped, so each label and its chip fit the ~130px slot. The default pane is Terminal. Swiping sideways on the pane does **not** switch tabs, because the terminal and the desktop need horizontal drags. The chosen pane is saved with the layout (`workspace.layout.v1`, as SPEC §7.1's narrow primary pane). On tablet (768–1023) it is the same tab row inside the rail shell; at 1024 and up, SPEC §7.1's two- and three-pane rules apply.
 
 **Header.** Phone: back-button top bar ("Workspace", back to the task), then the pane tabs. The task title, status, recording pill, Pause and Stop move into the overflow sheet on the top bar, except the recording pill, which stays visible as the REC chip on the Terminal tab and as the pane's first row when recording is paused or a pause is requested. No bottom nav on this route. Tablet: the topbar crumbs end "LIN-142 / Web: 2FA screens / Workspace"; the header row shows title, status, recording pill and the overflow.
 
@@ -220,7 +220,7 @@ Everything the workspace does on desktop works on phone and tablet: typing in th
 **Chat pane.** The chat as on desktop, full width, the composer pinned at the bottom with a 16px input. Steer now and Queue keep their capability rules.
 
 **Desktop pane and Take control (touch).**
-- Top: the View | Control segmented control, "who" (avatar or harness logo plus "You have control" / "Agent driving · Cursor CLI"), latency "38 ms · 24 fps".
+- Top: the View | Control segmented control (full width on its own row on phone, 200 wide on tablet), then "who" (avatar or harness logo plus "You have control" / "Agent driving · Cursor CLI"), latency "38 ms · 24 fps".
 - The frame is full width, 16:10 (358×224 at 390, 672×420 at 768). In landscape on a phone the frame fills the screen height and the input bar floats over its bottom edge.
 - Take control, Waiting for safe point…, Release control and Hand back to agent are the same actions as desktop. In control they sit in a bar pinned to the bottom of the pane: Release control (secondary) and Hand back to agent (primary).
 - **Touch input in control** (`touch-action: none` on the frame so the page doesn't scroll under a gesture):

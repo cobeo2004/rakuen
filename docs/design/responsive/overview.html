@@ -405,6 +405,10 @@ body { overflow-x: hidden; }
 /* Horizontal scroll rows (tabs, filter chips) instead of wrapping or clipping. */
 .hscroll { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, var(--fg-primary) calc(100% - 24px), transparent); }
 .hscroll::-webkit-scrollbar { display: none; }
+.hscroll { scroll-snap-type: x proximity; }
+.hscroll > * { scroll-snap-align: start; }
+/* Once scrolled, fade the left edge too, so a cut item reads as "more this way". */
+.hscroll.scrolled, .tabs.hscroll.scrolled { mask-image: linear-gradient(to right, transparent, var(--fg-primary) 24px, var(--fg-primary) calc(100% - 24px), transparent); }
 /* End spacer so the last item can scroll clear of the fade. */
 .hscroll::after { content: ""; flex: none; width: var(--space-4); }
 .tabs.hscroll { gap: var(--space-5); mask-image: linear-gradient(to right, var(--fg-primary) calc(100% - 24px), transparent); }
@@ -674,7 +678,8 @@ body { overflow-x: hidden; }
 /* One pane at a time below 1024 (SPEC §7.1); the three tabs switch it. No bottom nav on this route. */
 .ws-pg .r-main { padding: 0; gap: 0; padding-bottom: 0; }
 .ws-tabs { position: sticky; top: var(--topbar-h); z-index: 5; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 0; background: var(--bg-canvas); }
-.ws-tabs .tab { justify-content: center; }
+.ws-tabs .tab { justify-content: center; min-width: 0; gap: var(--space-1-5); padding: 0 var(--space-1); }
+@media (max-width: 767px) { .ws-tabs .tab .icon { display: none; } }
 .ws-tabs .tab.active { color: var(--fg-primary); border-bottom-color: var(--accent); }
 .mini-rec { display: inline-flex; align-items: center; gap: var(--space-1); height: 18px; padding: 0 var(--space-1-5); border-radius: var(--radius-xs); font: var(--text-mono-sm); color: var(--status-failed); background: color-mix(in srgb, var(--status-failed) 12%, transparent); }
 .mini-rec::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--status-failed); }
@@ -703,12 +708,14 @@ body { overflow-x: hidden; }
 /* Desktop pane */
 .ctlbar-top { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--content-pad); flex-wrap: wrap; }
 .ctlbar-top .who { display: flex; align-items: center; gap: var(--space-1-5); font: var(--text-body-sm); font-weight: 500; flex: 1; min-width: 0; }
-.ctlbar-top .lat { font: var(--text-mono-sm); color: var(--fg-tertiary); }
+.ctlbar-top .lat { font: var(--text-mono-sm); color: var(--fg-tertiary); white-space: nowrap; }
+.ctlbar-top .seg.mode { flex: 1 1 100%; }
+.ctlbar-top .who { white-space: nowrap; }
 .stage { padding: 0 var(--content-pad); }
 .frame { position: relative; aspect-ratio: 16 / 10; border-radius: var(--radius-md); border: 1px solid var(--border-default); background: var(--bg-inset); overflow: hidden; touch-action: none; }
 .frame.ctl { border: 2px solid var(--status-waiting); box-shadow: 0 0 0 4px color-mix(in srgb, var(--status-waiting) 18%, transparent); }
 .frame .app { position: absolute; inset: 8% 6% 6% 6%; border-radius: var(--radius-sm); background: var(--bg-surface); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 6%; padding: 5%; }
-.frame .app i { display: block; height: 9%; border-radius: var(--radius-xs); background: var(--bg-overlay); }
+.frame .app i { display: block; height: 9%; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--fg-primary) 12%, transparent); }
 .frame .app i.b { width: 40%; height: 14%; background: var(--accent); opacity: .7; }
 .frame .ptr { position: absolute; left: 58%; top: 52%; width: 14px; height: 14px; border-left: 2px solid var(--fg-primary); border-top: 2px solid var(--fg-primary); transform: rotate(-12deg); }
 .frame .ptr::after { content: ""; position: absolute; left: 6px; top: 6px; width: 18px; height: 2px; background: var(--fg-primary); transform: rotate(45deg); transform-origin: 0 0; }
@@ -725,6 +732,7 @@ body { overflow-x: hidden; }
   .ws-pg .actbar .btn { flex: none; }
   .ws-pg .actbar .grow-sp { flex: 1; }
   .stage { max-width: 720px; }
+  .ctlbar-top .seg.mode { flex: 0 0 200px; }
   .gest { grid-template-columns: auto 1fr auto 1fr; }
 }
 
@@ -966,7 +974,16 @@ body { overflow-x: hidden; }
     const a = r.querySelector(".active, .on");
     if (!a) return;
     const right = a.offsetLeft - r.offsetLeft + a.offsetWidth + 32;
-    if (right > r.clientWidth) r.scrollLeft = right - r.clientWidth;
+    if (right <= r.clientWidth) return;
+    // Snap to the start of an item, so the left edge never shows half a label.
+    const need = right - r.clientWidth;
+    const kids = [...r.children].map(k => k.offsetLeft - r.offsetLeft);
+    const start = kids.find(x => x >= need);
+    r.scrollLeft = Math.max(0, (start ?? need) - 8);
+  });
+  document.querySelectorAll(".hscroll").forEach(r => {
+    const mark = () => r.classList.toggle("scrolled", r.scrollLeft > 0);
+    mark(); r.addEventListener("scroll", mark, { passive: true });
   });
   document.querySelectorAll(".scrim").forEach(el => el.addEventListener("click", () => { el.parentElement.hidden = true; }));
 })();
