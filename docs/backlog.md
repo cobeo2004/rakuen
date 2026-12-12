@@ -105,7 +105,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] A second entry runs the same cases inside `yard-ws` and is documented. It skips a harness whose key is unset.
 - [x] Adding an adapter is a registration, not a copy of the suite.
 
-**Status.** Partly landed as `packages/adapters/conformance` (`@rakuen/adapter-conformance`, issue #6). The fake, Claude Code on fixture streams, and the stream-json base pass it in `pnpm test` and `pnpm test:conformance`. The suite takes a whole-registration `skip` reason for a live entry. Still open: the live entry inside `yard-ws`, which waits on the image (B-02), Docker-exec streaming (B-11), and a decision on how a live run gets its key. See [harness adapters](areas/harness-adapters.md#conformance-suite).
+**Status.** Partly landed as `packages/adapters/conformance` (`@rakuen/adapter-conformance`, issue #6). The fake, Claude Code on fixture streams, and the stream-json base pass it in `pnpm test` and `pnpm test:conformance`. The suite takes a whole-registration `skip` reason for a live entry. Still open: the live entry inside `yard-ws`, which waits on the image (B-02), Docker-exec streaming (B-11), and real-harness conformance on a self-hosted runner (B-43), where live credentials follow the [auth design](harnesses/auth.md). See [harness adapters](areas/harness-adapters.md#conformance-suite).
 
 ### B-06 — Dashboard design
 
