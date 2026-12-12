@@ -1,5 +1,5 @@
 import { RouteScreen } from "../App";
-import { taskParent, treeParent } from "./describe";
+import { reviewParent, taskParent, treeParent } from "./describe";
 import {
   validateHomeSearch,
   validateMemorySearch,
@@ -59,7 +59,7 @@ export const memoryLeaf = {
 
 export const reviewLeaf = {
   validateSearch: validateReviewSearch,
-  staticData: { screen: "review" },
+  staticData: { screen: "review", parent: reviewParent },
   component: RouteScreen,
 } as const;
 

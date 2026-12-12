@@ -131,7 +131,13 @@ export function routeFor(
         symbol: str(search.symbol),
       };
     case "review":
-      return { name: "review", org, project, empty: search.empty === "1" };
+      return {
+        name: "review",
+        org,
+        project,
+        empty: search.empty === "1",
+        note: str(search.note) || null,
+      };
     case "settings":
       return { name: "settings", org, section: "recording-memory" };
   }
@@ -236,6 +242,16 @@ export const taskParent: ParentResolver = ({ route, data }) => {
     return pathFor({ name: "overview", org: route.org, project: route.project });
   }
   return pathFor({ name: "tree", org: route.org, project: route.project, treeKey, view: "tree" });
+};
+
+/**
+ * A held note opened as its own page (phone, `?note=`) goes back to the review
+ * queue; the queue itself falls back to the file-tree parent, Memory.
+ */
+export const reviewParent: ParentResolver = ({ route }) => {
+  if (route.name !== "review" || route.note === null) return null;
+  const queue = pathFor({ ...route, note: null });
+  return route.empty ? `${queue}?empty=1` : queue;
 };
 
 /** The live tree goes back to the project overview until B-52 adds the trees list. */

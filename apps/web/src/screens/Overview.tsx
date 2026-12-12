@@ -21,6 +21,7 @@ import {
   StatusPill,
   ToneDot,
 } from "../ui/primitives";
+import { useViewport } from "../ui/responsive";
 import { Icon } from "../workspace/icons";
 
 function Stat({
@@ -48,7 +49,7 @@ function StatCard({ data }: { data: OverviewData }) {
   return (
     <section
       aria-label="Today"
-      className="grid grid-cols-2 divide-border-subtle rounded-lg border border-border-subtle bg-bg-surface xl:grid-cols-4 xl:divide-x"
+      className="ov-stats grid grid-cols-2 divide-border-subtle rounded-lg border border-border-subtle bg-bg-surface xl:grid-cols-4 xl:divide-x"
     >
       <Stat
         label="Running tasks"
@@ -69,9 +70,17 @@ function StatCard({ data }: { data: OverviewData }) {
       <Stat
         label="Usage today"
         value={
-          <>
-            {formatTokens(s.tokensToday)} <span className="text-h3 text-fg-secondary">tokens</span>
-          </>
+          <span className="nowrap">
+            {formatTokens(s.tokensToday)}{" "}
+            {/* Tablet's quarter-width tile says "tok", as in the mockup (§4 b). */}
+            <span className="text-h3 text-fg-secondary md:max-lg:hidden">tokens</span>
+            <abbr
+              title="tokens"
+              className="hidden text-h3 text-fg-secondary no-underline md:max-lg:inline"
+            >
+              tok
+            </abbr>
+          </span>
         }
         detail={
           <>
@@ -224,6 +233,9 @@ export function OverviewScreen({ org, project }: { org: string; project: string 
   const admin = isOwnerOrAdmin(principal.role);
   const overview = useOverview(org, project);
   const [filter, setFilter] = useState<"active" | "all" | "archived">("active");
+  const phone = useViewport() === "phone";
+  const [allProjects, setAllProjects] = useState(false);
+  const [allActivity, setAllActivity] = useState(false);
   const data = overview.data;
   const crumbs = project
     ? [
@@ -235,6 +247,10 @@ export function OverviewScreen({ org, project }: { org: string; project: string 
   const visible = (data?.projects ?? []).filter((item) =>
     filter === "archived" ? item.archived : filter === "active" ? !item.archived : true,
   );
+  // A phone shows the first three projects and five activity rows (handoff §4 b).
+  const projectsShown = phone && !allProjects ? visible.slice(0, 3) : visible;
+  const activity = data?.activity ?? [];
+  const activityShown = phone && !allActivity ? activity.slice(0, 5) : activity;
   const memberNeeds = (data?.needsYou ?? []).filter((item) => admin || item.kind !== "memory");
   return (
     <AppShell crumbs={crumbs} org={org} project={project ?? undefined}>
@@ -265,8 +281,14 @@ export function OverviewScreen({ org, project }: { org: string; project: string 
           <Banner onRetry={() => void overview.refetch()}>Couldn't load the overview.</Banner>
         ) : null}
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="flex min-w-0 flex-col gap-5">
-            {data ? <StatCard data={data} /> : <Loading rows={1} height={110} />}
+          <div className="ov-col flex min-w-0 flex-col gap-5">
+            {data ? (
+              <StatCard data={data} />
+            ) : (
+              <div className="ov-stats">
+                <Loading rows={1} height={110} />
+              </div>
+            )}
             <section aria-labelledby="projects-h" className="flex flex-col gap-3">
               <div className="flex items-center gap-3">
                 <h2 id="projects-h" className="text-h2">
@@ -303,11 +325,16 @@ export function OverviewScreen({ org, project }: { org: string; project: string 
                 </Card>
               ) : (
                 <div className="grid gap-3 md:grid-cols-2">
-                  {visible.map((item) => (
+                  {projectsShown.map((item) => (
                     <ProjectCard key={item.slug} org={org} project={item} />
                   ))}
                   {visible.length === 0 ? (
                     <p className="text-body-sm text-fg-tertiary">No archived projects.</p>
+                  ) : null}
+                  {projectsShown.length < visible.length ? (
+                    <button type="button" className="btn" onClick={() => setAllProjects(true)}>
+                      Show {visible.length - projectsShown.length} more
+                    </button>
                   ) : null}
                 </div>
               )}
@@ -323,7 +350,7 @@ export function OverviewScreen({ org, project }: { org: string; project: string 
                 }
               />
               <ul>
-                {(data?.activity ?? []).map((row) => (
+                {activityShown.map((row) => (
                   <li
                     key={row.id}
                     className="flex items-center gap-3 border-b border-border-subtle px-4 py-3 last:border-b-0"
@@ -342,10 +369,19 @@ export function OverviewScreen({ org, project }: { org: string; project: string 
                   <li className="px-4 py-3 text-caption text-fg-tertiary">No activity yet.</li>
                 ) : null}
               </ul>
+              {activityShown.length < activity.length ? (
+                <button
+                  type="button"
+                  className="btn ghost m-2 self-start"
+                  onClick={() => setAllActivity(true)}
+                >
+                  View all
+                </button>
+              ) : null}
             </Card>
           </div>
-          <div className="flex min-w-0 flex-col gap-5">
-            <Card id="needs-you" label="Needs you">
+          <div className="ov-col flex min-w-0 flex-col gap-5">
+            <Card id="needs-you" label="Needs you" className="ov-needs">
               <CardHead
                 title="Needs you"
                 right={<span className="status waiting">{data ? data.stats.needsYou : "…"}</span>}
@@ -361,47 +397,51 @@ export function OverviewScreen({ org, project }: { org: string; project: string 
                 ) : null}
               </ul>
             </Card>
-            <Card>
-              <CardHead
-                title="Harnesses"
-                right={<span className="text-caption text-fg-tertiary">running / max</span>}
-              />
-              <ul>
-                {(data?.harnesses ?? []).map((row) => (
-                  <li key={row.harness} className="flex items-center gap-3 px-4 py-2">
-                    <HarnessBadge id={row.harness} />
-                    <span className="grow" />
-                    <StatusPill tone={HEALTH[row.state].tone}>{HEALTH[row.state].label}</StatusPill>
-                    <span className="w-14 text-right text-mono text-fg-secondary">
-                      {row.running} / {row.max}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-            {admin ? (
+            <div className="ov-pair flex min-w-0 flex-col gap-5">
               <Card>
                 <CardHead
-                  title="Integrations"
-                  right={<span className="text-caption text-fg-tertiary">Manage</span>}
+                  title="Harnesses"
+                  right={<span className="text-caption text-fg-tertiary">running / max</span>}
                 />
-                <div className="grid grid-cols-3 gap-2 p-4">
-                  {(data?.integrations ?? []).map((tile) => (
-                    <div
-                      key={tile.name}
-                      className="flex flex-col gap-0-5 rounded-md border border-border-subtle px-3 py-2"
-                    >
-                      <span className="text-body-sm font-medium">{tile.name}</span>
-                      <span
-                        className={`text-caption ${tile.warn ? "text-accent-text" : "text-fg-tertiary"}`}
-                      >
-                        {tile.detail}
+                <ul>
+                  {(data?.harnesses ?? []).map((row) => (
+                    <li key={row.harness} className="flex items-center gap-3 px-4 py-2">
+                      <HarnessBadge id={row.harness} />
+                      <span className="grow" />
+                      <StatusPill tone={HEALTH[row.state].tone}>
+                        {HEALTH[row.state].label}
+                      </StatusPill>
+                      <span className="w-14 text-right text-mono text-fg-secondary">
+                        {row.running} / {row.max}
                       </span>
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </Card>
-            ) : null}
+              {admin ? (
+                <Card>
+                  <CardHead
+                    title="Integrations"
+                    right={<span className="text-caption text-fg-tertiary">Manage</span>}
+                  />
+                  <div className="grid grid-cols-3 gap-2 p-4 max-md:grid-cols-2">
+                    {(data?.integrations ?? []).map((tile) => (
+                      <div
+                        key={tile.name}
+                        className="flex flex-col gap-0-5 rounded-md border border-border-subtle px-3 py-2"
+                      >
+                        <span className="text-body-sm font-medium">{tile.name}</span>
+                        <span
+                          className={`text-caption ${tile.warn ? "text-accent-text" : "text-fg-tertiary"}`}
+                        >
+                          {tile.detail}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              ) : null}
+            </div>
           </div>
         </div>
       </div>

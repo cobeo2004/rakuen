@@ -113,7 +113,7 @@ function ExampleTree() {
   ];
   return (
     <div
-      className="mt-auto hidden flex-col gap-2 [@media(min-height:820px)]:flex"
+      className="signin-tree mt-auto hidden flex-col gap-2 [@media(min-height:820px)]:flex"
       aria-hidden="true"
     >
       <p className="text-micro uppercase text-fg-tertiary">Example tree</p>
@@ -200,7 +200,7 @@ export function SignInScreen({ step: forced }: { step: SignInStep | null }) {
 
   return (
     <div className="grid min-h-dvh bg-bg-canvas text-fg-primary lg:grid-cols-[440px_minmax(0,1fr)] xl:grid-cols-[560px_minmax(0,1fr)]">
-      <aside className="flex flex-col gap-6 border-b border-border-subtle bg-bg-surface p-6 lg:border-r lg:border-b-0 lg:p-10">
+      <aside className="flex flex-col gap-6 border-b border-border-subtle bg-bg-surface p-6 max-md:gap-2 max-md:px-content-pad max-md:py-4 lg:border-r lg:border-b-0 lg:p-10">
         <BrandLockup size="lg" />
         <h2 className="text-display">
           One captain. Many workers.
@@ -220,8 +220,8 @@ export function SignInScreen({ step: forced }: { step: SignInStep | null }) {
         </div>
         <ExampleTree />
       </aside>
-      <main className="flex items-center justify-center p-6">
-        <div className="flex w-full max-w-[400px] flex-col gap-4">
+      <main className="flex items-center justify-center p-6 max-md:items-start max-md:p-content-pad">
+        <div className="flex w-full max-w-[400px] flex-col gap-4 max-md:max-w-none">
           {totpStep ? (
             <span className="grid h-10 w-10 place-items-center rounded-md bg-accent-subtle text-accent">
               <Icon name="shield" />
@@ -244,7 +244,7 @@ export function SignInScreen({ step: forced }: { step: SignInStep | null }) {
             </p>
           </div>
           <form
-            className="flex flex-col gap-4 rounded-lg border border-border-subtle bg-bg-surface p-6"
+            className="flex flex-col gap-4 rounded-lg border border-border-subtle bg-bg-surface p-6 max-md:p-4"
             autoComplete="off"
             onSubmit={(event) => {
               event.preventDefault();
@@ -287,7 +287,7 @@ export function SignInScreen({ step: forced }: { step: SignInStep | null }) {
                   </span>
                   <span className="relative flex">
                     <input
-                      className="field pr-10"
+                      className="field pr-10 max-lg:pr-12"
                       type={showPassword ? "text" : "password"}
                       name="password"
                       autoComplete="off"
@@ -295,7 +295,7 @@ export function SignInScreen({ step: forced }: { step: SignInStep | null }) {
                     />
                     <button
                       type="button"
-                      className="ib absolute top-1-5 right-1-5"
+                      className="ib absolute top-1-5 right-1-5 max-lg:top-0 max-lg:right-0"
                       aria-label={showPassword ? "Hide password" : "Show password"}
                       onClick={() => setShowPassword((value) => !value)}
                     >
