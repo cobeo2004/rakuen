@@ -29,3 +29,7 @@ Evidence capture uses this provider: `screenshot`, ffmpeg `x11grab` as the porta
 - If cua's SDK breaks, headless tasks still run on the Docker provider. Desktop evidence is the part that would stall.
 - Selling a hosted desktop product on top of cua-spacesd is out of scope. Self-hosting it is in scope.
 - The Phase 0 spike on the Linux host (`cua sb create linux`, a screenshot, `runsc` if present) is what tells us whether the fallback is already required.
+
+## Note — 12 Dec 2026
+
+The Docker fallback (B-11, `packages/workspaces/docker`) drives the `docker` CLI instead of dockerode. The rest of this decision stands: `runsc` when the daemon lists it, runc otherwise, and no Docker socket in the workspace container. Why: the provider's PTY already shells out to `docker exec`, so the CLI keeps one way of talking to Docker and adds no new dependency, and every call is a plain argv that unit tests check without a daemon. Details are in [workspaces](../areas/workspaces.md#docker-provider-b-11).

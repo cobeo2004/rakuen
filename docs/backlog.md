@@ -226,14 +226,26 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Labels:** `lane:runtime`
 - **Dependencies:** B-02
 
-**Goal.** `packages/workspaces/docker` creates a container from `yard-ws-headless` with dockerode, execs a command, reads and writes a file, and destroys the container.
+**Goal.** `packages/workspaces/docker` creates a container from `yard-ws-headless` through the `docker` CLI, execs a command, reads and writes a file, and destroys the container.
 
 **Acceptance criteria**
 
-- [ ] `create`, `exec`, `writeFile`, `readFile`, and `destroy` pass against a local Docker daemon.
-- [ ] The provider uses `runsc` when that runtime exists, otherwise the default runtime, and logs which one it chose.
-- [ ] The workspace container does not mount the Docker socket.
-- [ ] `screenshot` and `record` fail with `NotImplementedError` on this provider. Desktop capture is B-32.
+- [x] `create`, `exec`, `writeFile`, `readFile`, and `destroy` pass against a local Docker daemon.
+- [x] The provider uses `runsc` when that runtime exists, otherwise the default runtime, and logs which one it chose.
+- [x] The workspace container does not mount the Docker socket.
+- [x] `screenshot` and `record` fail with `NotImplementedError` on this provider. Desktop capture is B-32.
+
+**Status.** Built on `team/docker-workspace` (issue #12), not merged. Uses the `docker` CLI instead of dockerode, and takes the image as a setting until B-02 builds `yard-ws-headless`. The daemon suite runs when `TEST_DOCKER_IMAGE` is set and skips in CI. The `runsc` branch is unit-tested only; no host with gVisor has run it yet. See [workspaces](areas/workspaces.md#docker-provider-b-11).
+
+Follow-ups:
+
+- Exec timeouts, and streaming exec output (B-12's live turn needs streaming).
+- When an exec passes the output cap, the provider kills the `docker exec` client, but the process inside the container may keep running. Fix it with the timeouts work (kill the process in the container too).
+- B-13's wiring must pass `runtime: "require-runsc"` in production, so a host without gVisor refuses to run workspaces instead of falling back.
+- Default `memory` and `cpus` limits for workspaces (settings exist, no default yet).
+- `snapshot` is still unimplemented.
+- Run the daemon suite in CI (a `.github` change, needs Simon's approval).
+- Run the `runsc` path on a host with gVisor.
 
 ### B-12 — Claude Code adapter
 
