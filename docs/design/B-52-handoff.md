@@ -21,7 +21,7 @@ Add to the B-38 route map (`apps/web/src/router/routes.ts`):
 
 | Route | Screen | Mockup | Gate |
 |---|---|---|---|
-| `/o/:org/trees` (`?state=active\|finished\|all`, `&needs=1`, `&project=`, `&by=me`, `&q=`, `&sort=activity\|started\|usage`) | g · Task trees, whole org | `trees.html` | any role; members and viewers only see trees in granted projects |
+| `/o/:org/trees` (`?status=active\|finished\|all`, default `all`; not `?state=`, which is the global example-data switch; `&needs=1`, `&project=`, `&by=me`, `&q=`, `&sort=activity\|started\|usage`) | g · Task trees, whole org | `trees.html` | any role; members and viewers only see trees in granted projects |
 | `/o/:org/p/:project/trees` (same query keys, no `project`) | g · Task trees, one project | `trees.html` with the project filter set | granted project |
 | `/o/:org/p/:project/trees/:treeKey` | c · Live task tree (**unchanged**) | `tree.html` | granted project |
 | `/o/:org/evidence` (`?kind=all\|screenshot\|recording\|test-log\|other`, `&project=`, `&pr=`, `&task=`, `&unmet=1`, `&stale=1`, `&q=`, `&item=<evidenceId>`) | h · Evidence, whole org | `evidence.html` | any role; granted projects only |
@@ -127,7 +127,7 @@ No row-level actions in this pass. Pause and Stop stay on the live tree, where t
 
 | Need | Today | Gap |
 |---|---|---|
-| Tree rows | `Store` has `getTask` and `listChildTasks` only; there is no list of root tasks. Web `ProjectSummary.latestTree` gives one key per project | **needs** `GET /api/orgs/:org/trees?state=&project=&by=&q=&sort=&cursor=` → `{ items: TreeSummary[], nextCursor, counts: { all, active, finished, needsYou } }` and a `Store.listRootTasks({ orgId, projectIds, state, cursor })` |
+| Tree rows | `Store` has `getTask` and `listChildTasks` only; there is no list of root tasks. Web `ProjectSummary.latestTree` gives one key per project | **needs** `GET /api/orgs/:org/trees?status=&project=&by=&q=&sort=&cursor=` → `{ items: TreeSummary[], nextCursor, counts: { all, active, finished, needsYou } }` and a `Store.listRootTasks({ orgId, projectIds, status, cursor })` |
 | `TreeSummary` | — | `{ treeKey, rootTaskId, project, title, source: { kind: "linear"\|"github"\|"dashboard", key? }, captainHarness, status, statusLabel, nodeCounts: Record<status, number>, depth, pr?: { number, state, criteriaMet, criteriaTotal }[], usage: Usage, startedBy, startedAt, updatedAt, lastError? }` |
 | Started/updated times | core `Task` has no `createdAt` or `updatedAt` | **needs** both on `Task` (or derive from the first and last task event) |
 | Status label | c's `statusLabel` mapping | add "Needs approval" for a tree waiting on a person's merge or approval |
