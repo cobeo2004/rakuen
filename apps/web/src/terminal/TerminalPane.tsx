@@ -6,11 +6,14 @@ import {
   afterKey,
   applyMods,
   type ExtraKey,
+  isTypedKey,
   KEY_ROW,
   keyData,
   type Latch,
   type Modifier,
   nextLatch,
+  pinchFontSize,
+  TERMINAL_FONT_SIZE,
 } from "./keys";
 import { ptySocketUrl, reconnectDelayMs, type TerminalConnection } from "./protocol";
 
@@ -50,6 +53,7 @@ export function TerminalPane({
   const [latch, setLatch] = useState<Record<Modifier, Latch>>({ ctrl: "off", alt: "off" });
   const latchRef = useRef(latch);
   latchRef.current = latch;
+  const lastTapRef = useRef<Record<Modifier, number>>({ ctrl: 0, alt: 0 });
   const inputRef = useRef<((data: string) => void) | null>(null);
   const focusRef = useRef<(() => void) | null>(null);
 
@@ -60,7 +64,7 @@ export function TerminalPane({
       cursorBlink: true,
       scrollback: 10_000,
       fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace",
-      fontSize: 12,
+      fontSize: TERMINAL_FONT_SIZE,
       lineHeight: 1.5,
       theme: themeFromTokens(),
     });
@@ -139,25 +143,56 @@ export function TerminalPane({
     focusRef.current = () => term.focus();
     const onData = term.onData((data) => {
       const held = latchRef.current;
-      if (held.ctrl !== "off" || held.alt !== "off") {
+      if ((held.ctrl !== "off" || held.alt !== "off") && isTypedKey(data)) {
         input(applyMods(data, { ctrl: held.ctrl !== "off", alt: held.alt !== "off" }));
         setLatch({ ctrl: afterKey(held.ctrl), alt: afterKey(held.alt) });
         return;
       }
       input(data);
     });
-    const observer = new ResizeObserver(() => {
+    const refit = () => {
       fit.fit();
       setSize({ cols: term.cols, rows: term.rows });
       send({ type: "resize", cols: term.cols, rows: term.rows });
-    });
+    };
+    const observer = new ResizeObserver(refit);
     observer.observe(host);
+    // Pinch zooms this view's text between 10 and 16px (B-51 handoff, Workspace).
+    let pinch: { distance: number; size: number } | null = null;
+    const spread = (event: TouchEvent) => {
+      const [a, b] = [event.touches[0], event.touches[1]];
+      return a && b ? Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) : 0;
+    };
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 2) return;
+      pinch = { distance: spread(event), size: term.options.fontSize ?? TERMINAL_FONT_SIZE };
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      if (!pinch || event.touches.length !== 2 || pinch.distance === 0) return;
+      event.preventDefault();
+      const next = pinchFontSize(pinch.size, spread(event) / pinch.distance);
+      if (next !== term.options.fontSize) {
+        term.options.fontSize = next;
+        refit();
+      }
+    };
+    const onTouchEnd = (event: TouchEvent) => {
+      if (event.touches.length < 2) pinch = null;
+    };
+    host.addEventListener("touchstart", onTouchStart, { passive: true });
+    host.addEventListener("touchmove", onTouchMove, { passive: false });
+    host.addEventListener("touchend", onTouchEnd);
+    host.addEventListener("touchcancel", onTouchEnd);
     connect();
 
     return () => {
       stopped = true;
       window.clearTimeout(timer);
       observer.disconnect();
+      host.removeEventListener("touchstart", onTouchStart);
+      host.removeEventListener("touchmove", onTouchMove);
+      host.removeEventListener("touchend", onTouchEnd);
+      host.removeEventListener("touchcancel", onTouchEnd);
       onData.dispose();
       inputRef.current = null;
       focusRef.current = null;
@@ -169,7 +204,10 @@ export function TerminalPane({
   const readWrite = mode === "read-write";
   const pressKey = (id: ExtraKey | Modifier) => {
     if (id === "ctrl" || id === "alt") {
-      setLatch((current) => ({ ...current, [id]: nextLatch(current[id]) }));
+      const now = performance.now();
+      const since = now - lastTapRef.current[id];
+      lastTapRef.current[id] = now;
+      setLatch((current) => ({ ...current, [id]: nextLatch(current[id], since) }));
       return;
     }
     const held = latchRef.current;

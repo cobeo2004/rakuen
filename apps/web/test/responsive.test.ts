@@ -2,8 +2,17 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { afterKey, applyMods, KEY_ROW, keyData, nextLatch } from "../src/terminal/keys.ts";
-import { scrollTargetFor, viewportFor } from "../src/ui/responsive.tsx";
+import {
+  afterKey,
+  applyMods,
+  isTypedKey,
+  KEY_ROW,
+  keyData,
+  LOCK_WINDOW_MS,
+  nextLatch,
+  pinchFontSize,
+} from "../src/terminal/keys.ts";
+import { eventCap, keyboardOpen, scrollTargetFor, viewportFor } from "../src/ui/responsive.tsx";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(path.join(here, "../src/styles/responsive.css"), "utf8");
@@ -17,6 +26,20 @@ describe("viewport classes (handoff §2.1)", () => {
     expect(viewportFor(1023)).toBe("tablet");
     expect(viewportFor(1024)).toBe("desktop");
     expect(viewportFor(1440)).toBe("desktop");
+  });
+});
+
+describe("phone and tablet limits (handoff §4 c, Workspace)", () => {
+  it("shows four tree events on a phone, six on a tablet, all on desktop", () => {
+    expect(eventCap("phone")).toBe(4);
+    expect(eventCap("tablet")).toBe(6);
+    expect(eventCap("desktop")).toBeNull();
+  });
+
+  it("counts the on-screen keyboard as open only when it takes real height", () => {
+    expect(keyboardOpen(844, 844)).toBe(false);
+    expect(keyboardOpen(844, 780)).toBe(false);
+    expect(keyboardOpen(844, 500)).toBe(true);
   });
 });
 
@@ -76,13 +99,38 @@ describe("terminal extra keys (handoff, Workspace)", () => {
     expect(applyMods("hello", { ctrl: true, alt: false })).toBe("hello");
   });
 
-  it("latches a modifier for one key, locks it on a second tap, frees it on a third", () => {
-    expect(nextLatch("off")).toBe("once");
-    expect(nextLatch("once")).toBe("locked");
-    expect(nextLatch("locked")).toBe("off");
+  it("latches a modifier for one key, locks it on a quick second tap, frees it on a third", () => {
+    expect(nextLatch("off", 5000)).toBe("once");
+    expect(nextLatch("once", 120)).toBe("locked");
+    expect(nextLatch("once", LOCK_WINDOW_MS)).toBe("locked");
+    expect(nextLatch("locked", 120)).toBe("off");
+    expect(nextLatch("locked", 5000)).toBe("off");
     expect(afterKey("once")).toBe("off");
     expect(afterKey("locked")).toBe("locked");
     expect(afterKey("off")).toBe("off");
+  });
+
+  it("cancels a latch on a slow second tap instead of locking it", () => {
+    expect(nextLatch("once", LOCK_WINDOW_MS + 1)).toBe("off");
+    expect(nextLatch("once", 2000)).toBe("off");
+  });
+
+  it("pinch-zooms the terminal text between 10 and 16px", () => {
+    expect(pinchFontSize(12, 1)).toBe(12);
+    expect(pinchFontSize(12, 1.25)).toBe(15);
+    expect(pinchFontSize(12, 3)).toBe(16);
+    expect(pinchFontSize(12, 0.5)).toBe(10);
+    expect(pinchFontSize(12, Number.NaN)).toBe(12);
+  });
+
+  it("leaves terminal reports alone, so mouse and paste data never get ctrl or alt", () => {
+    expect(isTypedKey("d")).toBe(true);
+    expect(isTypedKey("hello")).toBe(true);
+    expect(isTypedKey("\x1b[M !!")).toBe(false);
+    expect(isTypedKey("\x1b[<0;10;5M")).toBe(false);
+    expect(isTypedKey("\x1b[I")).toBe(false);
+    expect(isTypedKey("\x1b[200~text\x1b[201~")).toBe(false);
+    expect(isTypedKey("")).toBe(false);
   });
 });
 

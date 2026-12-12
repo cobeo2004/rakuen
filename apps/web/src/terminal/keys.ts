@@ -38,9 +38,27 @@ const ARROW: Record<"up" | "down" | "right" | "left", string> = {
   left: "D",
 };
 
-/** Tap: off → once; tap again: once → locked; tap a locked key: off. */
-export function nextLatch(latch: Latch): Latch {
-  return latch === "off" ? "once" : latch === "once" ? "locked" : "off";
+/** Two taps this close together lock a modifier; a slower second tap cancels it. */
+export const LOCK_WINDOW_MS = 300;
+
+/**
+ * Tap: off → once. A second tap within LOCK_WINDOW_MS locks it; a later
+ * second tap turns it off again (so tapping to cancel never locks). A
+ * locked key turns off on the next tap.
+ */
+export function nextLatch(latch: Latch, msSinceLastTap: number): Latch {
+  if (latch === "off") return "once";
+  if (latch === "once") return msSinceLastTap <= LOCK_WINDOW_MS ? "locked" : "off";
+  return "off";
+}
+
+/**
+ * Data the terminal made itself rather than the person typed: mouse and
+ * focus reports, bracketed paste and other escape sequences. Latches leave
+ * these alone and are not spent by them.
+ */
+export function isTypedKey(data: string): boolean {
+  return data.length > 0 && !data.startsWith("\x1b");
 }
 
 /** A `once` latch is spent by the key it modified; a lock stays. */
@@ -76,4 +94,15 @@ export function keyData(key: ExtraKey, mods: Mods): string {
   if (key === "esc") return mods.alt ? "\x1b\x1b" : "\x1b";
   if (key === "tab") return mods.alt ? "\x1b\t" : "\t";
   return applyMods(key, mods);
+}
+
+/** The terminal's text size, `--text-mono` (12/18). */
+export const TERMINAL_FONT_SIZE = 12;
+export const PINCH_MIN_FONT = 10;
+export const PINCH_MAX_FONT = 16;
+
+/** The text size after a pinch: the size at its start times the spread, whole px, 10 to 16. */
+export function pinchFontSize(startSize: number, scale: number): number {
+  const next = Math.round(startSize * (Number.isFinite(scale) && scale > 0 ? scale : 1));
+  return Math.min(PINCH_MAX_FONT, Math.max(PINCH_MIN_FONT, next));
 }

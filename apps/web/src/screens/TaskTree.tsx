@@ -3,7 +3,7 @@ import { useLiveTree, useTree } from "../data/DashboardData";
 import { isOwnerOrAdmin, statusTone, treeSummary } from "../data/status";
 import { buildTree, flattenTree, parentIndex, type TreeRow } from "../data/tree";
 import type { HarnessId, TreeEvent } from "../data/types";
-import { formatTokens, formatUsd, sumUsage } from "../data/usage";
+import { formatTokens, formatUsd, sumUsage, usageParts } from "../data/usage";
 import { Link, navigate, setQuery, useLocationState } from "../router/Router";
 import { AppShell } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
@@ -21,7 +21,7 @@ import {
   StatusPill,
   UsageCell,
 } from "../ui/primitives";
-import { OverflowMenu, useViewport } from "../ui/responsive";
+import { eventCap, OverflowMenu, useViewport } from "../ui/responsive";
 import { Icon } from "../workspace/icons";
 import { NotFoundScreen } from "./NotFound";
 
@@ -110,6 +110,12 @@ function TreeTable({
           {rows.map((row, index) => {
             const tone = statusTone(row.task);
             const detailPath = `/o/${org}/p/${project}/tasks/${row.task.id}`;
+            const usage = usageParts(row.task.usage);
+            // Tablet's usage column shows tokens only; the $ part moves to the row's title (§4 c).
+            const moneyTitle =
+              viewport === "tablet" && usage.money
+                ? `${usage.tokens} tokens · ${usage.money}${usage.notional ? " notional" : ""}`
+                : undefined;
             return (
               <tr
                 key={row.task.id}
@@ -123,6 +129,7 @@ function TreeTable({
                 aria-selected={row.task.id === selectedId}
                 tabIndex={index === focusIndex ? 0 : -1}
                 data-task={row.task.id}
+                title={moneyTitle}
                 className="tree-row border-b border-border-subtle"
                 style={{ "--line2-indent": `${row.depth * 20 + 40}px` } as CSSProperties}
                 onFocus={() => setFocusIndex(index)}
@@ -170,7 +177,7 @@ function TreeTable({
                         <Link
                           to={detailPath}
                           tabIndex={-1}
-                          className="truncate text-body-sm font-medium text-fg-primary hover:underline"
+                          className="row-link truncate text-body-sm font-medium text-fg-primary hover:underline"
                         >
                           {row.task.title}
                         </Link>
@@ -248,6 +255,9 @@ function EventFeed({
   seq: number;
   fresh: Set<number>;
 }) {
+  const cap = eventCap(useViewport());
+  const [all, setAll] = useState(false);
+  const shown = cap === null || all ? events : events.slice(0, cap);
   return (
     <Card className="min-h-0" label="Tree events">
       <CardHead
@@ -260,7 +270,7 @@ function EventFeed({
         }
       />
       <ol aria-live="polite" className="flex flex-col overflow-y-auto">
-        {events.map((event) => (
+        {shown.map((event) => (
           <li
             key={event.seq}
             data-seq={event.seq}
@@ -283,6 +293,11 @@ function EventFeed({
           </li>
         ))}
       </ol>
+      {shown.length < events.length ? (
+        <button type="button" className="btn ghost m-3 self-start" onClick={() => setAll(true)}>
+          Show all events ({events.length})
+        </button>
+      ) : null}
     </Card>
   );
 }

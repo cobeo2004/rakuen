@@ -23,6 +23,8 @@ import { Icon, type IconName } from "../workspace/icons";
 
 export const PHONE_QUERY = "(max-width: 767px)";
 export const TABLET_QUERY = "(min-width: 768px) and (max-width: 1023px)";
+/** Where the dashboard's 56px rail shows (and so its drawer can be open). */
+export const RAIL_QUERY = "(min-width: 768px) and (max-width: 1279px)";
 
 export type Viewport = "phone" | "tablet" | "desktop";
 
@@ -55,6 +57,47 @@ export function useViewport(): Viewport {
   const phone = useMediaQuery(PHONE_QUERY);
   const tablet = useMediaQuery(TABLET_QUERY);
   return phone ? "phone" : tablet ? "tablet" : "desktop";
+}
+
+/** The on-screen keyboard is treated as open when it takes this much height. */
+export const KEYBOARD_MIN_PX = 150;
+
+/** True while an on-screen keyboard covers this much of the layout viewport. */
+export function keyboardOpen(layoutHeight: number, visualHeight: number): boolean {
+  return layoutHeight - visualHeight >= KEYBOARD_MIN_PX;
+}
+
+/**
+ * True while the terminal has focus with the on-screen keyboard open, so the
+ * docked composer can step aside (B-51 handoff, Workspace). Reads the visual
+ * viewport; a hardware keyboard never shrinks it, so the composer stays.
+ */
+export function useTerminalKeyboard(): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => {
+      const inTerminal =
+        document.activeElement instanceof Element &&
+        document.activeElement.closest(".xterm") !== null;
+      setOpen(inTerminal && keyboardOpen(window.innerHeight, viewport.height));
+    };
+    viewport.addEventListener("resize", update);
+    document.addEventListener("focusin", update);
+    document.addEventListener("focusout", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      document.removeEventListener("focusin", update);
+      document.removeEventListener("focusout", update);
+    };
+  }, []);
+  return open;
+}
+
+/** Tree events shown before "Show all events": four on a phone, six on a tablet (§4 c). */
+export function eventCap(viewport: Viewport): number | null {
+  return viewport === "phone" ? 4 : viewport === "tablet" ? 6 : null;
 }
 
 const ACTIVE = '[aria-selected="true"], [aria-pressed="true"], [aria-current="page"], .on, .active';
@@ -127,6 +170,18 @@ const FOCUSABLE =
  * the first row and returns to the trigger on close, Tab stays inside, and
  * Escape or a tap on the scrim closes it.
  */
+/**
+ * While any sheet is open, the page behind it doesn't scroll: the body, and
+ * the app's own scrolling content areas (`.app-main`, the workspace), which
+ * the `sheet-open` class on <html> stops in responsive.css. Counted, so a
+ * sheet opened from a sheet keeps the lock until both close.
+ */
+let openSheets = 0;
+function lockScroll(delta: 1 | -1): void {
+  openSheets = Math.max(0, openSheets + delta);
+  document.documentElement.classList.toggle("sheet-open", openSheets > 0);
+}
+
 export function Sheet({
   open,
   onClose,
@@ -168,11 +223,10 @@ export function Sheet({
       }
     };
     document.addEventListener("keydown", onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    lockScroll(1);
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = overflow;
+      lockScroll(-1);
       trigger?.focus();
     };
   }, [open]);
@@ -215,10 +269,13 @@ export function OverflowMenu({
   label,
   actions,
   className = "",
+  header,
 }: {
   label: string;
   actions: readonly MenuAction[];
   className?: string;
+  /** Shown above the rows in the phone sheet, such as the workspace's title and status. */
+  header?: ReactNode;
 }) {
   const viewport = useViewport();
   const [open, setOpen] = useState(false);
@@ -240,7 +297,7 @@ export function OverflowMenu({
       window.removeEventListener("keydown", esc);
     };
   }, [open, viewport]);
-  if (actions.length === 0) return null;
+  if (actions.length === 0 && !header) return null;
   const rows = (role: "menuitem" | undefined) =>
     actions.map((action) => (
       <button
@@ -283,7 +340,8 @@ export function OverflowMenu({
       {viewport === "phone" ? (
         <Sheet open={open} onClose={() => setOpen(false)} label={label}>
           <div id={id} className="flex flex-col">
-            <p className="sheet-label">{label}</p>
+            {header}
+            {actions.length > 0 ? <p className="sheet-label">{label}</p> : null}
             {rows(undefined)}
             {notice ? (
               <p className="px-2 pt-2 text-caption text-fg-tertiary" role="status">

@@ -4,7 +4,7 @@ import { isOwnerOrAdmin, projectTone } from "../data/status";
 import { Link, navigate, useLocationState } from "../router/Router";
 import { DEFAULT_PROJECT, type NavKey, navKeyFor } from "../router/routes";
 import { Avatar, ExampleTag, Kbd, ToneDot } from "../ui/primitives";
-import { Sheet } from "../ui/responsive";
+import { RAIL_QUERY, Sheet, useMediaQuery } from "../ui/responsive";
 import { Icon, type IconName } from "../workspace/icons";
 import { useBackTarget } from "./back";
 import { BottomNav, PhoneTopBar, SearchSheet } from "./PhoneChrome";
@@ -364,6 +364,12 @@ function Rail({ org, project, activeKey }: { org: string; project: string; activ
   // A link in the drawer navigates; close the drawer with it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on navigation
   useEffect(() => setDrawer(false), [pathname]);
+  // The rail only shows 768–1279; leaving that range (a resize, a rotation) closes the drawer.
+  const railShown = useMediaQuery(RAIL_QUERY);
+  const drawerOpen = drawer && railShown;
+  useEffect(() => {
+    if (!railShown) setDrawer(false);
+  }, [railShown]);
   return (
     <aside aria-label="Primary" className="rail dash-rail">
       <button
@@ -372,12 +378,12 @@ function Rail({ org, project, activeKey }: { org: string; project: string; activ
         aria-label="Open navigation"
         title="Navigation"
         aria-haspopup="dialog"
-        aria-expanded={drawer}
+        aria-expanded={drawerOpen}
         onClick={() => setDrawer(true)}
       >
         <Icon name="menu" />
       </button>
-      <Sheet open={drawer} onClose={() => setDrawer(false)} label="Navigation" side="left">
+      <Sheet open={drawerOpen} onClose={() => setDrawer(false)} label="Navigation" side="left">
         <SidebarContent org={org} project={project} activeKey={activeKey} />
       </Sheet>
       <Link to={`/o/${org}`} aria-label="Rakuen overview">
@@ -473,11 +479,14 @@ export function AppShell({
   children,
   org,
   project = DEFAULT_PROJECT,
+  bottomNav = true,
 }: {
   crumbs: Crumb[];
   children: ReactNode;
   org: string;
   project?: string;
+  /** Phone bottom nav; a pushed detail page (a held note) has none (§4 f). */
+  bottomNav?: boolean;
 }) {
   const { route } = useLocationState();
   const activeKey = navKeyFor(route);
@@ -495,11 +504,11 @@ export function AppShell({
       <main
         id="main"
         tabIndex={-1}
-        className="app-main min-h-0 overflow-y-auto p-content-pad outline-none"
+        className={`app-main min-h-0 overflow-y-auto p-content-pad outline-none ${bottomNav ? "" : "no-bnav"}`}
       >
         {children}
       </main>
-      <BottomNav org={org} project={project} />
+      {bottomNav ? <BottomNav org={org} project={project} /> : null}
     </div>
   );
 }

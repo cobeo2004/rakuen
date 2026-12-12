@@ -4,7 +4,7 @@ import { Link } from "../router/Router";
 import { useBackTarget } from "../shell/back";
 import { PhoneTopBar } from "../shell/PhoneChrome";
 import { mountTerminalPane } from "../terminal/mount";
-import { OverflowMenu } from "../ui/responsive";
+import { type MenuAction, OverflowMenu, useTerminalKeyboard } from "../ui/responsive";
 import {
   type ChatTarget,
   loadChat,
@@ -66,6 +66,8 @@ export function Workspace({
   // Phone (handoff §3.1): no rail or bottom nav, a back-button top bar instead.
   const phone = viewport < 768;
   const back = useBackTarget();
+  // The docked composer hides while the terminal's on-screen keyboard is open.
+  const terminalKeyboard = useTerminalKeyboard();
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     document.documentElement.dataset.theme === "light" ? "light" : "dark",
   );
@@ -301,6 +303,25 @@ export function Workspace({
 
   const access = workspace.data?.access;
   const task = workspace.data?.task;
+  // Pause and Stop in the overflow below 1024 (the same notices as the desktop buttons).
+  const taskActions: MenuAction[] =
+    access && access.role !== "viewer" && access.canControlTask
+      ? [
+          {
+            id: "pause",
+            label: "Pause",
+            icon: "pause",
+            onSelect: () => setNotice("Task pause waits for the scheduler."),
+          },
+          {
+            id: "stop",
+            label: "Stop",
+            icon: "stop",
+            danger: true,
+            onSelect: () => setNotice("Task stop waits for the scheduler."),
+          },
+        ]
+      : [];
   const actorName =
     new URLSearchParams(window.location.search).get("name") ??
     (access?.role === "viewer" ? "Avery Q." : "Simon N.");
@@ -373,7 +394,44 @@ export function Workspace({
           </span>
         </div>
       </aside>
-      {phone ? <PhoneTopBar title={task?.title ?? "Task workspace"} back={back} /> : null}
+      {phone ? (
+        <PhoneTopBar
+          title="Workspace"
+          back={back}
+          extra={
+            // Phone: the task title, status, recording controls, Pause and Stop
+            // live in the top bar's overflow sheet (handoff, Workspace header).
+            <OverflowMenu
+              label="More workspace actions"
+              actions={taskActions}
+              header={
+                <div className="flex flex-col gap-2 px-2 pb-2">
+                  <span className="flex items-center gap-2">
+                    {task ? <HarnessMark id={task.harness} theme={theme} /> : null}
+                    <span className={`status ${task?.status ?? ""}`}>
+                      {task?.statusLabel ?? "Loading"}
+                    </span>
+                  </span>
+                  <span className="text-body font-medium">{task?.title ?? "Task workspace"}</span>
+                  {task ? (
+                    <RecordingControls
+                      taskId={task.id}
+                      canPause={access?.canPauseRecording === true}
+                      canRequest={access?.canRequestPause === true}
+                    />
+                  ) : null}
+                  {access?.role === "viewer" ? (
+                    <span className="role-chip self-start">
+                      <Icon name="eye" className="icon icon-sm" />
+                      Viewer · read-only
+                    </span>
+                  ) : null}
+                </div>
+              }
+            />
+          }
+        />
+      ) : null}
       <header className="topbar">
         <nav className="crumbs" aria-label="Breadcrumb">
           {shownCrumbs.map((crumb, index) => (
@@ -424,28 +482,8 @@ export function Workspace({
               Viewer · read-only
             </span>
           ) : null}
-          {access &&
-          access.role !== "viewer" &&
-          breakpoint === "narrow" &&
-          access.canControlTask ? (
-            <OverflowMenu
-              label="More workspace actions"
-              actions={[
-                {
-                  id: "pause",
-                  label: "Pause",
-                  icon: "pause",
-                  onSelect: () => setNotice("Task pause waits for the scheduler."),
-                },
-                {
-                  id: "stop",
-                  label: "Stop",
-                  icon: "stop",
-                  danger: true,
-                  onSelect: () => setNotice("Task stop waits for the scheduler."),
-                },
-              ]}
-            />
+          {breakpoint === "narrow" && !phone && taskActions.length > 0 ? (
+            <OverflowMenu label="More workspace actions" actions={taskActions} />
           ) : null}
           {access && access.role !== "viewer" && breakpoint !== "narrow" ? (
             <>
@@ -722,7 +760,7 @@ export function Workspace({
           })}
         </div>
 
-        {breakpoint === "narrow" && layout.narrowPrimary !== "chat" ? (
+        {breakpoint === "narrow" && layout.narrowPrimary !== "chat" && !terminalKeyboard ? (
           <div className="dock">
             {access?.canSteer ? (
               <>

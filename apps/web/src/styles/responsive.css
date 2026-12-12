@@ -215,6 +215,14 @@
 }
 
 /* ---------- Sheets, drawer and the overflow popover (§3.3) ---------- */
+/* A sheet is open: the page behind it stays put (see lockScroll). */
+html.sheet-open,
+html.sheet-open body,
+html.sheet-open .app-main,
+html.sheet-open .ws-main {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
 .sheet-scrim {
   position: fixed;
   inset: 0;
@@ -453,8 +461,22 @@
     top: 6px;
     left: calc(50% + 4px);
   }
+  /* More: something inside it needs attention (§3.1). */
+  .bnav .pip {
+    position: absolute;
+    top: 8px;
+    left: calc(50% + 6px);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--status-waiting);
+    box-shadow: 0 0 0 2px var(--bg-surface);
+  }
   .app-main {
     padding-bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom) + var(--content-pad));
+  }
+  .app-main.no-bnav {
+    padding-bottom: calc(env(safe-area-inset-bottom) + var(--content-pad));
   }
 }
 
@@ -528,6 +550,29 @@
   display: none;
 }
 /* ---------- Task tree (§4 c) ---------- */
+/* Touch: the whole row opens the task (the title link stretches over it);
+   the caret sits above that link with its own 44px target. */
+@media (max-width: 1023px) {
+  .tree-table .tree-row {
+    position: relative;
+  }
+  .tree-table .row-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .tree-table .caret {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--hit-min);
+    height: var(--hit-min);
+    margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1);
+  }
+}
 @media (min-width: 768px) and (max-width: 1023px) {
   .tree-table .col-status {
     width: 136px;
@@ -598,11 +643,6 @@
   .tree-table .guide.tee::after,
   .tree-table .guide.elbow::after {
     width: 7px;
-  }
-  .tree-table .caret {
-    width: 32px;
-    height: var(--hit-min);
-    margin: calc(var(--space-2) * -1) 0;
   }
   .tree-table .caret .icon {
     width: 16px;
@@ -796,7 +836,8 @@
     padding: var(--space-2) var(--content-pad) calc(var(--space-2) + env(safe-area-inset-bottom));
     gap: var(--space-2);
   }
-  .ws-head .h1 {
+  /* Its contents live in the top bar's overflow sheet on a phone. */
+  .ws-head {
     display: none;
   }
   .switcher .tab > .icon {

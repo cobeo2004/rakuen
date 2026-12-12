@@ -148,6 +148,8 @@ function Detail({
     const onKey = (event: KeyboardEvent) => {
       const target = event.target;
       if (target instanceof HTMLElement && target.closest("input, textarea")) return;
+      // Hotkeys stay off while the reject sheet or popover is open.
+      if (rejecting || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if (event.key === "a") onApprove();
       else if (event.key === "r") setRejecting(true);
       else if (event.key === "e") document.getElementById("review-note")?.focus();
@@ -156,7 +158,7 @@ function Detail({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onApprove]);
+  }, [onApprove, rejecting]);
   return (
     <Card label="Note detail" className="relative min-w-0">
       <header className="flex items-center gap-2 border-b border-border-subtle px-4 py-3">
@@ -279,7 +281,7 @@ function Detail({
           <Kbd>J</Kbd>/<Kbd>K</Kbd> next · <Kbd>A</Kbd> approve · <Kbd>E</Kbd> edit · <Kbd>R</Kbd>{" "}
           reject
         </span>
-        <button type="button" className="btn sm max-md:hidden" onClick={onApprove}>
+        <button type="button" className="btn sm max-lg:hidden" onClick={onApprove}>
           Edit and approve
         </button>
         <button type="button" className="btn sm primary" onClick={onApprove}>
@@ -288,7 +290,7 @@ function Detail({
         </button>
         <OverflowMenu
           label="More note actions"
-          className="md:hidden"
+          className="lg:hidden"
           actions={[{ id: "edit-approve", label: "Edit and approve", onSelect: onApprove }]}
         />
       </footer>
@@ -388,6 +390,12 @@ export function ReviewScreen({
   };
   const base = `/o/${org}/p/${project}`;
   const settingsHref = `/o/${org}/settings/recording-memory`;
+  // An unknown or already-decided `?note=` on a phone shows the queue, so drop
+  // it from the URL; otherwise the queue would offer Back to itself.
+  const staleNote = phone && note !== null && review.data !== undefined && phoneDetail === null;
+  useEffect(() => {
+    if (staleNote) setQuery("note", null);
+  }, [staleNote]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -418,6 +426,7 @@ export function ReviewScreen({
     <AppShell
       org={org}
       project={project}
+      bottomNav={!phoneDetail}
       crumbs={[
         { label: "Acme Labs", to: `/o/${org}` },
         { label: project, to: base },

@@ -18,7 +18,7 @@ import {
   StatusPill,
   UsageCell,
 } from "../ui/primitives";
-import { OverflowMenu, useScrollRow } from "../ui/responsive";
+import { OverflowMenu, useScrollRow, useViewport } from "../ui/responsive";
 import { Icon, type IconName } from "../workspace/icons";
 import { NotFoundScreen } from "./NotFound";
 
@@ -397,6 +397,8 @@ export function TaskDetailScreen({
   const query = useTaskDetail(taskId);
   const [filter, setFilter] = useState("");
   const [following, setFollowing] = useState(true);
+  // Phone header: Open workspace is the primary action (§4 d).
+  const phone = useViewport() === "phone";
   if (query.isSuccess && query.data === null) return <NotFoundScreen path={`tasks/${taskId}`} />;
   const detail = query.data ?? null;
   const task = detail?.task;
@@ -489,7 +491,10 @@ export function TaskDetailScreen({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Link to={`${base}/tasks/${task.id}/workspace`} className="btn">
+              <Link
+                to={`${base}/tasks/${task.id}/workspace`}
+                className={phone ? "btn primary" : "btn"}
+              >
                 <Icon name="layout" className="icon icon-sm" />
                 Open workspace
               </Link>

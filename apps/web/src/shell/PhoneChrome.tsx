@@ -219,7 +219,14 @@ function MoreSheet({
         </span>
         <ThemeRow />
       </div>
-      <button type="button" className="sheet-row" onClick={() => go("/sign-in")}>
+      {/* Placeholder until sign-out is wired to the auth session (better-auth);
+          going to /sign-in alone would keep the dev principal. */}
+      <button
+        type="button"
+        className="sheet-row"
+        aria-disabled="true"
+        title="Sign out: not wired yet"
+      >
         <Icon name="logout" />
         Sign out
       </button>
@@ -266,14 +273,21 @@ export function BottomNav({ org, project }: { org: string; project: string }) {
     },
     { key: "more", label: "More", icon: "more", to: null },
   ];
+  // More holds the project list; a failed run or a waiting project in it lights the pip.
+  const moreAttention = (overview.data?.projects ?? []).some(
+    (item) => projectTone(item) === "failed" || projectTone(item) === "waiting",
+  );
   return (
     <>
       <nav aria-label="Primary" className="bnav">
         {items.map((item) => {
+          const pip = item.key === "more" && moreAttention;
           const name =
             item.count !== undefined
               ? `${item.label}, ${item.count} ${item.key === "memory" ? "to review" : "waiting"}`
-              : item.label;
+              : pip
+                ? `${item.label}, needs attention`
+                : item.label;
           const body = (
             <>
               <Icon name={item.icon} />
@@ -283,6 +297,7 @@ export function BottomNav({ org, project }: { org: string; project: string }) {
                   {item.count}
                 </span>
               ) : null}
+              {pip ? <span className="pip" aria-hidden="true" /> : null}
             </>
           );
           if (item.to === null) {
