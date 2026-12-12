@@ -336,8 +336,12 @@ class ScriptedScheduler implements Scheduler {
     return next ? { ...next, status: "running" } : null;
   }
 
+  /** How long each renewal takes to answer. */
+  renewDelayMs = 0;
+
   async renew(_id: TaskId): Promise<boolean> {
     this.renewals++;
+    if (this.renewDelayMs > 0) await new Promise((r) => setTimeout(r, this.renewDelayMs));
     if (this.renewError && this.renewals <= this.failRenewals) throw this.renewError;
     return this.renewals <= this.holdFor;
   }
@@ -492,6 +496,74 @@ describe("SchedulerWorker leases (B-50)", () => {
     expect(abortedAfter).toBeLessThan(100);
     // It may no longer hold the task, so it records nothing.
     expect(scheduler.finished).toEqual([]);
+  });
+
+  it("records a turn that still finishes after an expired stop, once", async () => {
+    const scheduler = new ScriptedScheduler();
+    scheduler.leaseMs = 60; // stop at 54ms
+    scheduler.renewError = new Error("db down");
+    await scheduler.enqueue(newTask("late"));
+    const lost: Array<[string, string]> = [];
+    const worker = new SchedulerWorker(
+      scheduler,
+      async (_task, { signal }) => {
+        // Ignores the stop and completes its work.
+        await new Promise((r) => setTimeout(r, 100));
+        expect(signal.aborted).toBe(true);
+      },
+      {
+        idleMs: 5,
+        renewEveryMs: 10,
+        onError: () => {},
+        onLeaseLost: (task, why) => lost.push([task.id, why]),
+      },
+    );
+    worker.start();
+    await waitFor(() => scheduler.finished.length === 1);
+    await worker.stop();
+    expect(lost).toEqual([["late", "expired"]]);
+    // One try: the store takes it only from the current holder.
+    expect(scheduler.finishCalls).toBe(1);
+    expect(scheduler.finished).toEqual([["late", "succeeded"]]);
+  });
+
+  it("does not record a turn that finishes after the claim was taken", async () => {
+    const scheduler = new ScriptedScheduler();
+    scheduler.holdFor = 0;
+    await scheduler.enqueue(newTask("taken"));
+    const lost: Array<[string, string]> = [];
+    const worker = new SchedulerWorker(scheduler, () => new Promise((r) => setTimeout(r, 60)), {
+      idleMs: 5,
+      renewEveryMs: 10,
+      onLeaseLost: (task, why) => lost.push([task.id, why]),
+    });
+    worker.start();
+    await waitFor(() => lost.length === 1);
+    await new Promise((r) => setTimeout(r, 80));
+    await worker.stop();
+    expect(lost).toEqual([["taken", "taken"]]);
+    expect(scheduler.finishCalls).toBe(0);
+  });
+
+  it("a renewal still in flight when the turn ends does not restart the stop timer", async () => {
+    const scheduler = new ScriptedScheduler();
+    scheduler.leaseMs = 100; // stop timer at 90ms
+    scheduler.renewDelayMs = 40; // answers after the handler is done
+    await scheduler.enqueue(newTask("quick"));
+    const lost: string[] = [];
+    const worker = new SchedulerWorker(scheduler, () => new Promise((r) => setTimeout(r, 15)), {
+      idleMs: 5,
+      renewEveryMs: 5,
+      onLeaseLost: (task) => lost.push(task.id),
+    });
+    worker.start();
+    await waitFor(() => scheduler.finished.length === 1);
+    await worker.stop();
+    // Well past the renewal's answer plus 90ms.
+    await new Promise((r) => setTimeout(r, 200));
+    expect(scheduler.renewals).toBeGreaterThanOrEqual(1);
+    expect(lost).toEqual([]);
+    expect(scheduler.finished).toEqual([["quick", "succeeded"]]);
   });
 
   it("finishes a task the handler left running, retrying a finish that throws", async () => {

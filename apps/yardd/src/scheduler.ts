@@ -204,7 +204,9 @@ export interface SchedulerWorkerOptions {
  * a renewal finds the claim gone or when no renewal has been confirmed for
  * `LEASE_SAFETY_FRACTION` of the lease (counted from when the last successful
  * claim or renewal was sent), since by then a sweep may give the task to
- * another worker.
+ * another worker. After that second kind of stop, a handler that still
+ * resolves gets one `finish(id, "succeeded")` try, which the store accepts
+ * only if this worker still holds the claim.
  *
  * Delivery is at-least-once: if the process dies, or every `finish` try
  * fails, after the turn did its work, the lease lapses and the task runs again
@@ -275,9 +277,15 @@ export class SchedulerWorker {
     const safeMs = this.#scheduler.leaseMs * LEASE_SAFETY_FRACTION;
     let confirmedAt = claimSentAt;
     let deadline: ReturnType<typeof setTimeout> | null = null;
+    let lost: LeaseLossReason | null = null;
+    // Set once the turn is over, so a renewal still in flight cannot re-arm
+    // the deadline after cleanup (it would report a lost lease on a finished
+    // task and keep the process alive).
+    let done = false;
 
     const lose = (reason: LeaseLossReason) => {
-      if (lease.signal.aborted) return;
+      if (done || lease.signal.aborted) return;
+      lost = reason;
       lease.abort(
         new Error(
           reason === "taken"
@@ -288,6 +296,7 @@ export class SchedulerWorker {
       this.#onLeaseLost(task, reason);
     };
     const arm = () => {
+      if (done) return;
       if (deadline) clearTimeout(deadline);
       const left = confirmedAt + safeMs - performance.now();
       deadline = setTimeout(() => lose("expired"), Math.max(0, left));
@@ -302,7 +311,7 @@ export class SchedulerWorker {
       this.#scheduler
         .renew(task.id)
         .then((held) => {
-          if (lease.signal.aborted) return;
+          if (done || lease.signal.aborted) return;
           if (!held) {
             lose("taken");
             return;
@@ -324,15 +333,27 @@ export class SchedulerWorker {
         this.#onError(err, task);
         outcome = "failed";
       }
-      // Keep renewing while the outcome is written, so retries stay under the lease.
-      if (!lease.signal.aborted) await this.#finish(task, outcome, lease.signal);
+      if (!lease.signal.aborted) {
+        // Keep renewing while the outcome is written, so retries stay under the lease.
+        await this.#finish(task, outcome, lease.signal);
+      } else if (lost === "expired" && outcome === "succeeded") {
+        // Renewals stopped landing, but the claim may still be ours: the
+        // database only accepts this from the current holder, so one try
+        // records a turn that finished anyway. A turn that threw after the
+        // stop is left for the sweep to requeue.
+        await this.#finish(task, outcome, lease.signal);
+      }
     } finally {
+      done = true;
       clearInterval(heartbeat);
       if (deadline) clearTimeout(deadline);
     }
   }
 
-  /** `finish` with retries. False from `finish` (already ended) is not retried. */
+  /**
+   * `finish` with retries. False from `finish` (already ended) is not
+   * retried. With `signal` already aborted it tries once.
+   */
   async #finish(task: Task, outcome: FinishedTaskStatus, signal: AbortSignal): Promise<void> {
     for (let attempt = 1; attempt <= this.#finishAttempts; attempt++) {
       try {
