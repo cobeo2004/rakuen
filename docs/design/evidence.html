@@ -453,7 +453,7 @@ button { font: inherit; color: inherit; }
           <div class="ev-grid">
             <div class="thumb"><div class="ftile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15H17"/></svg><span class="big ok">18 passed</span><span>0 failed</span><span class="ellipsis">totp.test.ts</span></div><div class="lbl"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg><span class="ellipsis">API tests</span><span class="mono">AC1 AC2</span></div></div>
             <div class="thumb"><div class="ftile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg><span class="big">87.4%</span><span>lines · auth/totp</span></div><div class="lbl"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg><span class="ellipsis">Coverage</span><span class="mono">coverage</span></div></div>
-            <div class="thumb is-stale" data-thumb="stale"><div class="ftile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15H17"/></svg><span class="stale-tag status cancelled">Stale</span><span class="big ok">6 passed</span><span>on 9f1c0d2, 2 commits behind</span><span class="ellipsis">rate-limit.test.ts</span></div><div class="lbl"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg><span class="ellipsis">Rate-limit tests</span><span class="mono">AC3</span></div></div>
+            <div class="thumb is-stale" data-thumb="stale"><div class="ftile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15H17"/></svg><span class="stale-tag status cancelled">Stale</span><span class="big ok">6 passed</span><span class="ellipsis" title="Captured on 9f1c0d2, 2 commits behind the pull request head">9f1c0d2 · 2 behind</span><span class="ellipsis">rate-limit.test.ts</span></div><div class="lbl"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg><span class="ellipsis">Rate-limit tests</span><span class="mono">AC3</span></div></div>
           </div>
         </section>
         <section class="grp" role="listitem">
@@ -542,7 +542,11 @@ button { font: inherit; color: inherit; }
   }
   if (q.get("delete") === "1") document.querySelector("[data-del]").hidden = false;
   const role = q.get("role");
-  if (role === "member" || role === "viewer") document.querySelectorAll("[data-owner]").forEach(el => el.remove());
+  if (role === "member" || role === "viewer") {
+    document.querySelectorAll("[data-owner]").forEach(el => el.remove());
+    const label = role === "member" ? "Member" : "Viewer";
+    document.querySelectorAll(".org-switch .caption").forEach(el => { el.textContent = el.textContent.replace(/Owner$/, label); });
+  }
   if (role === "viewer") document.querySelectorAll("[data-recap]").forEach(el => el.remove());
 })();
 </script>

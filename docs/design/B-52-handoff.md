@@ -4,7 +4,7 @@ Product design, 12 Dec 2026. Covers backlog B-52. Adds two screens to the B-38 s
 
 **Sources read:** `docs/design/SPEC.md` (pass 5), [B-38 handoff](B-38-handoff.md) with its wave 1 implementation notes, the mockups `docs/design/*.html`, `docs/design/src/{tokens,components}.css`, the renders in `docs/design/screens/`, `docs/backlog.md` (B-33 to B-36, B-38), `docs/areas/web.md`, `apps/web/src` (router, `AppShell`, `data/types.ts`, `fixtures/acme.ts`), and `packages/core/src/store.ts`.
 
-**Mockups:** [`trees.html`](trees.html) and [`evidence.html`](evidence.html), 1440×900. `?theme=light` gives light, `?step=empty` gives the empty state. On `evidence.html`, `?panel=stale` selects the stale test log (with "Request re-capture"), `?delete=1` opens the delete confirmation, and `?role=member` or `?role=viewer` hides what those roles don't get. Sources are `src/screens/trees.html` and `src/screens/evidence.html`; rebuild with `python3 docs/design/src/build.py trees evidence` (see §7).
+**Mockups:** [`trees.html`](trees.html) and [`evidence.html`](evidence.html), 1440×900. `?theme=light` gives light, `?step=empty` gives the empty state. On `evidence.html`, `?panel=stale` selects the stale test log (with "Request re-capture"), `?delete=1` opens the delete confirmation, and `?role=member` or `?role=viewer` hides what those roles don't get and shows that role under the org name in the switcher. Sources are `src/screens/trees.html` and `src/screens/evidence.html`; rebuild with `python3 docs/design/src/build.py trees evidence` (see §7).
 
 **Ground rules** are the B-38 ones, unchanged:
 
@@ -179,7 +179,7 @@ Groups (`role="list"`, each group a `listitem` section, `border-subtle` between)
   - Recording: the poster frame, play disc (scrim, 32) and duration chip "0:42" bottom right, as task detail.
   - Test log: a `bg-inset` tile with the terminal icon top left and, bottom-aligned in mono: the result line in `text-mono` ("4 passed" `status-succeeded`, or "2 failed" `status-failed`), the other counts ("1 pending · 0 failed"), and the file name.
   - Other (coverage, trace, HAR): the same tile with the file icon, the headline value ("87.4%", "trace.zip") and a one-line description ("lines · auth/totp", "Playwright trace · 3.1 MB"). Decided 12 Dec: simple file tiles only. Selecting one shows the facts and "Open full size" downloads the file through a signed link. A trace or HAR viewer is a later backlog item, not part of B-52.
-  - **Stale:** evidence whose commit is not the PR head. The thumb drops to 60% opacity and carries a `status-cancelled` "Stale" pill top right; the tile's second line says "on 9f1c0d2, 2 commits behind" *(draft)*.
+  - **Stale:** evidence whose commit is not the PR head. The thumb drops to 60% opacity and carries a `status-cancelled` "Stale" pill top right; the tile's second line says "9f1c0d2 · 2 behind" *(draft)* on one line, ellipsized if it still doesn't fit, with the full "Captured on 9f1c0d2, 2 commits behind the pull request head" in its `title`. The tile is 142 wide at 1440, so the longer wording wrapped.
   - **Selected:** 2px `accent` ring (`box-shadow`, no layout shift); `aria-selected="true"`.
 
 **Detail panel** (right card, `aside` labelled "Selected evidence"):
@@ -342,7 +342,7 @@ Decided in design review, 12 Dec (applied to the mockups and this handoff):
 | h header | "Screenshots, recordings and test logs that workers attach to prove acceptance criteria, grouped by pull request." |
 | h filters | "All", "Screenshots", "Recordings", "Test logs", "Other", "Unmet criteria", "Stale", "Filter by label, task or PR" |
 | h groups | "No pull request yet", "on a41c9e2" |
-| h stale | "Stale", "on 9f1c0d2, 2 commits behind" |
+| h stale | "Stale", "9f1c0d2 · 2 behind", "Captured on 9f1c0d2, 2 commits behind the pull request head" |
 | h detail | "Kind", "Task", "Tree", "Pull request", "Commit", "PR head", "2 commits behind", "Captured", "by the worker", "sha256", "Proves", "Open full size", "Copy link", "Open task", "Links are signed and stop working after 15 minutes." |
 | h no selection | "Select a screenshot, recording or log to see what it proves." |
 | h empty | "No evidence yet" / "When a worker proves an acceptance criterion, its screenshots, recordings and test logs land here, grouped by pull request. Start a task and its evidence shows up as the work runs." / "Go to task trees" |

@@ -118,7 +118,7 @@
           <div class="ev-grid">
             <div class="thumb"><div class="ftile">{{ICON:terminal}}<span class="big ok">18 passed</span><span>0 failed</span><span class="ellipsis">totp.test.ts</span></div><div class="lbl">{{ICON:file:icon icon-sm}}<span class="ellipsis">API tests</span><span class="mono">AC1 AC2</span></div></div>
             <div class="thumb"><div class="ftile">{{ICON:file}}<span class="big">87.4%</span><span>lines · auth/totp</span></div><div class="lbl">{{ICON:file:icon icon-sm}}<span class="ellipsis">Coverage</span><span class="mono">coverage</span></div></div>
-            <div class="thumb is-stale" data-thumb="stale"><div class="ftile">{{ICON:terminal}}<span class="stale-tag status cancelled">Stale</span><span class="big ok">6 passed</span><span>on 9f1c0d2, 2 commits behind</span><span class="ellipsis">rate-limit.test.ts</span></div><div class="lbl">{{ICON:file:icon icon-sm}}<span class="ellipsis">Rate-limit tests</span><span class="mono">AC3</span></div></div>
+            <div class="thumb is-stale" data-thumb="stale"><div class="ftile">{{ICON:terminal}}<span class="stale-tag status cancelled">Stale</span><span class="big ok">6 passed</span><span class="ellipsis" title="Captured on 9f1c0d2, 2 commits behind the pull request head">9f1c0d2 · 2 behind</span><span class="ellipsis">rate-limit.test.ts</span></div><div class="lbl">{{ICON:file:icon icon-sm}}<span class="ellipsis">Rate-limit tests</span><span class="mono">AC3</span></div></div>
           </div>
         </section>
         <section class="grp" role="listitem">
@@ -207,7 +207,11 @@
   }
   if (q.get("delete") === "1") document.querySelector("[data-del]").hidden = false;
   const role = q.get("role");
-  if (role === "member" || role === "viewer") document.querySelectorAll("[data-owner]").forEach(el => el.remove());
+  if (role === "member" || role === "viewer") {
+    document.querySelectorAll("[data-owner]").forEach(el => el.remove());
+    const label = role === "member" ? "Member" : "Viewer";
+    document.querySelectorAll(".org-switch .caption").forEach(el => { el.textContent = el.textContent.replace(/Owner$/, label); });
+  }
   if (role === "viewer") document.querySelectorAll("[data-recap]").forEach(el => el.remove());
 })();
 </script>
