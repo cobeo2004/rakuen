@@ -39,6 +39,12 @@ export interface TaskTable {
   needs_gui: boolean;
   title: string;
   prompt: string;
+  /** Lease holder of the current or last claim (B-50, migration 0002). */
+  claimed_by: string | null;
+  /** When the current claim's lease lapses; null when not running. */
+  lease_until: Timestamp | null;
+  /** Claims so far, counted by `claimNextTask`. */
+  attempts: ColumnType<number, number | undefined, number>;
   created_at: DefaultTimestamp;
   updated_at: DefaultTimestamp;
 }

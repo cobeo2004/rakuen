@@ -73,6 +73,8 @@ export {
 export { redactSecrets } from "./redact.js";
 export { type TerminalMode, terminalMode } from "./steer.js";
 export {
+  DEFAULT_TASK_LEASE_MS,
+  DEFAULT_TASK_MAX_ATTEMPTS,
   type Evidence,
   type EvidenceKind,
   type FinishedTaskStatus,
@@ -80,8 +82,10 @@ export {
   type Note,
   type Org,
   type Project,
+  type ReclaimedTasks,
   type Store,
   type Task,
+  type TaskClaim,
   type TaskRole,
   type TaskStatus,
   UnimplementedStore,

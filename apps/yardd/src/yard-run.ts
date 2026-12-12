@@ -16,8 +16,8 @@ import {
   type Workspace,
 } from "@rakuen/core";
 import { type DockerWorkspaceOptions, DockerWorkspaceProvider } from "@rakuen/workspace-docker";
-import { InMemoryScheduler, SchedulerWorker } from "./scheduler.js";
-import { createTurnRunner, type TurnOutcome } from "./turn-runner.js";
+import { InMemoryScheduler, LeftForSweepError, SchedulerWorker } from "./scheduler.js";
+import { createTurnRunner, TurnFailedError, type TurnOutcome } from "./turn-runner.js";
 
 /** Harnesses `yard run` can start today. The other three CLIs are not wired yet. */
 export const YARD_RUN_HARNESSES = ["fake", "claude-code"] as const;
@@ -224,7 +224,7 @@ async function runOnce(options: YardRunOptions, deps: YardRunDeps): Promise<numb
       return new FakeHarness();
     });
 
-  // The same claim → run → finish path yardd's worker will use (B-10). The
+  // The same claim → run → finish path yardd's worker will use (B-10, B-50). The
   // queue is in-process: yard run runs its own prompt and nothing else.
   const scheduler = new InMemoryScheduler();
   let outcome: TurnOutcome | undefined;
@@ -241,35 +241,55 @@ async function runOnce(options: YardRunOptions, deps: YardRunDeps): Promise<numb
       outcome = result;
       settle();
     },
-    onWarning: (line) => deps.err(`yard run: ${line}`),
+    onWarning: (line) => deps.err(`yard run: ${redactSecrets(line)}`),
     ...(options.image === undefined ? {} : { image: options.image }),
     ...(deps.signal === undefined ? {} : { signal: deps.signal }),
   });
   const worker = new SchedulerWorker(
     scheduler,
-    async (claimed) => {
+    async (claimed, context) => {
       try {
-        await runner(claimed);
+        await runner(claimed, context);
       } finally {
         settle();
       }
     },
     {
       idleMs: 10,
-      onError: (error) =>
+      // A Ctrl-C stops the worker too, so it claims nothing after it.
+      ...(deps.signal === undefined ? {} : { signal: deps.signal }),
+      // A failed turn throws TurnFailedError so the worker records it; its
+      // outcome line is printed below, so it is not an error line too. A
+      // cancel that could not be recorded was already printed as a warning.
+      onError: (error) => {
+        if (error instanceof TurnFailedError || error instanceof LeftForSweepError) return;
         deps.err(
           `yard run: ${redactSecrets(error instanceof Error ? error.message : String(error))}`,
-        ),
+        );
+      },
     },
   );
 
   await scheduler.enqueue(task);
   deps.err(`yard run: task ${id} queued on ${options.harness}`);
+  // A Ctrl-C before the task was claimed stops the worker with nothing in
+  // hand, so wait for either; stop() then waits for a turn in hand.
+  let onInterrupt: (() => void) | undefined;
+  const interrupted = new Promise<void>((resolve) => {
+    if (deps.signal?.aborted) resolve();
+    onInterrupt = () => resolve();
+    deps.signal?.addEventListener("abort", onInterrupt, { once: true });
+  });
   worker.start();
-  await done;
+  await Promise.race([done, interrupted]);
   await worker.stop();
+  if (onInterrupt) deps.signal?.removeEventListener("abort", onInterrupt);
 
-  const result = outcome ?? { status: "failed" as const, reason: "runner stopped" };
+  const result =
+    outcome ??
+    (deps.signal?.aborted
+      ? { status: "cancelled" as const, reason: "interrupted" }
+      : { status: "failed" as const, reason: "runner stopped" });
   const why = result.reason ? ` (${redactSecrets(result.reason)})` : "";
   deps.err(`yard run: task ${id} ${result.status}${why}`);
   if (result.status === "succeeded") return EXIT.ok;

@@ -28,17 +28,22 @@ function isPgError(err: unknown): err is PgErrorShape {
   return typeof err === "object" && err !== null && "code" in err;
 }
 
+/** True for the driver's unique violation on `event (task_id, seq)`. */
+export function isEventSeqConflict(err: unknown): boolean {
+  return (
+    isPgError(err) &&
+    err.code === PG_UNIQUE_VIOLATION &&
+    err.constraint === EVENT_TASK_SEQ_CONSTRAINT
+  );
+}
+
 /**
  * Turn a driver error from inserting an event into a typed error.
  * Only the (task_id, seq) unique violation becomes `DuplicateEventError`.
  * Everything else is returned unchanged so the caller can rethrow it.
  */
 export function mapAppendEventError(err: unknown, taskId: TaskId, seq: number): unknown {
-  if (
-    isPgError(err) &&
-    err.code === PG_UNIQUE_VIOLATION &&
-    err.constraint === EVENT_TASK_SEQ_CONSTRAINT
-  ) {
+  if (isEventSeqConflict(err)) {
     return new DuplicateEventError(taskId, seq, { cause: err });
   }
   return err;

@@ -5,6 +5,7 @@ import { DockerWorkspaceProvider } from "@rakuen/workspace-docker";
 import { createApp } from "./app.js";
 import { PtyHub } from "./pty-hub.js";
 import { attachPtyServer } from "./pty-server.js";
+import { LeaseSweeper } from "./scheduler.js";
 import { schedulerFromEnv } from "./scheduler-env.js";
 import { createWorkspaceApp } from "./workspace-app.js";
 
@@ -23,6 +24,29 @@ const queue = schedulerFromEnv(process.env);
 console.log(`yardd scheduler: ${queue.kind}`);
 const queueProblem = await queue.check();
 if (queueProblem) console.error(queueProblem);
+// B-50: requeue tasks whose worker died, once their lease lapses. Only on
+// Postgres. A sweep that fails (database down, not migrated) logs one line
+// and tries again next period, so a database that comes up later is swept.
+if (queue.kind === "postgres") {
+  const { leaseMs, maxAttempts, sweepEveryMs } = queue.lease;
+  console.log(
+    `yardd scheduler: lease ${leaseMs}ms, ${maxAttempts} attempts, sweep every ${sweepEveryMs}ms`,
+  );
+  new LeaseSweeper(queue.scheduler, {
+    everyMs: sweepEveryMs,
+    onReclaim: ({ requeued, failed }) => {
+      console.log(
+        `yardd scheduler: lease sweep requeued ${requeued.length} [${requeued.join(", ")}], failed ${failed.length} [${failed.join(", ")}]`,
+      );
+    },
+    onError: (err) => {
+      const code = (err as { code?: unknown }).code;
+      console.error(
+        `yardd scheduler: lease sweep failed${typeof code === "string" ? ` (${code})` : ""}: ${(err as Error).message}`,
+      );
+    },
+  }).start();
+}
 const chat = await createWorkspaceApp({ seed: true });
 const app = createApp({ recording, memory });
 app.route("/", chat);
