@@ -7,12 +7,19 @@ import {
   canRecapture,
   criteriaMet,
   duration,
+  httpsUrl,
   nodeTotal,
+  queryTrees,
   shortSha256,
   splitActive,
 } from "../src/data/lists.ts";
 import type { EvidenceQuery, TreeListQuery } from "../src/data/types.ts";
-import { fixtureEvidence, MEMBER_PROJECTS, visibleProjects } from "../src/fixtures/lists.ts";
+import {
+  fixtureEvidence,
+  fixtureTreeList,
+  MEMBER_PROJECTS,
+  visibleProjects,
+} from "../src/fixtures/lists.ts";
 import type { DemoState, Role } from "../src/router/routes.ts";
 
 const ORG = "acme-labs";
@@ -82,6 +89,34 @@ describe("trees list (B-52)", () => {
     expect(list.items.every((item) => MEMBER_PROJECTS.includes(item.project))).toBe(true);
     expect(visibleProjects("owner")).toBeNull();
     expect(visibleProjects("admin")).toBeNull();
+  });
+
+  it("pages active trees apart from finished ones, so a long history hides none", () => {
+    const now = Date.now();
+    const base = fixtureTreeList("running", now);
+    const finishedRow = base.find((tree) => tree.status === "succeeded");
+    if (!finishedRow) throw new Error("fixture moved");
+    const many = [
+      ...base,
+      ...Array.from({ length: 80 }, (_, index) => ({
+        ...finishedRow,
+        treeKey: `OLD-${index}`,
+        rootTaskId: `old-${index}`,
+      })),
+    ];
+    const active = queryTrees(many, treesQuery({ status: "active" }), null, now);
+    expect(active.items).toHaveLength(7);
+    expect(active.nextCursor).toBeNull();
+    expect(active.counts).toMatchObject({ all: 111, active: 7, finished: 104 });
+    const finished = queryTrees(many, treesQuery({ status: "finished" }), null, now);
+    expect(finished.items).toHaveLength(50);
+    expect(finished.nextCursor).not.toBeNull();
+  });
+
+  it("is empty for the empty example org whatever the state filter", async () => {
+    const list = await data("empty").trees(ORG, treesQuery({ status: "finished" }));
+    expect(list.items).toEqual([]);
+    expect(list.counts.finished).toBe(0);
   });
 
   it("is empty for an empty org", async () => {
@@ -163,6 +198,7 @@ describe("evidence actions (Simon's decisions, 12 Dec)", () => {
     await expect(d.recaptureEvidence("log_9", member)).rejects.toThrow(/pull request head/);
     const request = await d.recaptureEvidence("log_8", member);
     expect(request.requestedBy).toBe("dana");
+    expect(request.requestedByName).toBe("A teammate");
     await expect(d.recaptureEvidence("log_8", member)).rejects.toThrow(/already pending/);
     const item = await d.evidenceItem(ORG, "log_8", member);
     expect(item?.items[0]?.recapture?.requestedBy).toBe("dana");
@@ -201,6 +237,24 @@ describe("evidence actions (Simon's decisions, 12 Dec)", () => {
 
   it("an example link resolves to nothing", async () => {
     expect(await data().evidenceLink("shot_31")).toBeNull();
+  });
+});
+
+describe("links", () => {
+  it("only lets https URLs through", () => {
+    expect(httpsUrl("https://github.com/acme/rakuen/pull/49")).toBe(
+      "https://github.com/acme/rakuen/pull/49",
+    );
+    for (const bad of [
+      "javascript:alert(1)",
+      "http://example.com",
+      "data:text/html,x",
+      "/relative",
+      "",
+      null,
+    ]) {
+      expect(httpsUrl(bad), String(bad)).toBeNull();
+    }
   });
 });
 

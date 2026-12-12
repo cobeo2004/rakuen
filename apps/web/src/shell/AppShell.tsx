@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useFixtures, useMe, useOverview } from "../data/DashboardData";
 import { isOwnerOrAdmin, projectTone } from "../data/status";
 import { Link, navigate, useLocationState } from "../router/Router";
-import { DEFAULT_PROJECT, type NavKey, navKeyFor } from "../router/routes";
+import { DEFAULT_PROJECT, listPath, type NavKey, navKeyFor } from "../router/routes";
 import { Avatar, ExampleTag, Kbd, ToneDot } from "../ui/primitives";
 import { Icon, type IconName } from "../workspace/icons";
 import { principalFrom } from "./principal";
@@ -163,7 +163,7 @@ export function useNavEntries(org: string, project: string): NavEntry[] {
       key: "trees",
       label: "Task trees",
       icon: "tree",
-      to: `/o/${org}/trees`,
+      to: listPath(org, null, "trees"),
       count: stats ? { value: stats.runningTrees, className: "" } : undefined,
     },
     {
@@ -178,7 +178,7 @@ export function useNavEntries(org: string, project: string): NavEntry[] {
       key: "evidence",
       label: "Evidence",
       icon: "image",
-      to: `/o/${org}/evidence`,
+      to: listPath(org, null, "evidence"),
     },
     {
       key: "memory",
@@ -271,7 +271,7 @@ function Sidebar({ org, project, activeKey }: { org: string; project: string; ac
       <p className="mt-4 px-2 text-micro uppercase text-fg-tertiary">Projects</p>
       <nav aria-label="Projects" className="flex flex-col gap-1">
         {(overview.data?.projects ?? []).map((item) => (
-          <Link key={item.slug} to={`/o/${org}/p/${item.slug}/trees`} className="nav-item">
+          <Link key={item.slug} to={listPath(org, item.slug, "trees")} className="nav-item">
             <ToneDot tone={projectTone(item)} label={`${item.name}: ${projectTone(item)}`} />
             {item.name}
           </Link>

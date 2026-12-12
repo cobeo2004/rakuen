@@ -14,11 +14,12 @@ import {
   criteriaMet,
   duration,
   evidenceBucket,
+  httpsUrl,
   shortSha256,
 } from "../data/lists";
 import type { EvidenceGroup, EvidenceKind, EvidenceSummary, PrState } from "../data/types";
 import { Link, setQueries, setQuery, useLocationState } from "../router/Router";
-import type { EvidenceKindFilter, Role, Route } from "../router/routes";
+import { type EvidenceKindFilter, enc, listPath, type Role, type Route } from "../router/routes";
 import { AppShell, type Crumb } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
 import { MenuButton } from "../ui/MenuButton";
@@ -279,19 +280,27 @@ function GroupHeader({ group }: { group: EvidenceGroup }) {
     );
   }
   const pill = PR_PILL[group.pr.state];
+  const prUrl = httpsUrl(group.pr.url);
   return (
     <div className="ev-grp-h">
       <Icon name="pr" className="icon icon-sm text-fg-secondary" />
-      <a
-        href={group.pr.url}
-        target="_blank"
-        rel="noreferrer noopener"
-        className="flex min-w-0 items-center gap-2"
-        title="Open the pull request on GitHub"
-      >
-        <span className="num">#{group.pr.number}</span>
-        <span className="t">{group.pr.title}</span>
-      </a>
+      {prUrl ? (
+        <a
+          href={prUrl}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="flex min-w-0 items-center gap-2"
+          title="Open the pull request on GitHub"
+        >
+          <span className="num">#{group.pr.number}</span>
+          <span className="t">{group.pr.title}</span>
+        </a>
+      ) : (
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="num">#{group.pr.number}</span>
+          <span className="t">{group.pr.title}</span>
+        </span>
+      )}
       <StatusPill tone={pill.tone}>{pill.label}</StatusPill>
       <span className="grow" />
       <span className="meta">
@@ -310,6 +319,24 @@ function useToast(): [string | null, (message: string) => void] {
     return () => window.clearTimeout(handle);
   }, [message]);
   return [message, setMessage];
+}
+
+/** Keep Tab and Shift+Tab inside a modal. */
+function trapTab(event: KeyboardEvent<HTMLElement>, container: HTMLElement | null) {
+  if (event.key !== "Tab" || !container) return;
+  const focusables = [
+    ...container.querySelectorAll<HTMLElement>("button, textarea, a[href], [tabindex='0']"),
+  ].filter((element) => !element.hasAttribute("disabled"));
+  const firstEl = focusables[0];
+  const lastEl = focusables[focusables.length - 1];
+  if (!firstEl || !lastEl) return;
+  if (event.shiftKey && document.activeElement === firstEl) {
+    event.preventDefault();
+    lastEl.focus();
+  } else if (!event.shiftKey && document.activeElement === lastEl) {
+    event.preventDefault();
+    firstEl.focus();
+  }
 }
 
 function DeleteDialog({
@@ -349,19 +376,7 @@ function DeleteDialog({
             onCancel();
             return;
           }
-          if (event.key !== "Tab") return;
-          const focusables = [
-            ...(dialog.current?.querySelectorAll<HTMLElement>("button, textarea") ?? []),
-          ].filter((element) => !element.hasAttribute("disabled"));
-          const firstEl = focusables[0];
-          const lastEl = focusables[focusables.length - 1];
-          if (event.shiftKey && document.activeElement === firstEl) {
-            event.preventDefault();
-            lastEl?.focus();
-          } else if (!event.shiftKey && document.activeElement === lastEl) {
-            event.preventDefault();
-            firstEl?.focus();
-          }
+          trapTab(event, dialog.current);
         }}
       >
         <h3 id="ev-del-h" className="text-h3 text-fg-primary">
@@ -421,16 +436,19 @@ function Lightbox({
   onClose: () => void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => close.current?.focus(), []);
   const item = items[index];
   if (!item) return null;
   return (
     <div
+      ref={box}
       className="ev-scrim"
       role="dialog"
       aria-modal="true"
       aria-label={`${item.label}, full size`}
       onKeyDown={(event) => {
+        trapTab(event, box.current);
         if (event.key === "Escape") onClose();
         if (event.key === "ArrowRight" && index < items.length - 1) onStep(index + 1);
         if (event.key === "ArrowLeft" && index > 0) onStep(index - 1);
@@ -480,6 +498,7 @@ function Detail({
   item,
   role,
   userId,
+  userName,
   onClose,
   onDeleted,
   toast,
@@ -490,6 +509,7 @@ function Detail({
   item: EvidenceSummary;
   role: Role;
   userId: string;
+  userName: string;
   onClose: () => void;
   onDeleted: () => void;
   toast: (message: string) => void;
@@ -497,22 +517,23 @@ function Detail({
 }) {
   const data = useDashboardData();
   const viewer = { role, userId };
-  const recapture = useRecaptureEvidence(viewer);
+  const recapture = useRecaptureEvidence({ ...viewer, name: userName });
   const remove = useDeleteEvidence(viewer);
   const [deleting, setDeleting] = useState(false);
   const [lightbox, setLightbox] = useState<number | null>(null);
   const trash = useRef<HTMLButtonElement>(null);
+  const openFull = useRef<HTMLButtonElement>(null);
   const [now] = useState(() => Date.now());
   const kind = KIND[item.kind];
   const visuals = group.items.filter(isVisual);
   const project = group.project;
-  const taskPath = `/o/${org}/p/${project}/tasks/${encodeURIComponent(item.taskId)}`;
+  const taskPath = `/o/${enc(org)}/p/${enc(project)}/tasks/${enc(item.taskId)}`;
   const criterion = (id: string) => group.criteria.find((entry) => entry.id === id);
   const requested = item.recapture ?? (recapture.isSuccess ? recapture.data : undefined);
 
   async function link(): Promise<string | null> {
     const signed = await data.evidenceLink(item.id);
-    return signed?.url ?? null;
+    return httpsUrl(signed?.url);
   }
 
   return (
@@ -573,7 +594,8 @@ function Detail({
                     Re-capture requested
                   </button>
                   <span className="note">
-                    Requested by {requested.requestedBy === userId ? "you" : requested.requestedBy}{" "}
+                    Requested by{" "}
+                    {requested.requestedBy === userId ? "you" : requested.requestedByName}{" "}
                     {agoText(requested.requestedAt, Date.now())}
                   </span>
                 </>
@@ -645,7 +667,7 @@ function Detail({
         </dd>
         <dt>Tree</dt>
         <dd>
-          <Link to={`/o/${org}/p/${project}/trees/${encodeURIComponent(group.treeKey)}`}>
+          <Link to={`/o/${enc(org)}/p/${enc(project)}/trees/${enc(group.treeKey)}`}>
             {group.treeKey} · {group.treeTitle}
           </Link>
         </dd>
@@ -724,6 +746,7 @@ function Detail({
       <div className="ev-det-foot">
         <div className="acts">
           <button
+            ref={openFull}
             type="button"
             className="btn primary"
             onClick={() => {
@@ -801,7 +824,10 @@ function Detail({
           items={visuals}
           index={lightbox}
           onStep={setLightbox}
-          onClose={() => setLightbox(null)}
+          onClose={() => {
+            setLightbox(null);
+            openFull.current?.focus();
+          }}
         />
       ) : null}
     </>
@@ -854,9 +880,9 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
     route.projectFilter !== null;
   const emptyOrg = first !== undefined && first.counts.all === 0 && !filtered;
 
-  const crumbs: Crumb[] = [{ label: "Acme Labs", to: `/o/${route.org}` }];
+  const crumbs: Crumb[] = [{ label: "Acme Labs", to: `/o/${enc(route.org)}` }];
   if (route.project)
-    crumbs.push({ label: route.project, to: `/o/${route.org}/p/${route.project}` });
+    crumbs.push({ label: route.project, to: `/o/${enc(route.org)}/p/${enc(route.project)}` });
   crumbs.push({ label: "Evidence" });
 
   const clearFilters = () =>
@@ -945,7 +971,7 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
                 logs land here, grouped by pull request. Start a task and its evidence shows up as
                 the work runs.
               </p>
-              <Link to={`/o/${route.org}/trees`} className="btn">
+              <Link to={listPath(route.org, null, "trees")} className="btn">
                 <Icon name="tree" className="icon icon-sm" />
                 Go to task trees
               </Link>
@@ -1097,6 +1123,7 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
                   item={selected.item}
                   role={role}
                   userId={principal.userId}
+                  userName={principal.name}
                   onClose={() => setQuery("item", null)}
                   onDeleted={() => {
                     setQuery("item", null);

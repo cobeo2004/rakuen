@@ -357,3 +357,13 @@ export function canDeleteEvidence(role: Role): boolean {
 export function canCopyEvidenceLink(_role: Role): boolean {
   return true;
 }
+
+/** The URL if it is absolute `https:`, else null, so a link or `window.open` never runs another scheme. */
+export function httpsUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}

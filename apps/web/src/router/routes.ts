@@ -134,7 +134,8 @@ export function legacyPaneOf(search: string): LegacyPane | null {
   return pick(new URLSearchParams(search).get("pane"), LEGACY_PANES);
 }
 
-function enc(value: string): string {
+/** Encode one path segment. */
+export function enc(value: string): string {
   return encodeURIComponent(value);
 }
 

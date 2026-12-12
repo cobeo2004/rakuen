@@ -13,7 +13,7 @@ import { isOwnerOrAdmin } from "../data/status";
 import type { NodeBucket, PrState, TreeListItem, UsageTotal } from "../data/types";
 import { formatTokens, formatUsd } from "../data/usage";
 import { Link, navigate, setQueries, setQuery, useLocationState } from "../router/Router";
-import type { Route, TreeSort, TreeState } from "../router/routes";
+import { enc, listPath, type Route, type TreeSort, type TreeState } from "../router/routes";
 import { AppShell, type Crumb } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
 import { MenuButton } from "../ui/MenuButton";
@@ -77,7 +77,7 @@ function SourceKey({ tree }: { tree: TreeListItem }) {
 }
 
 function treePath(org: string, tree: TreeListItem): string {
-  return `/o/${org}/p/${tree.project}/trees/${encodeURIComponent(tree.treeKey)}`;
+  return `/o/${enc(org)}/p/${enc(tree.project)}/trees/${enc(tree.treeKey)}`;
 }
 
 export function TreeUsage({ usage, compact = false }: { usage: UsageTotal; compact?: boolean }) {
@@ -150,7 +150,7 @@ function PrCell({ org, tree }: { org: string; tree: TreeListItem }) {
       </span>
       {criteria ? (
         <Link
-          to={`/o/${org}/evidence?pr=${first.number}`}
+          to={`${listPath(org, null, "evidence")}?pr=${first.number}`}
           className={`crit ${criteria.met === criteria.total ? "lst-ok" : "lst-pend"}`}
           onClick={(event) => event.stopPropagation()}
           tabIndex={-1}
@@ -207,7 +207,7 @@ function TreeRow({
       tabIndex={focusable ? 0 : -1}
       aria-label={rowName(tree, now)}
       onClick={(event) => {
-        if (event.metaKey || event.ctrlKey) window.open(href, "_blank");
+        if (event.metaKey || event.ctrlKey) window.open(href, "_blank", "noopener");
         else navigate(href);
       }}
     >
@@ -343,10 +343,12 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
     }),
     [route, principal.userId, viewerRole],
   );
-  const list = useTreeList(route.org, query);
+  const grouped = route.status === "all" && route.sort === "activity";
+  // The grouped view pages active and finished trees apart, so a long finished history
+  // never hides active rows behind a collapsed Finished group.
+  const list = useTreeList(route.org, grouped ? { ...query, status: "active" } : query);
   const first = list.data?.pages[0];
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
-  const grouped = route.status === "all" && route.sort === "activity";
   const filtered =
     route.status !== "all" ||
     route.needs ||
@@ -362,9 +364,9 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
     </button>
   ) : null;
 
-  const crumbs: Crumb[] = [{ label: "Acme Labs", to: `/o/${route.org}` }];
+  const crumbs: Crumb[] = [{ label: "Acme Labs", to: `/o/${enc(route.org)}` }];
   if (route.project)
-    crumbs.push({ label: route.project, to: `/o/${route.org}/p/${route.project}` });
+    crumbs.push({ label: route.project, to: `/o/${enc(route.org)}/p/${enc(route.project)}` });
   crumbs.push({ label: "Task trees" });
 
   const summary = first?.summary;
@@ -375,13 +377,19 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
       ? `${summary.running} running across ${plural(summary.runningProjects, "project", "projects")} · ${summary.needsYou} ${summary.needsYou === 1 ? "needs" : "need"} you · ${summary.last30Days} in the last 30 days`
       : "Loading…";
 
-  const active = items.filter(isActiveTree);
-  const finished = items.filter((tree) => !isActiveTree(tree));
-  const groups = splitActive(active);
-  const rendered = grouped
-    ? groups.needsYou.length + groups.inProgress.length + (finishedOpen ? finished.length : 0)
-    : items.length;
   const finishedTotal = first ? (route.needs ? 0 : first.counts.finished) : 0;
+  const finishedList = useTreeList(
+    route.org,
+    { ...query, status: "finished" },
+    grouped && finishedOpen && finishedTotal > 0,
+  );
+  const finished = finishedList.data?.pages.flatMap((page) => page.items) ?? [];
+  const groups = splitActive(items);
+  // Group counts come from the server's totals, not from the rows loaded so far.
+  const needsYouTotal = first ? first.counts.needsYou : 0;
+  const inProgressTotal = first ? (route.needs ? 0 : first.counts.active - needsYouTotal) : 0;
+  const rendered = grouped ? items.length + (finishedOpen ? finished.length : 0) : items.length;
+  const matching = first ? (grouped ? first.total + finishedTotal : first.total) : 0;
   const lastFinished = summary?.lastFinishedAt;
 
   const projectOptions = [
@@ -550,7 +558,13 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
                   </div>
                 ) : first ? (
                   <>
-                    <table className="tl-table" aria-label="Task trees" onKeyDown={onGridKey}>
+                    <table
+                      className="tl-table"
+                      // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: handoff §6 makes the list a grid of link rows
+                      role="grid"
+                      aria-label="Task trees"
+                      onKeyDown={onGridKey}
+                    >
                       <colgroup>
                         <col />
                         <col style={{ width: 150 }} />
@@ -576,12 +590,12 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
                       <tbody>
                         {grouped ? (
                           <>
-                            {groups.needsYou.length ? (
-                              <GroupRow label="Needs you" count={groups.needsYou.length} />
+                            {needsYouTotal ? (
+                              <GroupRow label="Needs you" count={needsYouTotal} />
                             ) : null}
                             {groups.needsYou.map(row)}
-                            {groups.inProgress.length ? (
-                              <GroupRow label="In progress" count={groups.inProgress.length} />
+                            {inProgressTotal ? (
+                              <GroupRow label="In progress" count={inProgressTotal} />
                             ) : null}
                             {groups.inProgress.map(row)}
                             {finishedTotal > 0 ? (
@@ -637,7 +651,7 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
                         </li>
                       ) : null}
                     </ul>
-                    {list.hasNextPage && (!grouped || finishedOpen) ? (
+                    {list.hasNextPage ? (
                       <div className="flex justify-center p-3">
                         <button
                           type="button"
@@ -645,7 +659,25 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
                           disabled={list.isFetchingNextPage}
                           onClick={() => void list.fetchNextPage()}
                         >
-                          {list.isFetchingNextPage ? "Loading…" : "Load more"}
+                          {list.isFetchingNextPage
+                            ? "Loading…"
+                            : grouped
+                              ? "Load more active trees"
+                              : "Load more"}
+                        </button>
+                      </div>
+                    ) : null}
+                    {grouped && finishedOpen && finishedList.hasNextPage ? (
+                      <div className="flex justify-center p-3">
+                        <button
+                          type="button"
+                          className="btn sm"
+                          disabled={finishedList.isFetchingNextPage}
+                          onClick={() => void finishedList.fetchNextPage()}
+                        >
+                          {finishedList.isFetchingNextPage
+                            ? "Loading…"
+                            : "Load more finished trees"}
                         </button>
                       </div>
                     ) : null}
@@ -661,7 +693,7 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
                 <span className="grow" />
                 {first ? (
                   <span>
-                    Showing {rendered} of {first.total}
+                    Showing {rendered} of {matching}
                   </span>
                 ) : null}
               </div>

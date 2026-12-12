@@ -342,7 +342,10 @@ export interface DashboardData {
    * Ask for a stale item to be captured again on the PR head (owner, admin, member).
    * yardd: `POST /api/evidence/:id/recapture`; refuses a second request while one is pending.
    */
-  recaptureEvidence(id: string, viewer: EvidenceQuery["viewer"]): Promise<EvidenceRecapture>;
+  recaptureEvidence(
+    id: string,
+    viewer: EvidenceQuery["viewer"] & { name?: string },
+  ): Promise<EvidenceRecapture>;
   /** Owners and admins only. yardd: `DELETE /api/evidence/:id` with `{ reason? }`; no undo. */
   deleteEvidence(id: string, reason: string | null, viewer: EvidenceQuery["viewer"]): Promise<void>;
   events: TreeEventSource;
@@ -473,6 +476,8 @@ export interface EvidenceRecapture {
   requestedAt: string;
   /** User id. */
   requestedBy: string;
+  /** Display name for "Requested by"; yardd takes it from the session, never from the client. */
+  requestedByName: string;
 }
 
 export interface EvidenceGroup {

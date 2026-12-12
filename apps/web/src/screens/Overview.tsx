@@ -4,6 +4,7 @@ import { greeting, isOwnerOrAdmin, projectTone } from "../data/status";
 import type { NeedsYouItem, Overview as OverviewData, ProjectSummary } from "../data/types";
 import { formatTokens, formatUsd } from "../data/usage";
 import { Link, useLocationState } from "../router/Router";
+import { listPath } from "../router/routes";
 import { AppShell } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
 import {
@@ -181,7 +182,10 @@ function NeedsYouRow({ item, viewer, org }: { item: NeedsYouItem; viewer: boolea
                 <Icon name="shield" className="icon icon-sm" />
                 Approve
               </button>
-              <Link to={`/o/${org}/evidence?pr=${item.prNumber}`} className="btn sm">
+              <Link
+                to={`${listPath(org, null, "evidence")}?pr=${item.prNumber}`}
+                className="btn sm"
+              >
                 View evidence
               </Link>
             </div>

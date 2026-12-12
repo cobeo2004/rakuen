@@ -163,6 +163,7 @@ describe("route table against TanStack Router", () => {
       }),
     ],
     ["/o/acme-labs/trees", "?status=bogus&sort=bogus&by=you", trees()],
+    ["/o/acme-labs/trees", "?state=empty&status=finished", trees({ status: "finished" })],
     ["/o/acme-labs/p/rakuen/trees", "?project=docs-site", trees({ project: P })],
     ["/trees", "", trees()],
     ["/o/acme-labs/evidence", "", evidence()],
@@ -192,6 +193,12 @@ describe("route table against TanStack Router", () => {
 
   it.each(table)("%s%s", async (pathname, search, expected) => {
     expect(await routeAt(pathname, search)).toEqual(expected);
+  });
+
+  it("keeps the example-data ?state= apart from the trees list's ?status=", async () => {
+    const { route, location } = await open("/o/acme-labs/trees?state=empty&status=finished");
+    expect(route).toEqual(trees({ status: "finished" }));
+    expect(parseGlobalQuery(location.searchStr).state).toBe("empty");
   });
 
   it("keeps the routes that were never there not found", async () => {

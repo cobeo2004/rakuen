@@ -124,7 +124,12 @@ export function fakeDashboardData(
       if (!item.stale)
         return Promise.reject(new Error("This evidence is on the pull request head."));
       if (recaptures.has(id)) return Promise.reject(new Error("A re-capture is already pending."));
-      const request = { requestedAt: new Date().toISOString(), requestedBy: viewer.userId };
+      const request = {
+        requestedAt: new Date().toISOString(),
+        requestedBy: viewer.userId,
+        // The dev principal's name; example data has no user directory.
+        requestedByName: viewer.name ?? (viewer.userId === "simon" ? "Simon N." : "A teammate"),
+      };
       recaptures.set(id, request);
       return resolve(request);
     },

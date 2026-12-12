@@ -5,7 +5,7 @@ import { treeRowHref } from "../data/treeAnchor";
 import type { EvidenceItem, LogLine, PullRequest, TaskDetail } from "../data/types";
 import { formatTokens } from "../data/usage";
 import { Link, setQuery, useLocationState } from "../router/Router";
-import type { TaskTab } from "../router/routes";
+import { listPath, type TaskTab } from "../router/routes";
 import { AppShell } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
 import {
@@ -349,7 +349,7 @@ function EvidenceCard({
           <span className="inline-flex items-center gap-2">
             <span className="text-mono-sm text-fg-tertiary">on {detail.commit}</span>
             <Link
-              to={`/o/${org}/p/${project}/evidence?task=${encodeURIComponent(detail.task.id)}`}
+              to={`${listPath(org, project, "evidence")}?task=${encodeURIComponent(detail.task.id)}`}
               className="btn sm ghost"
             >
               See all

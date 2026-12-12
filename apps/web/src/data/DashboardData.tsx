@@ -80,9 +80,10 @@ export function useRecordingSettings(org: string) {
 }
 
 /** The trees list, 50 rows a page; `fetchNextPage` is "Load more". */
-export function useTreeList(org: string, query: Omit<TreeListQuery, "cursor">) {
+export function useTreeList(org: string, query: Omit<TreeListQuery, "cursor">, enabled = true) {
   const data = useDashboardData();
   return useInfiniteQuery({
+    enabled,
     queryKey: ["dash", data.state, "trees", org, query],
     queryFn: ({ pageParam }) => data.trees(org, { ...query, cursor: pageParam }),
     initialPageParam: null as string | null,
@@ -120,7 +121,7 @@ function useInvalidateEvidence() {
     ]);
 }
 
-export function useRecaptureEvidence(viewer: EvidenceQuery["viewer"]) {
+export function useRecaptureEvidence(viewer: EvidenceQuery["viewer"] & { name?: string }) {
   const data = useDashboardData();
   const invalidate = useInvalidateEvidence();
   return useMutation({

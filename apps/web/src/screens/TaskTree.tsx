@@ -15,6 +15,7 @@ import type { HarnessId, TreeEvent } from "../data/types";
 import { formatTokens, formatUsd, sumUsage } from "../data/usage";
 import { holdManualScrollRestoration, reachedByHistoryStep } from "../router/historySteps";
 import { Link, navigate, setQuery, useLocationState } from "../router/Router";
+import { listPath } from "../router/routes";
 import { AppShell } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
 import {
@@ -434,7 +435,7 @@ export function TreeScreen({
       crumbs={[
         { label: "Acme Labs", to: `/o/${org}` },
         { label: project, to: `/o/${org}/p/${project}` },
-        { label: "Task trees", to: `/o/${org}/p/${project}/trees` },
+        { label: "Task trees", to: listPath(org, project, "trees") },
         { label: snapshot?.treeKey ?? treeKey },
       ]}
     >
