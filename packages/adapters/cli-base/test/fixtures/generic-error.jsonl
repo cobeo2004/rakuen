@@ -1,0 +1,2 @@
+{"type":"start","session":"session-generic-2"}
+{"type":"done","ok":false,"message":"tool budget exhausted","usage":{"in":3,"out":1,"cost":0.01}}

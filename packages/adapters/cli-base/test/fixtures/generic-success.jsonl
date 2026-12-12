@@ -1,0 +1,7 @@
+{"type":"start","session":"session-generic-1","model":"model-x"}
+{"type":"text","text":"hello "}
+
+not json at all
+{"type":"heartbeat"}
+{"type":"text","text":"world"}
+{"type":"done","ok":true,"usage":{"in":12,"out":34,"cost":0.05}}

@@ -1,0 +1,107 @@
+import { useQuery } from "@tanstack/react-query";
+import { createContext, type ReactNode, useContext, useEffect, useReducer } from "react";
+import { applyTreeEvents, initialLiveState, type TreeLiveState } from "./events";
+import type { DashboardData, TreeEvent, TreeSnapshot } from "./types";
+
+const Context = createContext<DashboardData | null>(null);
+
+export function DashboardDataProvider({
+  data,
+  children,
+}: {
+  data: DashboardData;
+  children: ReactNode;
+}) {
+  return <Context.Provider value={data}>{children}</Context.Provider>;
+}
+
+export function useDashboardData(): DashboardData {
+  const data = useContext(Context);
+  if (!data) throw new Error("DashboardDataProvider is missing");
+  return data;
+}
+
+/** True when the screen is showing example fixtures. Gates the "Example data" tag. */
+export function useFixtures(): boolean {
+  return useDashboardData().fixtures;
+}
+
+export function useMe() {
+  const data = useDashboardData();
+  return useQuery({ queryKey: ["dash", data.state, "me"], queryFn: () => data.me() });
+}
+
+export function useOverview(org: string, project: string | null) {
+  const data = useDashboardData();
+  return useQuery({
+    queryKey: ["dash", data.state, "overview", org, project],
+    queryFn: () => data.overview(org, project),
+  });
+}
+
+export function useTree(project: string, key: string) {
+  const data = useDashboardData();
+  return useQuery({
+    queryKey: ["dash", data.state, "tree", project, key],
+    queryFn: () => data.tree(project, key),
+  });
+}
+
+export function useTaskDetail(taskId: string) {
+  const data = useDashboardData();
+  return useQuery({
+    queryKey: ["dash", data.state, "task", taskId],
+    queryFn: () => data.taskDetail(taskId),
+  });
+}
+
+export function useMemory(project: string) {
+  const data = useDashboardData();
+  return useQuery({
+    queryKey: ["dash", data.state, "memory", project],
+    queryFn: () => data.memory(project),
+  });
+}
+
+export function useReview(project: string, empty: boolean) {
+  const data = useDashboardData();
+  return useQuery({
+    queryKey: ["dash", data.state, "review", project, empty],
+    queryFn: () => data.review(project, empty),
+  });
+}
+
+export function useRecordingSettings(org: string) {
+  const data = useDashboardData();
+  return useQuery({
+    queryKey: ["dash", data.state, "settings", org],
+    queryFn: () => data.recordingSettings(org),
+  });
+}
+
+type LiveAction =
+  | { type: "reset"; snapshot: TreeSnapshot }
+  | { type: "events"; events: TreeEvent[] };
+
+function liveReducer(state: TreeLiveState | null, action: LiveAction): TreeLiveState | null {
+  if (action.type === "reset")
+    return initialLiveState(action.snapshot.tasks, action.snapshot.events);
+  return state ? applyTreeEvents(state, action.events) : state;
+}
+
+/** Snapshot plus live events from the source, merged in seq order with replays dropped. */
+export function useLiveTree(
+  snapshot: TreeSnapshot | null | undefined,
+  live: boolean,
+): TreeLiveState | null {
+  const data = useDashboardData();
+  const [state, dispatch] = useReducer(liveReducer, null);
+  useEffect(() => {
+    if (snapshot) dispatch({ type: "reset", snapshot });
+  }, [snapshot]);
+  useEffect(() => {
+    if (!snapshot || !live) return;
+    return data.events.subscribe(snapshot.rootId, (events) => dispatch({ type: "events", events }));
+  }, [data.events, snapshot, live]);
+  return state;
+}

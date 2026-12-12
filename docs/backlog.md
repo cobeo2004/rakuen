@@ -2,7 +2,7 @@
 
 GitHub issue creation is not available to the token on this repo (`403 Resource not accessible by integration` for labels, milestones, and issues). This file is that backlog. Each entry is one pull request. File them in order, then replace the dependency ids below with the GitHub issue numbers.
 
-Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and §7–§14. ADRs 0001–0007 are already in the tree.
+Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and §7–§14. ADRs 0001–0008 are in the tree.
 
 ## Milestones
 
@@ -157,46 +157,49 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** none
+- **Status:** implemented in `packages/store-pg` (`team/pg-store`), waiting for owner review because it adds a migrations path. Kysely, [ADR 0008](adr/0008-kysely-for-postgres.md).
 
 **Goal.** Tables for `org`, `project`, `task` (the tree), `turn`, `event`, `evidence`, `note`, and `api_key`, migrated with Drizzle or Kysely against the compose Postgres.
 
 **Acceptance criteria**
 
-- [ ] The PR records the Drizzle-or-Kysely choice.
-- [ ] `task` has `parent_id`, `depth`, and `root_id`.
-- [ ] `event` has a monotonic `seq` per task and a unique `(task_id, seq)`.
-- [ ] `pnpm` migration command applies cleanly on `docker compose up postgres`. The `vector` extension stays installed. An embedding column may wait for B-17.
-- [ ] `api_key` is either better-auth's table or a comment that says better-auth will own it in B-30, so we do not invent a second key store.
+- [x] The PR records the Drizzle-or-Kysely choice.
+- [x] `task` has `parent_id`, `depth`, and `root_id`.
+- [x] `event` has a monotonic `seq` per task and a unique `(task_id, seq)`.
+- [ ] `pnpm` migration command applies cleanly on `docker compose up postgres`. The `vector` extension stays installed. An embedding column may wait for B-17. (`pnpm db:migrate` applies and re-runs cleanly on a local Postgres 16; not yet run against the compose Postgres 17 image.)
+- [x] `api_key` is either better-auth's table or a comment that says better-auth will own it in B-30, so we do not invent a second key store.
 
 ### B-08 — `store-pg` implements `Store`
 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07
+- **Status:** implemented in `packages/store-pg` (`team/pg-store`) with B-07. Follow-up: set `TEST_DATABASE_URL` in `CI / postgres pgvector` so the DB tests run in CI (a `.github/` change).
 
 **Goal.** `packages/store-pg` is the Postgres adapter for the `Store` port.
 
 **Acceptance criteria**
 
-- [ ] `insertTask` / `getTask` / `listChildTasks` round-trip, including `parent_id` and `depth`.
-- [ ] `appendEvent` rejects a duplicate `(task_id, seq)`.
-- [ ] `listEvents(taskId, afterSeq)` returns only newer rows, in order.
-- [ ] The test runs against the compose Postgres, not an in-memory fake.
+- [x] `insertTask` / `getTask` / `listChildTasks` round-trip, including `parent_id` and `depth`.
+- [x] `appendEvent` rejects a duplicate `(task_id, seq)`.
+- [x] `listEvents(taskId, afterSeq)` returns only newer rows, in order.
+- [ ] The test runs against the compose Postgres, not an in-memory fake. (It runs against real Postgres when `TEST_DATABASE_URL` is set, and was run on Postgres 16; CI wiring is the follow-up above.)
 
 ### B-09 — `bus-pg` with LISTEN/NOTIFY
 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-07, B-08
+- **Status:** implemented in `packages/bus-pg` (`team/pg-store`, stretch with B-07/B-08). The DB tests share B-08's `TEST_DATABASE_URL` follow-up.
 
 **Goal.** Publish a task event and wake subscribers. Replays are safe because consumers use `dedupeBySeq`.
 
 **Acceptance criteria**
 
-- [ ] `publish` then `subscribe` delivers a `TaskEvent` filtered by `taskId` and by `rootId`.
-- [ ] A duplicate `seq` is not surfaced twice when the subscriber uses `dedupeBySeq`.
-- [ ] Unsubscribe stops delivery.
-- [ ] No new broker. Postgres is the bus.
+- [x] `publish` then `subscribe` delivers a `TaskEvent` filtered by `taskId` and by `rootId`.
+- [x] A duplicate `seq` is not surfaced twice when the subscriber uses `dedupeBySeq`.
+- [x] Unsubscribe stops delivery.
+- [x] No new broker. Postgres is the bus.
 
 ### B-10 — Durable scheduler in `yardd`
 
@@ -239,10 +242,12 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 **Acceptance criteria**
 
-- [ ] Capabilities stay manager-capable, matching `HARNESS_CAPABILITIES["claude-code"]`.
+- [x] Capabilities stay manager-capable, matching `HARNESS_CAPABILITIES["claude-code"]`.
 - [ ] The conformance suite passes against a fixture stream in CI with no API key.
 - [ ] A live turn inside `yard-ws` passes when `ANTHROPIC_API_KEY` (or a Claude subscription path the spike documented) is set, and skips when it is not.
-- [ ] `usage()` maps the CLI's token counts into `Usage`.
+- [x] `usage()` maps the CLI's token counts into `Usage`.
+
+**Status.** Partly landed (issue #13). `ClaudeCodeAdapter` runs on the B-21 base against hand-written fixture streams in CI: argv, mapping, usage, interrupt, and the env rule are tested. Still open: the conformance suite run (needs B-05), the live `yard-ws` turn (needs a key and B-11's Docker streaming), and mid-turn `steer`.
 
 ### B-13 — `yard run` CLI
 
@@ -380,10 +385,12 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 **Acceptance criteria**
 
-- [ ] A fixture process drives start, delta, completed, and a non-zero exit.
-- [ ] Usage is parsed through a per-harness mapper.
-- [ ] Interrupt signals the child process.
+- [x] A fixture process drives start, delta, completed, and a non-zero exit.
+- [x] Usage is parsed through a per-harness mapper.
+- [x] Interrupt signals the child process.
 - [ ] The fake conformance cases that apply to a subprocess pass through this base.
+
+**Status.** Landed as `packages/adapters/cli-base` (`@rakuen/adapter-cli-base`, issue #22). Claude Code already runs on it. The conformance criterion waits for B-05. See [harness adapters](areas/harness-adapters.md#stream-json-cli-base).
 
 ### B-22 — Codex adapter
 
@@ -739,18 +746,20 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W5: evidence
 - **Labels:** `lane:design`, `lane:platform`
 - **Dependencies:** B-06, B-17, B-18, B-28, B-29, B-33, B-36
+- **GitHub:** [#39](https://github.com/cobeo2004/rakuen/issues/39)
+- **Status:** wave 1 in review on `team/web-screens`: every screen on a typed router with fake data behind `DashboardData` (see [Web](areas/web.md) and the [handoff](design/B-38-handoff.md)). Wave 2 is real sign-in, the yardd-backed data source with a tree-level stream, and the `cg.*` data.
 
 **Goal.** Build the dashboard screens in `apps/web` from the design spec. This sits in W5 because the task detail includes evidence and the pull-request link. Sign-in depends on the W4 auth work. The stack (React 19, Vite, Tailwind v4, TanStack Query) and the token theme are already in the app; this issue is the screens.
 
 **Acceptance criteria**
 
-- [ ] Sign-in, including the TOTP step for owners and admins.
-- [ ] Org and project overview for a member of more than one org.
-- [ ] Live task tree that updates from the yard event stream.
-- [ ] Task detail with the log stream, evidence (screenshot, recording, test log), and a link to the pull request.
-- [ ] A memory view and a code-graph view reading the `memory.*` and `cg.*` data.
-- [ ] Colours, type, spacing, and radii come from `apps/web/src/styles/tokens.css`. No second palette.
-- [ ] Empty, running, waiting-on-the-user, and pull-request-with-evidence states from B-06 are represented where that design note exists.
+- [ ] Sign-in, including the TOTP step for owners and admins. _Wave 1: all five steps as local UI state. Wave 2: better-auth (B-27, B-29)._
+- [x] Org and project overview for a member of more than one org. _Fixture `me` has two orgs; the org switcher lists both._
+- [ ] Live task tree that updates from the yard event stream. _Wave 1: updates from the fake `TreeEventSource`, deduped by `seq`. Wave 2: the yardd tree stream._
+- [x] Task detail with the log stream, evidence (screenshot, recording, test log), and a link to the pull request. _On fixtures until the evidence route lands._
+- [ ] A memory view and a code-graph view reading the `memory.*` and `cg.*` data. _Wave 1: both views on fixtures. Wave 2: `/api/memory/notes` and the `cg.*` routes (B-18)._
+- [x] Colours, type, spacing, and radii come from `apps/web/src/styles/tokens.css`. No second palette.
+- [x] Empty, running, waiting-on-the-user, and pull-request-with-evidence states from B-06 are represented where that design note exists. _`?state=empty|running|waiting|pr`._
 
 ### B-40 — Click-through live desktop control from the dashboard
 

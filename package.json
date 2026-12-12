@@ -12,7 +12,8 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run",
-    "docs:check": "node scripts/check-docs.mjs"
+    "docs:check": "node scripts/check-docs.mjs",
+    "db:migrate": "pnpm --filter @rakuen/store-pg migrate"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.3.7",

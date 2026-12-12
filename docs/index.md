@@ -16,15 +16,18 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
   - [0005 cua behind WorkspaceProvider](adr/0005-cua-sandbox-workspace-provider.md)
   - [0006 better-auth, multi-org from the start](adr/0006-better-auth.md)
   - [0007 Self-hosted and Cloudflare](adr/0007-self-hosted-and-cloudflare.md)
+  - [0008 Kysely for the Postgres schema and store](adr/0008-kysely-for-postgres.md)
 
 ## Harnesses
 
 - [CLI matrix](harnesses/cli-matrix.md). Headless flags, streams, sessions, and auth for the five CLIs, with the source links from 1 Dec 2026.
-- [Auth design](harnesses/auth.md). Approved credential rules for doctor, login, onboarding, and the self-hosted runner. Not implemented yet.
+- [Auth design](harnesses/auth.md). Approved credential rules for doctor, login, onboarding, and the self-hosted runner. Not implemented yet, apart from the adapter env rule (allowlist plus API-key strip) in the stream-json base.
+- Adapters: Claude Code runs on the shared stream-json CLI base against fixture streams; no live CLI turn yet. Codex, Cursor, Gemini, and OpenCode still throw. See [harness adapters](areas/harness-adapters.md).
 
 ## Design
 
 - [Design pass 5](design/SPEC.md) (1 Dec 2026). Concept B tokens, the HTML mockups, and the rendered screens live under `docs/design/`. The task workspace is §7. The 1024–1279 two-pane layout is specified there and was not rendered; the web app implements that breakpoint from the spec text.
+- [B-38 implementation handoff](design/B-38-handoff.md) (11 Dec 2026). Route map, shell, per-screen states, transport gaps, and accessibility for the dashboard screens. The web app builds every screen in it on fake data; [Web](areas/web.md) lists what is still open. Wave 1 screenshots are in `docs/design/evidence/b38/`.
 
 ## Architecture
 
@@ -39,7 +42,7 @@ Area pages say what exists in the tree today. They are starter pages. Stubs are 
 - [Harness adapters](areas/harness-adapters.md)
 - [Workspaces](areas/workspaces.md)
 - [yard-mcp, memory, and the code graph](areas/yard-mcp.md)
-- [Web](areas/web.md)
+- [Web](areas/web.md). Routed dashboard screens (sign-in, overview, task tree, task detail, memory and code graph, memory review, settings) on fake data, plus the task workspace.
 - [Auth](areas/auth.md)
 - [Deployment](areas/deployment.md)
 
