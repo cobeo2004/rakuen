@@ -21,6 +21,8 @@ export function createAppRouter(
     stringifySearch,
     // `/o/side-studio/` and `/o/side-studio` are the same page, as before.
     trailingSlash: "preserve",
+    // `/SIGNIN` and `/Tasks/x` are not found, as before.
+    caseSensitive: true,
     // The page jumps to the top on navigation; `navigate` handles `#hash` focus.
     scrollRestoration: false,
     // Unknown paths show the one NotFound screen from the root route.

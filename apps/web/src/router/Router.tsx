@@ -45,24 +45,32 @@ function afterNavigate(hash: string | undefined): void {
 }
 
 export function navigate(href: string, options: { replace?: boolean } = {}): void {
-  const target = withSticky(href, window.location.search);
+  // The router's own latest location, not `window.location`: two calls in one
+  // handler must see each other's change before the browser's URL catches up.
+  const target = withSticky(href, getAppRouter().latestLocation.searchStr);
   const hash = target.split("#")[1];
   void getAppRouter()
     .navigate({ href: target, replace: options.replace ?? false })
     .then(() => afterNavigate(hash));
 }
 
-/** Replace one query switch on the current URL (tabs, segmented views, fixture steps). */
+/**
+ * Replace one query switch on the current URL (tabs, segmented views, fixture
+ * steps); `null` removes it. Sticky switches can be cleared too: an explicit
+ * `undefined` key tells the root route's `retainSearchParams` not to carry the
+ * old value over. The hash is dropped, as before.
+ */
 export function setQuery(key: string, value: string | null): void {
-  const params = new URLSearchParams(window.location.search);
-  if (value === null) params.delete(key);
-  else params.set(key, value);
-  const qs = params.toString();
-  void getAppRouter().navigate({
-    href: `${window.location.pathname}${qs ? `?${qs}` : ""}`,
+  const router = getAppRouter();
+  const { href, searchStr } = router.latestLocation;
+  const current = router.options.parseSearch(searchStr);
+  void router.navigate({
+    // The path as it stands in the URL (still encoded), like an href.
+    to: href.split(/[?#]/, 1)[0] ?? "/",
+    search: { ...current, [key]: value ?? undefined },
     replace: true,
     resetScroll: false,
-  });
+  } as Parameters<typeof router.navigate>[0]);
 }
 
 type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & { to: string };

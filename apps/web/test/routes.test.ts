@@ -1,6 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vitest";
 import { describeMatches, type ParentLookup, parentPath } from "../src/router/describe.ts";
+import { setQuery } from "../src/router/Router.tsx";
 import { createAppRouter } from "../src/router/router.ts";
 import {
   legacyPaneOf,
@@ -265,6 +266,39 @@ describe("address bar", () => {
     expect(await hrefAfterMount("/memory?role=root&theme=blue")).toBe("/memory");
   });
 
+  it("keeps a trailing slash as typed, and adds none", async () => {
+    for (const href of [
+      "/o/side-studio/",
+      "/tasks/task-web/",
+      "/memory/?view=graph",
+      "/o/acme-labs",
+    ]) {
+      expect(await hrefAfterMount(href)).toBe(href);
+    }
+    expect(await routeAt("/o/side-studio/")).toEqual(await routeAt("/o/side-studio"));
+    expect(await routeAt("/memory/")).toEqual(await routeAt("/memory"));
+  });
+
+  it("matches paths case-sensitively, as before", async () => {
+    for (const path of ["/SIGNIN", "/Tasks/task-web", "/O/acme-labs", "/o/acme-labs/P/rakuen"]) {
+      expect(await routeAt(path)).toEqual({ name: "not-found", path });
+    }
+    // Param values keep their case.
+    expect(await routeAt("/o/Acme")).toEqual({ name: "overview", org: "Acme", project: null });
+  });
+
+  it("collapses doubled slashes in the bar, and the page is the same", async () => {
+    // The old router kept `/tasks//task-web` in the bar; TanStack rewrites it on load.
+    expect(await hrefAfterMount("/tasks//task-web")).toBe("/tasks/task-web");
+    expect(await routeAt("/tasks/task-web")).toMatchObject({ name: "task", taskId: "task-web" });
+    expect(await hrefAfterMount("/o//acme-labs?role=viewer")).toBe("/o/acme-labs?role=viewer");
+  });
+
+  it("shows not-found for a malformed escape", async () => {
+    // The old router opened a task called "%ZZ", which no data has.
+    expect(await routeAt("/tasks/%ZZ")).toEqual({ name: "not-found", path: "/tasks/%ZZ" });
+  });
+
   it("writes plain search params, never JSON", () => {
     expect(parseSearch("?symbol=123&empty=1&tab=a&tab=b")).toEqual({
       symbol: "123",
@@ -321,6 +355,33 @@ describe("sticky switches", () => {
     expect(router.state.location.searchStr).toBe("?role=viewer&tab=files");
   });
 
+  it("setQuery sees an earlier setQuery in the same handler", async () => {
+    const { router } = await open("/tasks/task-web?role=viewer");
+    setQuery("tab", "files");
+    setQuery("mode", "control");
+    await router.latestLoadPromise;
+    expect(router.state.location.searchStr).toBe("?role=viewer&tab=files&mode=control");
+    expect(router.state.location.pathname).toBe("/tasks/task-web");
+  });
+
+  it("setQuery clears a page switch and a sticky switch", async () => {
+    const { router } = await open("/memory?role=viewer&theme=light&view=graph#notes");
+    setQuery("view", null);
+    setQuery("role", null);
+    await router.latestLoadPromise;
+    expect(router.state.location.searchStr).toBe("?theme=light");
+    // A later navigation carries what is left, not the cleared role.
+    await router.navigate({ href: "/review" });
+    expect(router.state.location.searchStr).toBe("?theme=light");
+  });
+
+  it("setQuery keeps an encoded path as it is", async () => {
+    const { router } = await open("/tasks/a%2Fb");
+    setQuery("tab", "files");
+    await router.latestLoadPromise;
+    expect(router.state.location.href).toBe("/tasks/a%2Fb?tab=files");
+  });
+
   it("read the dev principal, theme, picker and fixture state", () => {
     expect(
       parseGlobalQuery(
@@ -361,13 +422,15 @@ describe("sticky switches", () => {
 });
 
 describe("parent for Back (B-51)", () => {
-  const roots: Record<string, string> = {
+  // The tree each task belongs to (TaskDetail.treeKey). LIN-142 is the root task.
+  const trees: Record<string, string | null> = {
     "task-web": "LIN-142",
     "task-api": "LIN-142",
     "LIN-142": "LIN-142",
+    "task-loose": null,
   };
-  const data: ParentLookup = { rootTaskOf: (taskId) => roots[taskId] ?? null };
-  const loading: ParentLookup = { rootTaskOf: () => undefined };
+  const data: ParentLookup = { treeKeyOf: (taskId) => trees[taskId] ?? null };
+  const loading: ParentLookup = { treeKeyOf: () => undefined };
 
   async function parentOf(href: string, lookup: ParentLookup = data) {
     const [pathname = "", search = ""] = href.split("?");
@@ -385,15 +448,23 @@ describe("parent for Back (B-51)", () => {
     expect(await parentOf("/tasks/task-web")).toBe("/o/acme-labs/p/rakuen/trees/LIN-142");
   });
 
-  it("sends a root task, which shows its tree, to the project overview", async () => {
-    expect(await parentOf("/tasks/LIN-142")).toBe("/o/acme-labs/p/rakuen");
+  it("sends a root task to its own tree, like every other task", async () => {
+    expect(await parentOf("/tasks/LIN-142")).toBe("/o/acme-labs/p/rakuen/trees/LIN-142");
+    expect(await parentOf("/o/acme-labs/p/rakuen/tasks/LIN-142")).toBe(
+      "/o/acme-labs/p/rakuen/trees/LIN-142",
+    );
   });
 
-  it("falls back to the file-tree parent while the task is loading or unknown", async () => {
+  it("sends a task with no tree to the project overview", async () => {
+    expect(await parentOf("/o/acme-labs/p/rakuen/tasks/task-loose")).toBe("/o/acme-labs/p/rakuen");
+    expect(await parentOf("/o/acme-labs/p/rakuen/tasks/nope")).toBe("/o/acme-labs/p/rakuen");
+  });
+
+  it("falls back to the project overview while the task is loading", async () => {
     expect(await parentOf("/o/acme-labs/p/rakuen/tasks/task-web", loading)).toBe(
       "/o/acme-labs/p/rakuen",
     );
-    expect(await parentOf("/o/acme-labs/p/rakuen/tasks/nope")).toBe("/o/acme-labs/p/rakuen");
+    expect(await parentOf("/tasks/task-web", loading)).toBe("/o/acme-labs/p/rakuen");
   });
 
   it("sends the live tree to the project overview until the trees list exists", async () => {
@@ -407,15 +478,33 @@ describe("parent for Back (B-51)", () => {
     expect(await parentOf("/o/acme-labs/p/rakuen/tasks/task-web/workspace")).toBe(
       "/o/acme-labs/p/rakuen/tasks/task-web",
     );
-    expect(await parentOf("/tasks/task-web/workspace")).toBe("/tasks/task-web");
     expect(await parentOf("/o/acme-labs/p/rakuen/memory/review")).toBe(
       "/o/acme-labs/p/rakuen/memory",
     );
-    expect(await parentOf("/memory/review")).toBe("/memory");
     expect(await parentOf("/o/acme-labs/settings/recording-memory")).toBe("/o/acme-labs");
     expect(await parentOf("/o/acme-labs/p/rakuen/memory")).toBe("/o/acme-labs/p/rakuen");
     expect(await parentOf("/o/acme-labs/p/rakuen")).toBe("/o/acme-labs");
     expect(await parentOf("/o/acme-labs")).toBeNull();
     expect(await parentOf("/")).toBeNull();
+    expect(await parentOf("/sign-in")).toBeNull();
+  });
+
+  it("walks the canonical path, so short and /orgs aliases get the same Back", async () => {
+    expect(await parentOf("/memory")).toBe("/o/acme-labs/p/rakuen");
+    expect(await parentOf("/memory/review")).toBe("/o/acme-labs/p/rakuen/memory");
+    expect(await parentOf("/review")).toBe("/o/acme-labs/p/rakuen/memory");
+    expect(await parentOf("/settings")).toBe("/o/acme-labs");
+    expect(await parentOf("/tasks/task-web/workspace")).toBe(
+      "/o/acme-labs/p/rakuen/tasks/task-web",
+    );
+    expect(await parentOf("/orgs/acme-labs/projects/rakuen/memory")).toBe("/o/acme-labs/p/rakuen");
+    expect(await parentOf("/orgs/acme-labs")).toBeNull();
+  });
+
+  it("reads the page from validated search", async () => {
+    // `/?task=` opens the workspace, whose parent is the task.
+    expect(await parentOf("/?task=task-api")).toBe("/o/acme-labs/p/rakuen/tasks/task-api");
+    expect(await parentOf("/?picker=1")).toBe("/o/acme-labs/p/rakuen/tasks/task-web");
+    expect(await parentOf("/?picker=0")).toBeNull();
   });
 });

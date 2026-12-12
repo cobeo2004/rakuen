@@ -33,12 +33,13 @@ export type ScreenName =
   | "settings";
 
 /**
- * What a phone Back button needs from the app's data. `rootTaskOf` returns the
- * root task id of a task, `null` for an unknown task, or `undefined` while it
+ * What a phone Back button needs from the app's data. `treeKeyOf` returns the
+ * key of the tree a task belongs to (`TaskDetail.treeKey`; a root task's own
+ * key), `null` when the task has no tree or is unknown, or `undefined` while it
  * is still loading.
  */
 export interface ParentLookup {
-  rootTaskOf(taskId: string): string | null | undefined;
+  treeKeyOf(taskId: string): string | null | undefined;
 }
 
 export interface ParentContext {
@@ -190,9 +191,23 @@ export function fileTreeParent(router: AnyRouter, pathname: string): string | nu
   return null;
 }
 
+/** The search each matched route would validate (root and leaf), merged. */
+function validatedSearch(router: AnyRouter, pathname: string, search: string): Search {
+  const raw = router.options.parseSearch(search) as Search;
+  const [matched] = router.getMatchedRoutes(pathname);
+  const validated: Search = {};
+  for (const route of matched) {
+    const validate = route.options.validateSearch;
+    if (typeof validate === "function") Object.assign(validated, validate(raw));
+  }
+  return validated;
+}
+
 /**
  * The page Back goes to: the leaf's own `staticData.parent` when it has one and
- * it answers, otherwise the file-tree parent. `null` means there is no parent.
+ * it answers, otherwise the file-tree parent of the page's canonical path, so
+ * `/memory` and `/tasks/:id` get the same Back as `/o/:org/p/:project/...`.
+ * `null` means there is no parent.
  */
 export function parentPath(
   router: AnyRouter,
@@ -200,30 +215,27 @@ export function parentPath(
   search: string,
   data: ParentLookup,
 ): string | null {
-  const resolve = leafFor(router, pathname)?.options.staticData?.parent;
-  const route = pageAt(router, pathname, router.options.parseSearch(search) as Search);
-  if (resolve && route) {
-    const resolved = resolve({ route, data });
-    if (resolved !== null) return resolved;
-  }
-  return fileTreeParent(router, pathname);
+  const leaf = leafFor(router, pathname);
+  const route = pageAt(router, pathname, validatedSearch(router, pathname, search));
+  if (!route) return fileTreeParent(router, pathname);
+  const resolved = leaf?.options.staticData?.parent?.({ route, data }) ?? null;
+  if (resolved !== null) return resolved;
+  return fileTreeParent(router, pathFor(route));
 }
 
-/** Task detail goes back to the task's own tree. A root task is its tree already. */
+/**
+ * Task detail goes back to its tree: the tree the task belongs to, and for a
+ * root task its own tree. A task with no tree goes to the project overview.
+ * While the task is loading, the file-tree parent (the project overview) stands in.
+ */
 export const taskParent: ParentResolver = ({ route, data }) => {
   if (route.name !== "task") return null;
-  const root = data.rootTaskOf(route.taskId);
-  if (!root) return null;
-  if (root === route.taskId) {
+  const treeKey = data.treeKeyOf(route.taskId);
+  if (treeKey === undefined) return null;
+  if (treeKey === null) {
     return pathFor({ name: "overview", org: route.org, project: route.project });
   }
-  return pathFor({
-    name: "tree",
-    org: route.org,
-    project: route.project,
-    treeKey: root,
-    view: "tree",
-  });
+  return pathFor({ name: "tree", org: route.org, project: route.project, treeKey, view: "tree" });
 };
 
 /** The live tree goes back to the project overview until B-52 adds the trees list. */
