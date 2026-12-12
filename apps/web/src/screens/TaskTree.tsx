@@ -4,11 +4,11 @@ import { useLiveTree, useTree } from "../data/DashboardData";
 import { isOwnerOrAdmin, statusTone, treeSummary } from "../data/status";
 import { buildTree, flattenTree, parentIndex, type TreeRow } from "../data/tree";
 import {
+  applyRowAnchor,
   expandAll,
   nextRowAnchor,
   type RowAnchor,
   rowAnchorId,
-  showAnchoredRow,
 } from "../data/treeAnchor";
 import type { HarnessId, TreeEvent } from "../data/types";
 import { formatTokens, formatUsd, sumUsage } from "../data/usage";
@@ -60,6 +60,29 @@ function Guides({ row }: { row: TreeRow }) {
   );
 }
 
+/**
+ * "Opens the tree at the top" for a hash that names no task: scroll the
+ * nearest scrolling ancestor (the shell's `main` today) to the top, and take
+ * focus off a tree row so the keyboard doesn't start from the middle.
+ */
+function showTreeTop(table: HTMLTableElement | null): void {
+  if (!table) return;
+  let scroller: HTMLElement | null = table.parentElement;
+  while (scroller) {
+    const { overflowY } = getComputedStyle(scroller);
+    if (
+      (overflowY === "auto" || overflowY === "scroll") &&
+      scroller.scrollHeight > scroller.clientHeight
+    )
+      break;
+    scroller = scroller.parentElement;
+  }
+  if (scroller) scroller.scrollTo({ top: 0, behavior: "instant" });
+  else window.scrollTo({ top: 0, behavior: "instant" });
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && table.contains(active)) active.blur();
+}
+
 export function TreeTable({
   rows,
   org,
@@ -77,19 +100,23 @@ export function TreeTable({
 }) {
   const [focusIndex, setFocusIndex] = useState(0);
   const refs = useRef<(HTMLTableRowElement | null)[]>([]);
-  const shownFor = useRef<string | null>(null);
+  const tableRef = useRef<HTMLTableElement | null>(null);
+  const appliedFor = useRef<string | null>(null);
   const selectedId = anchor?.taskId ?? null;
-  // Show the anchored row once per navigation (handoff §3b): it becomes the
-  // roving tabindex row, scrolls clear of the header, and takes focus. Its
-  // ancestors were opened in the same render, so the row is in `rows` here.
+  // Apply the anchor once per navigation (handoff §3b). Its ancestors were
+  // opened in the same render as the anchor, so the row is in `rows` here.
   useEffect(() => {
-    if (!anchor?.move || anchor.taskId === null || shownFor.current === anchor.navKey) return;
-    const index = rows.findIndex((row) => row.task.id === anchor.taskId);
-    const node = refs.current[index];
-    if (index < 0 || !node) return;
-    shownFor.current = anchor.navKey;
-    setFocusIndex(index);
-    showAnchoredRow(node);
+    if (!anchor || appliedFor.current === anchor.navKey) return;
+    const done = applyRowAnchor(
+      anchor,
+      rows.map((row) => row.task.id),
+      {
+        row: (index) => refs.current[index] ?? null,
+        setFocusIndex,
+        showTop: () => showTreeTop(tableRef.current),
+      },
+    );
+    if (done) appliedFor.current = anchor.navKey;
   }, [anchor, rows]);
   const focusRow = (index: number) => {
     const clamped = Math.max(0, Math.min(rows.length - 1, index));
@@ -99,6 +126,7 @@ export function TreeTable({
   return (
     <div className="flex flex-col">
       <table
+        ref={tableRef}
         // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: WAI-ARIA treegrid on a table (handoff §6)
         role="treegrid"
         aria-label="Task tree"

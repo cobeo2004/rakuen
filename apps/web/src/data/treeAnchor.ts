@@ -87,9 +87,11 @@ export function expandAll(collapsed: ReadonlySet<string>, ids: readonly string[]
 /**
  * What one navigation does to the tree. `taskId` is the row to select (null:
  * nothing selected), `expand` the branches to open so it renders, and `move`
- * whether to scroll to it and focus it. Back and forward select and expand but
- * do not move: scrolling on history steps is left to the browser, as everywhere
- * else in the app (ADR 0009).
+ * whether to scroll and focus: to the row, or for a hash that names no task,
+ * to the top of the tree. Back and forward select and expand but do not move:
+ * scrolling on history steps is left to the browser, as everywhere else in
+ * the app (ADR 0009). A location with no hash moves nothing either, so a
+ * query switch (`setQuery`) never scrolls.
  */
 export interface RowAnchor {
   navKey: string;
@@ -111,13 +113,15 @@ export function nextRowAnchor(
 ): RowAnchor | null {
   if (current && current.navKey === input.navKey) return current;
   if (!input.root) return current;
+  const hasHash = input.hash.replace(/^#/, "") !== "";
+  const move = hasHash && !input.fromHistory;
   const taskId = taskFromHash(input.hash, treeTaskIds(input.root));
-  if (taskId === null) return { navKey: input.navKey, taskId: null, expand: [], move: false };
+  if (taskId === null) return { navKey: input.navKey, taskId: null, expand: [], move };
   return {
     navKey: input.navKey,
     taskId,
     expand: ancestorsOf(input.root, taskId) ?? [],
-    move: !input.fromHistory,
+    move,
   };
 }
 
@@ -136,4 +140,47 @@ export interface AnchorTarget {
 export function showAnchoredRow(row: AnchorTarget): void {
   row.scrollIntoView({ block: "start", behavior: "instant" });
   row.focus({ preventScroll: true });
+}
+
+/** What the treegrid hands `applyRowAnchor`: its rendered rows and its roving tab stop. */
+export interface AnchorTable {
+  /** Row element at an index of the rendered rows, once it is in the DOM. */
+  row(index: number): AnchorTarget | null;
+  /** Make this row the treegrid's one `tabIndex=0` row. */
+  setFocusIndex(index: number): void;
+  /** Scroll the tree's scroll container to the top, and take focus out of the tree. */
+  showTop(): void;
+}
+
+/**
+ * Show an anchor on the rendered table, in the handoff's order: the ancestors
+ * were opened in the render before this, so the row is in `rowIds`; it becomes
+ * the tab stop, then scrolls, then takes focus. After back or forward it only
+ * becomes the tab stop, so the keyboard carries on from it. A hash that names
+ * no task opens the tree at the top. Returns false while the row has not
+ * rendered yet, so the caller tries again on the next render.
+ */
+export function applyRowAnchor(
+  anchor: RowAnchor,
+  rowIds: readonly string[],
+  table: AnchorTable,
+): boolean {
+  if (anchor.taskId === null) {
+    if (anchor.move) {
+      table.setFocusIndex(0);
+      table.showTop();
+    }
+    return true;
+  }
+  const index = rowIds.indexOf(anchor.taskId);
+  if (index < 0) return false;
+  if (!anchor.move) {
+    table.setFocusIndex(index);
+    return true;
+  }
+  const node = table.row(index);
+  if (!node) return false;
+  table.setFocusIndex(index);
+  showAnchoredRow(node);
+  return true;
 }

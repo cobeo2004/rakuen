@@ -10,7 +10,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { buildTree, flattenTree } from "../src/data/tree.ts";
 import {
+  type AnchorTable,
   ancestorsOf,
+  applyRowAnchor,
   expandAll,
   nextRowAnchor,
   type RowAnchor,
@@ -27,6 +29,8 @@ import {
   reachedByHistoryStep,
   watchHistorySteps,
 } from "../src/router/historySteps.ts";
+import { jumpsToHash } from "../src/router/Router.tsx";
+import type { Route } from "../src/router/routes.ts";
 import { TreeTable } from "../src/screens/TaskTree.tsx";
 
 /** The live tree fixture: captain › api › db and tests, captain › web › enrol and evidence, … */
@@ -155,6 +159,18 @@ describe("one anchor per navigation", () => {
       navKey: nav.navKey,
       taskId: null,
       expand: [],
+      move: true,
+    });
+    expect(nextRowAnchor(null, { ...nav, hash: "#task-nope", fromHistory: true })?.move).toBe(
+      false,
+    );
+  });
+
+  it("moves nothing for a location with no hash, such as a query switch", () => {
+    expect(nextRowAnchor(null, { ...nav, hash: "", fromHistory: false })).toEqual({
+      navKey: nav.navKey,
+      taskId: null,
+      expand: [],
       move: false,
     });
   });
@@ -211,6 +227,105 @@ describe("showing the row", () => {
     expect(rule).toContain(
       "scroll-margin-top: calc(var(--tree-sticky-top, 0px) + var(--space-4));",
     );
+  });
+});
+
+describe("applying the anchor to the rendered tree, in order", () => {
+  const rowIds = flattenTree(root, new Set()).map((row) => row.task.id);
+  const dbIndex = rowIds.indexOf("task-db");
+
+  function fakeTable(rendered = true) {
+    const calls: string[] = [];
+    const table: AnchorTable = {
+      row: (index) =>
+        rendered
+          ? {
+              scrollIntoView: (options) => calls.push(`scroll ${index} ${options.block}`),
+              focus: (options) =>
+                calls.push(`focus ${index} preventScroll=${options.preventScroll}`),
+            }
+          : null,
+      setFocusIndex: (index) => calls.push(`tab stop ${index}`),
+      showTop: () => calls.push("top"),
+    };
+    return { table, calls };
+  }
+
+  it("expands before it renders: the opened rows contain the anchored task", () => {
+    const collapsed = new Set(["task-api"]);
+    const anchor = nextRowAnchor(null, {
+      navKey: "k",
+      hash: "#task-task-db",
+      root,
+      fromHistory: false,
+    });
+    expect(flattenTree(root, collapsed).some((row) => row.task.id === "task-db")).toBe(false);
+    const rows = flattenTree(root, expandAll(collapsed, anchor?.expand ?? []));
+    expect(rows.some((row) => row.task.id === "task-db")).toBe(true);
+  });
+
+  it("after a click or a load: tab stop, then scroll, then focus", () => {
+    const { table, calls } = fakeTable();
+    const anchor: RowAnchor = { navKey: "k", taskId: "task-db", expand: [], move: true };
+    expect(applyRowAnchor(anchor, rowIds, table)).toBe(true);
+    expect(calls).toEqual([
+      `tab stop ${dbIndex}`,
+      `scroll ${dbIndex} start`,
+      `focus ${dbIndex} preventScroll=true`,
+    ]);
+  });
+
+  it("after back or forward: the row becomes the tab stop, with no scroll or focus", () => {
+    const { table, calls } = fakeTable();
+    const anchor: RowAnchor = { navKey: "k", taskId: "task-db", expand: [], move: false };
+    expect(applyRowAnchor(anchor, rowIds, table)).toBe(true);
+    expect(calls).toEqual([`tab stop ${dbIndex}`]);
+  });
+
+  it("an unknown id resets the tab stop and opens the tree at the top", () => {
+    const { table, calls } = fakeTable();
+    const anchor: RowAnchor = { navKey: "k", taskId: null, expand: [], move: true };
+    expect(applyRowAnchor(anchor, rowIds, table)).toBe(true);
+    expect(calls).toEqual(["tab stop 0", "top"]);
+    const still = fakeTable();
+    expect(applyRowAnchor({ ...anchor, move: false }, rowIds, still.table)).toBe(true);
+    expect(still.calls).toEqual([]);
+  });
+
+  it("waits, doing nothing, while the row has not rendered yet", () => {
+    const anchor: RowAnchor = { navKey: "k", taskId: "task-db", expand: [], move: true };
+    const missing = fakeTable();
+    expect(
+      applyRowAnchor(
+        anchor,
+        rowIds.filter((id) => id !== "task-db"),
+        missing.table,
+      ),
+    ).toBe(false);
+    const notInDom = fakeTable(false);
+    expect(applyRowAnchor(anchor, rowIds, notInDom.table)).toBe(false);
+    expect([...missing.calls, ...notInDom.calls]).toEqual([]);
+  });
+});
+
+describe("the router's own jump to #hash", () => {
+  const tree: Route = {
+    name: "tree",
+    org: "acme-labs",
+    project: "rakuen",
+    treeKey: "LIN-142",
+    view: "tree",
+  };
+  const overview: Route = { name: "overview", org: "acme-labs", project: null };
+
+  it("leaves the live tree's #task- rows to the tree, so the row is not scrolled twice", () => {
+    expect(jumpsToHash(tree, "task-task-db")).toBe(false);
+    expect(jumpsToHash(tree, "task-verifier")).toBe(false);
+  });
+
+  it("still jumps on every other page", () => {
+    expect(jumpsToHash(overview, "needs-you")).toBe(true);
+    expect(jumpsToHash(overview, undefined)).toBe(false);
   });
 });
 
