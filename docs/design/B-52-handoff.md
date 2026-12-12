@@ -46,6 +46,7 @@ Add to the B-38 route map (`apps/web/src/router/routes.ts`):
 - Overview, Recent activity › a tree → its live tree (unchanged). "View all" on the activity card, if added, → `/o/:org/trees`.
 - Task detail, Evidence card header → add a ghost "See all" sm button → `/o/:org/p/:project/evidence?task=:taskId` *(derived; the card has no header link today)*.
 - Live tree (c) crumb "Task trees" → `/o/:org/p/:project/trees`.
+- Task detail, the parent link in the meta line → `/o/:org/p/:project/trees/:treeKey#task-<taskId>`, which opens the live tree on that row (§3b).
 
 ---
 
@@ -131,6 +132,23 @@ No row-level actions in this pass. Pause and Stop stay on the live tree, where t
 | Started/updated times | core `Task` has no `createdAt` or `updatedAt` | **needs** both on `Task` (or derive from the first and last task event) |
 | Status label | c's `statusLabel` mapping | add "Needs approval" for a tree waiting on a person's merge or approval |
 | Fixtures | one tree (LIN-142) in `fixtures/acme.ts`; every project's `latestTree` is LIN-142 | **fixture** the nine rows in the mockup (plus 22 finished rows to make "31"), across all four projects. Keep LIN-142 identical to c's fixture |
+
+---
+
+## 3b. Live tree row anchors (c · `/o/:org/p/:project/trees/:treeKey`)
+
+This fixes the known bug filed under B-38 in the [backlog](../backlog.md#b-38--dashboard-screens): the task page links to its own row in the tree, but the tree renders no element with that id, so the link does nothing. The live tree's look is unchanged; this only says how a row is found and shown.
+
+- **Row id.** Each `TaskTreeTable` row (`role="row"`) gets `id="task-<taskId>"`, from the task id, which is stable for the life of the tree. Never use the row index or the title. Escape the id with `encodeURIComponent` so a UUID or any other id stays a valid fragment. Fixture ids already start with `task-` (`task-api`), so the fixture row is `task-task-api`. That is fine: the prefix is the rule, not the fixture.
+- **Link in.** Task detail's tree link (the parent title in the meta line, `TaskDetail.tsx`) changes from `…/trees/:treeKey#<taskId>` to `…/trees/:treeKey#task-<taskId>`. Keep reading the bare `#<taskId>` form too, so links already shared still land.
+- **On load, and when the hash changes:**
+  1. Find the task in the tree data, not in the DOM, because a collapsed branch has no rendered rows.
+  2. Expand every ancestor of that row, so it renders.
+  3. Scroll it into view with `scrollIntoView({ block: "start" })`, after the expand has rendered. The row has `scroll-margin-top` equal to whatever sticks at the top of the scroll container above the rows (a sticky table header row is 36), plus `space-4`, so the row is never hidden under it. With `prefers-reduced-motion: reduce` the scroll is instant; otherwise it may be smooth.
+  4. Give it the existing selected state: `bg-selected` + 2px `accent` left bar and `aria-selected="true"` (B-38 §3 c). No new highlight or flash.
+  5. Move focus to it through the treegrid's roving tabindex: that row becomes the one `tabIndex={0}` row and gets `focus({ preventScroll: true })`, so ↑/↓ continue from there and the scroll from step 3 is kept.
+- **Unknown id.** A hash that names no task in this tree, or one the reader can't see, opens the tree at the top with nothing selected and no message. It never says whether the task exists.
+- **Live updates.** A row that appears later through the event stream does not steal focus or scroll. The anchor applies once per navigation.
 
 ---
 
@@ -253,6 +271,7 @@ On top of B-38 §6:
 2. g · Task trees, table and states.
 3. h · Evidence, gallery, detail panel and states.
 4. yardd endpoints (§3, §4 data tables) and swap the fixtures out behind `DashboardData`.
+5. Live tree row anchors (§3b). Small and separate, so it can ship before the rest.
 
 Each PR carries dark and light screenshots at 1440, 1100 and 390 as evidence and updates `docs/areas/web.md`.
 

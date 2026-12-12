@@ -831,6 +831,7 @@ Follow-ups:
 - [ ] `/o/:org/evidence` and `/o/:org/p/:project/evidence` show evidence grouped by pull request, with kind, project, unmet-criteria and stale filters, and a detail panel with the task, tree, commit, sha256, the criteria it proves, and a signed link. The sidebar's Evidence item is enabled. Coverage, trace and HAR show as file tiles; a trace or HAR viewer is a later item.
 - [ ] Loading, empty, empty-filter and error states match the handoff, and viewers see no New task button and only granted projects.
 - [ ] yardd serves `GET /api/orgs/:org/trees` and `GET /api/orgs/:org/evidence` from the store (root-task and evidence listings by org and project, `createdAt` on tasks and evidence). Until then the screens run on fixtures behind `DashboardData`.
+- [ ] Each live tree row has `id="task-<taskId>"`, and the task page's link to its row expands its ancestors, scrolls it into view, selects it and focuses it, as the handoff's §3b says. This fixes the known bug under B-38.
 - [ ] Dark and light screenshots at 1440, 1100 and 390 are the PR evidence, and `docs/areas/web.md` lists the routes.
 
 ### B-40 — Click-through live desktop control from the dashboard
