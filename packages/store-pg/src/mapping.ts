@@ -34,7 +34,10 @@ import type {
 
 export type OrgRow = Pick<Selectable<OrgTable>, "id" | "name" | "slug">;
 export type ProjectRow = Pick<Selectable<ProjectTable>, "id" | "org_id" | "name" | "repo_url">;
-export type TaskRow = Omit<Selectable<TaskTable>, "created_at" | "updated_at">;
+export type TaskRow = Omit<
+  Selectable<TaskTable>,
+  "created_at" | "updated_at" | "claimed_by" | "lease_until" | "attempts"
+>;
 export type EventRow = Selectable<EventTable>;
 export type EvidenceRow = Omit<Selectable<EvidenceTable>, "created_at">;
 export type NoteRow = Omit<Selectable<NoteTable>, "created_at" | "updated_at">;

@@ -11,6 +11,32 @@ export type FinishedTaskStatus = Extract<TaskStatus, "succeeded" | "failed" | "c
 
 export type TaskRole = "captain" | "worker";
 
+/** Default length of a task claim's lease (B-50): 5 minutes. */
+export const DEFAULT_TASK_LEASE_MS = 5 * 60_000;
+
+/** Default number of lapsed leases after which a task fails instead of being requeued (B-50). */
+export const DEFAULT_TASK_MAX_ATTEMPTS = 3;
+
+/**
+ * Who claims a task and for how long (B-50). The holder renews the lease
+ * while the turn runs. Once `leaseMs` passes with no renewal, a sweep can
+ * hand the task to someone else.
+ */
+export interface TaskClaim {
+  /** Lease holder, unique per worker loop (for example host, pid and a random suffix). */
+  claimedBy: string;
+  /** Lease length in ms, counted on the store's clock. */
+  leaseMs: number;
+}
+
+/** What one expired-lease sweep did (B-50). */
+export interface ReclaimedTasks {
+  /** Back to `queued`, claimable again. */
+  requeued: TaskId[];
+  /** Past the attempt limit: now `failed`, with a `status` event that says why. */
+  failed: TaskId[];
+}
+
 export interface Org {
   id: OrgId;
   name: string;
@@ -98,14 +124,31 @@ export interface Store {
    * Returns `null` when nothing is queued. Two callers never get the same task.
    * Order is FIFO by insertion. A priority can be added later as an extra sort
    * key without changing this signature.
+   *
+   * The claim takes a lease (B-50) and counts an attempt. Without `claim`, the
+   * store uses its own holder id and `DEFAULT_TASK_LEASE_MS`.
    */
-  claimNextTask(): Promise<Task | null>;
+  claimNextTask(claim?: Partial<TaskClaim>): Promise<Task | null>;
+  /**
+   * Extend the lease on a task this holder still owns (B-50): `running` and
+   * claimed by `claimedBy`. Returns false once the task finished, was
+   * cancelled, or was reclaimed, so the holder knows to stop the turn.
+   */
+  renewTaskLease(id: TaskId, claimedBy: string, leaseMs: number): Promise<boolean>;
   /**
    * End a claimed task: set `status` only if the task is still `running`.
    * Returns false when it was not (already cancelled, finished, or unknown),
    * so a late result never overwrites a status someone else set mid-turn.
+   * With `claimedBy`, it also has to be that holder's claim (B-50), so a
+   * worker whose lease was taken over cannot finish the task.
    */
-  finishRunningTask(id: TaskId, status: FinishedTaskStatus): Promise<boolean>;
+  finishRunningTask(id: TaskId, status: FinishedTaskStatus, claimedBy?: string): Promise<boolean>;
+  /**
+   * Sweep `running` tasks whose lease has passed (B-50). A task with fewer
+   * than `maxAttempts` claims goes back to `queued`; one at the limit becomes
+   * `failed` with a reason event. Safe to run from several processes at once.
+   */
+  reclaimExpiredTasks(options: { maxAttempts: number; limit?: number }): Promise<ReclaimedTasks>;
   listChildTasks(parentId: TaskId): Promise<Task[]>;
   appendEvent(event: TaskEvent): Promise<TaskEvent>;
   listEvents(taskId: TaskId, afterSeq?: number): Promise<TaskEvent[]>;
@@ -138,12 +181,27 @@ export abstract class UnimplementedStore implements Store {
     throw new NotImplementedError(`${this.id}.updateTaskStatus`);
   }
 
-  async claimNextTask(): Promise<Task | null> {
+  async claimNextTask(_claim?: Partial<TaskClaim>): Promise<Task | null> {
     throw new NotImplementedError(`${this.id}.claimNextTask`);
   }
 
-  async finishRunningTask(_id: TaskId, _status: FinishedTaskStatus): Promise<boolean> {
+  async renewTaskLease(_id: TaskId, _claimedBy: string, _leaseMs: number): Promise<boolean> {
+    throw new NotImplementedError(`${this.id}.renewTaskLease`);
+  }
+
+  async finishRunningTask(
+    _id: TaskId,
+    _status: FinishedTaskStatus,
+    _claimedBy?: string,
+  ): Promise<boolean> {
     throw new NotImplementedError(`${this.id}.finishRunningTask`);
+  }
+
+  async reclaimExpiredTasks(_options: {
+    maxAttempts: number;
+    limit?: number;
+  }): Promise<ReclaimedTasks> {
+    throw new NotImplementedError(`${this.id}.reclaimExpiredTasks`);
   }
 
   async listChildTasks(_parentId: TaskId): Promise<Task[]> {

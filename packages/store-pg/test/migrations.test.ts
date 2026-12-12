@@ -57,6 +57,7 @@ describe("migrations", () => {
     for (const name of names) expect(name).toMatch(/^\d{4}_[a-z0-9_]+$/);
     expect([...names].sort()).toEqual(names);
     expect(names[0]).toBe("0001_init");
+    expect(names).toContain("0002_task_lease");
   });
 
   it("create every table the store needs, idempotently", async () => {
@@ -92,5 +93,28 @@ describe("migrations", () => {
     const up = await compileUp();
     expect(up).not.toMatch(/CREATE TABLE[^(]*api_key/i);
     expect(up).toMatch(/-- api_key: .*better-auth.*B-30/);
+  });
+
+  it("add the B-50 lease columns additively and idempotently", async () => {
+    const { db, statements } = recordingDb();
+    const lease = MIGRATIONS["0002_task_lease"];
+    expect(lease).toBeDefined();
+    await lease?.up(db);
+    const up = statements.join(";\n");
+    expect(up).toContain("ALTER TABLE task ADD COLUMN IF NOT EXISTS claimed_by text");
+    expect(up).toContain("ALTER TABLE task ADD COLUMN IF NOT EXISTS lease_until timestamptz");
+    expect(up).toMatch(
+      /ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0\s+CONSTRAINT task_attempts_nonnegative CHECK \(attempts >= 0\)/,
+    );
+    expect(up).toContain(
+      "CREATE INDEX IF NOT EXISTS task_status_lease_until_idx ON task (status, lease_until)",
+    );
+    // Nothing destructive on the way up, and every ADD/CREATE is guarded.
+    expect(up).not.toMatch(/\bDROP\b/i);
+    expect(up).not.toMatch(/ADD COLUMN(?! IF NOT EXISTS)/);
+    // A B-10 row left running gets a lapsed lease so the first sweep requeues it.
+    expect(up).toContain(
+      "UPDATE task SET lease_until = now() WHERE status = 'running' AND lease_until IS NULL",
+    );
   });
 });

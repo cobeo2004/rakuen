@@ -11,8 +11,10 @@ import {
   type OrgId,
   type Project,
   type ProjectId,
+  type ReclaimedTasks,
   type Store,
   type Task,
+  type TaskClaim,
   type TaskEvent,
   type TaskId,
   type TaskStatus,
@@ -28,6 +30,8 @@ export class MemoryStore implements Store {
   private readonly projects = new Map<string, Project>();
   private readonly tasks = new Map<string, Task>();
   private readonly events = new Map<string, TaskEvent[]>();
+  /** B-50 lease per running task. Process-local, so nothing outlives a restart to sweep. */
+  private readonly leases = new Map<string, { claimedBy: string; until: number }>();
 
   async getOrg(id: OrgId): Promise<Org | null> {
     return this.orgs.get(id) ?? null;
@@ -54,21 +58,46 @@ export class MemoryStore implements Store {
   }
 
   /** FIFO by insertion. The Map keeps insertion order. */
-  async claimNextTask(): Promise<Task | null> {
+  async claimNextTask(claim: Partial<TaskClaim> = {}): Promise<Task | null> {
     for (const task of this.tasks.values()) {
       if (task.status !== "queued") continue;
       const running: Task = { ...task, status: "running" };
       this.tasks.set(task.id, running);
+      this.leases.set(task.id, {
+        claimedBy: claim.claimedBy ?? this.id,
+        until: Date.now() + (claim.leaseMs ?? 0),
+      });
       return running;
     }
     return null;
   }
 
-  async finishRunningTask(id: TaskId, status: FinishedTaskStatus): Promise<boolean> {
+  async renewTaskLease(id: TaskId, claimedBy: string, leaseMs: number): Promise<boolean> {
+    const lease = this.leases.get(id);
+    if (this.tasks.get(id)?.status !== "running" || lease?.claimedBy !== claimedBy) return false;
+    lease.until = Date.now() + leaseMs;
+    return true;
+  }
+
+  async finishRunningTask(
+    id: TaskId,
+    status: FinishedTaskStatus,
+    claimedBy?: string,
+  ): Promise<boolean> {
     const task = this.tasks.get(id);
     if (task?.status !== "running") return false;
+    if (claimedBy !== undefined && this.leases.get(id)?.claimedBy !== claimedBy) return false;
     this.tasks.set(id, { ...task, status });
+    this.leases.delete(id);
     return true;
+  }
+
+  /** A process-local store dies with its holders, so there is never a lapsed lease to sweep. */
+  async reclaimExpiredTasks(_options: {
+    maxAttempts: number;
+    limit?: number;
+  }): Promise<ReclaimedTasks> {
+    return { requeued: [], failed: [] };
   }
 
   async listChildTasks(parentId: TaskId): Promise<Task[]> {

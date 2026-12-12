@@ -208,7 +208,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-08
-- **Status:** merged on main in PR #65: `Store.claimNextTask`, `PgStore`'s `FOR UPDATE SKIP LOCKED` claim, `StoreScheduler` and `SchedulerWorker` in yardd, no new migration. `yard run` (B-13) claims through `SchedulerWorker` on its own in-process queue; the yardd process itself still starts no worker. A task left `running` by a crash is not requeued yet; the lease column for that is proposed as B-50. Its DB tests run in `CI / postgres pgvector` beside B-08's.
+- **Status:** merged on main in PR #65: `Store.claimNextTask`, `PgStore`'s `FOR UPDATE SKIP LOCKED` claim, `StoreScheduler` and `SchedulerWorker` in yardd, no new migration. `yard run` (B-13) claims through `SchedulerWorker` on its own in-process queue; the yardd process itself still starts no worker. A task left `running` by a crash is requeued by the B-50 lease. Its DB tests run in `CI / postgres pgvector` beside B-08's.
 
 **Goal.** Replace `InMemoryScheduler` with a scheduler that claims queued tasks from Postgres and survives a process restart.
 
@@ -298,7 +298,7 @@ Follow-ups:
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-10
-- **Status:** proposed. Needs a migration, so it waits for the owner's approval before anyone builds it.
+- **Status:** implemented on top of B-10, lease columns chosen by the owner on 2026-12-12. Migration `0002_task_lease`, `Store.claimNextTask` with a lease, `renewTaskLease`, `finishRunningTask` with a holder check, `reclaimExpiredTasks`; `SchedulerWorker` renews and aborts on a lost lease; yardd runs a `LeaseSweeper` on Postgres. Settings `YARDD_TASK_LEASE_MS`, `YARDD_TASK_MAX_ATTEMPTS`, `YARDD_LEASE_SWEEP_MS`. The migration is a sensitive path: merging waits for the owner.
 
 **Goal.** B-10 flips a claimed task to `running`. If the yardd process dies mid-turn, that row stays `running` forever and nothing picks it up again. Give each claim a lease so a lapsed claim goes back to the queue.
 
@@ -311,10 +311,10 @@ Follow-ups:
 
 **Acceptance criteria**
 
-- [ ] A task whose worker stops heartbeating is claimable again after its lease runs out.
-- [ ] A task that keeps the lease alive is never claimed twice.
-- [ ] After N lapsed leases (setting, default 3) the task is `failed` with a reason event.
-- [ ] The migration is additive and runs twice cleanly.
+- [x] A task whose worker stops heartbeating is claimable again after its lease runs out.
+- [x] A task that keeps the lease alive is never claimed twice.
+- [x] After N lapsed leases (setting, default 3) the task is `failed` with a reason event.
+- [x] The migration is additive and runs twice cleanly.
 
 ---
 
