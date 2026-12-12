@@ -25,6 +25,9 @@
 .nt { display: flex; flex-direction: column; min-width: 0; gap: var(--space-0-5); }
 .nt-t { font: var(--text-body-sm); font-weight: 500; color: var(--fg-primary); }
 .nt-h { display: flex; align-items: center; gap: var(--space-1-5); font: var(--text-caption); color: var(--fg-tertiary); min-width: 0; }
+.nt-h > * { flex: none; }
+.nt-h > .ellipsis { flex: 0 1 auto; min-width: 0; }
+.nt-h .when { white-space: nowrap; }
 .nt-h.err { color: var(--status-failed); }
 .key { display: inline-flex; align-items: center; gap: var(--space-1); font: var(--text-mono-sm); color: var(--fg-secondary); }
 .key .icon { width: 12px; height: 12px; }
@@ -68,13 +71,13 @@
         <thead><tr><th>Tree</th><th>Status</th><th>Nodes</th><th>Pull request</th><th class="r">Usage</th><th class="r">Updated</th></tr></thead>
         <tbody>
           <tr class="grp"><td colspan="6">Needs you<span class="n">2</span></td></tr>
-          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis">Add two-factor sign-in (TOTP + recovery codes)</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-142</span>·<span>rakuen</span>·<span class="ellipsis">Simon N. via Linear · 38 min ago</span></span></div></div></td>
+          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis" title="Add two-factor sign-in (TOTP + recovery codes)">Add two-factor sign-in (TOTP + recovery codes)</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-142</span>·<span>rakuen</span>·<span class="ellipsis">Simon N. via Linear</span>·<span class="when">38 min ago</span></span></div></div></td>
             <td><span class="status waiting">Needs input</span></td>
             <td><div class="mix" title="3 running · 1 needs input · 2 done · 3 queued"><span class="bar"><i style="--c:var(--status-running);flex:3"></i><i style="--c:var(--status-waiting);flex:1"></i><i style="--c:var(--status-succeeded);flex:2"></i><i style="--c:var(--border-strong);flex:3"></i></span><span class="n">9 · d2</span></div></td>
             <td><div class="prc"><div class="row"><span class="status review">In review</span><span class="key">#48, #49</span></div><span class="crit pend">2 of 3 criteria</span></div></td>
             <td class="r"><span class="usage"><span class="tok">1.42M</span><span class="usd" title="API spend">$2.09</span><span class="usd notional" title="Notional: subscription login, not billed per token">≈$3.85</span></span></td>
             <td class="r num">1 min</td></tr>
-          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis">Docs: migration guide for v0.4</span><span class="nt-h"><span class="key">{{ICON:github:icon}}#212</span>·<span>docs-site</span>·<span class="ellipsis">Priya K. via GitHub · 2 h ago</span></span></div></div></td>
+          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis" title="Docs: migration guide for v0.4">Docs: migration guide for v0.4</span><span class="nt-h"><span class="key">{{ICON:github:icon}}#212</span>·<span>docs-site</span>·<span class="ellipsis">Priya K. via GitHub</span>·<span class="when">2 h ago</span></span></div></div></td>
             <td><span class="status waiting">Needs approval</span></td>
             <td><div class="mix" title="3 done · 1 in review"><span class="bar"><i style="--c:var(--status-succeeded);flex:3"></i><i style="--c:var(--status-review);flex:1"></i></span><span class="n">4 · d1</span></div></td>
             <td><div class="prc"><div class="row"><span class="status succeeded">Open</span><span class="key">#45</span></div><span class="crit ok">3 of 3 criteria</span></div></td>
@@ -82,31 +85,31 @@
             <td class="r num">12 min</td></tr>
 
           <tr class="grp"><td colspan="6">In progress<span class="n">5</span></td></tr>
-          <tr><td><div class="node">{{HL:codex}}<div class="nt"><span class="nt-t ellipsis">Rate-limit the public run API</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-139</span>·<span>yard-runner</span>·<span class="ellipsis">Mai R. via Linear · 1 h ago</span></span></div></div></td>
+          <tr><td><div class="node">{{HL:codex}}<div class="nt"><span class="nt-t ellipsis" title="Rate-limit the public run API">Rate-limit the public run API</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-139</span>·<span>yard-runner</span>·<span class="ellipsis">Mai R. via Linear</span>·<span class="when">1 h ago</span></span></div></div></td>
             <td><span class="status running">Running</span></td>
             <td><div class="mix" title="2 running · 2 done · 2 queued"><span class="bar"><i style="--c:var(--status-running);flex:2"></i><i style="--c:var(--status-succeeded);flex:2"></i><i style="--c:var(--border-strong);flex:2"></i></span><span class="n">6 · d2</span></div></td>
             <td><span class="caption faint">No pull request yet</span></td>
             <td class="r">{{U:820k|4.10|sub}}</td>
             <td class="r num">3 min</td></tr>
-          <tr><td><div class="node">{{HL:codex}}<div class="nt"><span class="nt-t ellipsis">Retry flaky image pulls in the runner</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-137</span>·<span>yard-runner</span>·<span class="ellipsis">Simon N. via Linear · 3 h ago</span></span></div></div></td>
+          <tr><td><div class="node">{{HL:codex}}<div class="nt"><span class="nt-t ellipsis" title="Retry flaky image pulls in the runner">Retry flaky image pulls in the runner</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-137</span>·<span>yard-runner</span>·<span class="ellipsis">Simon N. via Linear</span>·<span class="when">3 h ago</span></span></div></div></td>
             <td><span class="status waiting">Rate-limited</span></td>
             <td><div class="mix" title="1 rate-limited · 2 done"><span class="bar"><i style="--c:var(--status-waiting);flex:1"></i><i style="--c:var(--status-succeeded);flex:2"></i></span><span class="n">3 · d1</span></div></td>
             <td><div class="prc"><div class="row"><span class="status cancelled">Draft</span><span class="key">#51</span></div><span class="crit pend">1 of 2 criteria</span></div></td>
             <td class="r">{{U:356k|1.66|sub}}</td>
             <td class="r num">9 min</td></tr>
-          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis">Token budget roll-up per subtree</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-140</span>·<span>rakuen</span>·<span class="ellipsis">Simon N. via Linear · 52 min ago</span></span></div></div></td>
+          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis" title="Token budget roll-up per subtree">Token budget roll-up per subtree</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-140</span>·<span>rakuen</span>·<span class="ellipsis">Simon N. via Linear</span>·<span class="when">52 min ago</span></span></div></div></td>
             <td><span class="status running">Running</span></td>
             <td><div class="mix" title="2 running · 1 done · 1 queued"><span class="bar"><i style="--c:var(--status-running);flex:2"></i><i style="--c:var(--status-succeeded);flex:1"></i><i style="--c:var(--border-strong);flex:1"></i></span><span class="n">4 · d1</span></div></td>
             <td><span class="caption faint">No pull request yet</span></td>
             <td class="r"><span class="usage"><span class="tok">488k</span><span class="usd" title="API spend">$0.71</span><span class="usd notional" title="Notional: subscription login, not billed per token">≈$1.30</span></span></td>
             <td class="r num">14 min</td></tr>
-          <tr><td><div class="node">{{HL:codex}}<div class="nt"><span class="nt-t ellipsis">Offline queue for check-ins</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-133</span>·<span>mobile-companion</span>·<span class="ellipsis">Simon N. via Linear · 5 h ago</span></span></div></div></td>
+          <tr><td><div class="node">{{HL:codex}}<div class="nt"><span class="nt-t ellipsis" title="Offline queue for check-ins">Offline queue for check-ins</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-133</span>·<span>mobile-companion</span>·<span class="ellipsis">Simon N. via Linear</span>·<span class="when">5 h ago</span></span></div></div></td>
             <td><span class="status review">In review</span></td>
             <td><div class="mix" title="1 in review · 4 done"><span class="bar"><i style="--c:var(--status-review);flex:1"></i><i style="--c:var(--status-succeeded);flex:4"></i></span><span class="n">5 · d2</span></div></td>
             <td><div class="prc"><div class="row"><span class="status succeeded">Open</span><span class="key">#47</span></div><span class="crit ok">4 of 4 criteria</span></div></td>
             <td class="r">{{U:1.07M|5.20|sub}}</td>
             <td class="r num">26 min</td></tr>
-          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis">Spike: cua ACP as a second desktop path</span><span class="nt-h"><span class="key">{{ICON:play:icon}}Dashboard</span>·<span>rakuen</span>·<span class="ellipsis">Mai R. · 2 h ago</span></span></div></div></td>
+          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis" title="Spike: cua ACP as a second desktop path">Spike: cua ACP as a second desktop path</span><span class="nt-h"><span class="key">{{ICON:play:icon}}Dashboard</span>·<span>rakuen</span>·<span class="ellipsis">Mai R.</span>·<span class="when">2 h ago</span></span></div></div></td>
             <td><span class="status running">Running</span></td>
             <td><div class="mix" title="1 running · 1 queued"><span class="bar"><i style="--c:var(--status-running);flex:1"></i><i style="--c:var(--border-strong);flex:1"></i></span><span class="n">2 · d1</span></div></td>
             <td><span class="caption faint">No pull request yet</span></td>
