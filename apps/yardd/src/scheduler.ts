@@ -1,4 +1,4 @@
-import type { NewTask, Store, Task, TaskId, TaskStatus } from "@rakuen/core";
+import type { FinishedTaskStatus, NewTask, Store, Task, TaskId } from "@rakuen/core";
 
 /**
  * Queue of tasks waiting for a harness turn (B-10).
@@ -8,11 +8,12 @@ import type { NewTask, Store, Task, TaskId, TaskStatus } from "@rakuen/core";
 export interface Scheduler {
   enqueue(task: NewTask): Promise<Task>;
   claimNext(): Promise<Task | null>;
-  /** Record how a claimed task ended. */
-  finish(id: TaskId, status: FinalStatus): Promise<void>;
+  /**
+   * Record how a claimed task ended. Only a task still `running` changes;
+   * returns false otherwise (cancelled or finished by someone else mid-turn).
+   */
+  finish(id: TaskId, status: FinishedTaskStatus): Promise<boolean>;
 }
-
-export type FinalStatus = Extract<TaskStatus, "succeeded" | "failed" | "cancelled">;
 
 /**
  * Durable scheduler over the `Store` port. With `PgStore` the queue is the
@@ -30,8 +31,8 @@ export class StoreScheduler implements Scheduler {
     return this.store.claimNextTask();
   }
 
-  finish(id: TaskId, status: FinalStatus): Promise<void> {
-    return this.store.updateTaskStatus(id, status);
+  finish(id: TaskId, status: FinishedTaskStatus): Promise<boolean> {
+    return this.store.finishRunningTask(id, status);
   }
 }
 
@@ -42,7 +43,7 @@ export class StoreScheduler implements Scheduler {
 export class InMemoryScheduler implements Scheduler {
   private readonly queue: Task[] = [];
   /** How claimed tasks ended, for test assertions. */
-  readonly finished = new Map<TaskId, FinalStatus>();
+  readonly finished = new Map<TaskId, FinishedTaskStatus>();
 
   async enqueue(task: NewTask): Promise<Task> {
     if (task.id.length === 0) {
@@ -58,8 +59,10 @@ export class InMemoryScheduler implements Scheduler {
     return next ? { ...next, status: "running" } : null;
   }
 
-  async finish(id: TaskId, status: FinalStatus): Promise<void> {
+  async finish(id: TaskId, status: FinishedTaskStatus): Promise<boolean> {
+    if (this.finished.has(id)) return false;
     this.finished.set(id, status);
+    return true;
   }
 
   pending(): number {

@@ -93,6 +93,26 @@ describe.skipIf(!url)("PgStore.claimNextTask against Postgres", () => {
     expect(await store.claimNextTask()).toBeNull();
   });
 
+  it("finishRunningTask only changes a running task", async () => {
+    await store.insertTask(root("run"));
+    await store.insertTask(root("still-queued"));
+    await store.claimNextTask();
+    expect(await store.finishRunningTask(taskId("still-queued"), "failed")).toBe(false);
+    expect(await store.finishRunningTask(taskId("run"), "succeeded")).toBe(true);
+    expect(await store.finishRunningTask(taskId("run"), "failed")).toBe(false);
+    expect(await store.finishRunningTask(taskId("missing"), "failed")).toBe(false);
+    expect((await store.getTask(taskId("run")))?.status).toBe("succeeded");
+    expect((await store.getTask(taskId("still-queued")))?.status).toBe("queued");
+  });
+
+  it("finishRunningTask leaves a task cancelled mid-turn alone", async () => {
+    await store.insertTask(root("cancelled"));
+    await store.claimNextTask();
+    await store.updateTaskStatus(taskId("cancelled"), "cancelled");
+    expect(await store.finishRunningTask(taskId("cancelled"), "failed")).toBe(false);
+    expect((await store.getTask(taskId("cancelled")))?.status).toBe("cancelled");
+  });
+
   it("skips tasks that are not queued", async () => {
     await store.insertTask(root("done"));
     await store.insertTask(root("next"));

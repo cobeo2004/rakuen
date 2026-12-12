@@ -1,5 +1,6 @@
 import type {
   Evidence,
+  FinishedTaskStatus,
   NewTask,
   Note,
   Org,
@@ -66,7 +67,12 @@ const TASK_COLUMNS = [
   "prompt",
 ] as const;
 
+/** Connect timeout for a store-owned pool. */
+export const DEFAULT_CONNECTION_TIMEOUT_MS = 5_000;
+
 export interface PgStoreOptions {
+  /** Connect timeout for a store-owned pool, in ms. Default 5000. */
+  connectionTimeoutMillis?: number;
   /**
    * Called when an idle client of a store-owned pool errors. Defaults to a
    * console line with the error code and message only (never the connection
@@ -127,7 +133,11 @@ export class PgStore implements Store {
 
   constructor(poolOrConnectionString: pg.Pool | string, options: PgStoreOptions = {}) {
     if (typeof poolOrConnectionString === "string") {
-      this.#pool = new pg.Pool({ connectionString: poolOrConnectionString });
+      this.#pool = new pg.Pool({
+        connectionString: poolOrConnectionString,
+        // A black-holed host would otherwise hang the first query (and boot).
+        connectionTimeoutMillis: options.connectionTimeoutMillis ?? DEFAULT_CONNECTION_TIMEOUT_MS,
+      });
       // An idle client that the server drops (restart, pg_terminate_backend)
       // emits 'error' on the pool. Without a listener Node exits. The pool
       // discards that client and opens a new one on the next query.
@@ -217,6 +227,17 @@ export class PgStore implements Store {
   async claimNextTask(): Promise<Task | null> {
     const row = await claimNextTaskQuery(this.db).executeTakeFirst();
     return row ? taskFromRow(row) : null;
+  }
+
+  /** `UPDATE ... WHERE id = $1 AND status = 'running'`; true when a row changed. */
+  async finishRunningTask(id: TaskId, status: FinishedTaskStatus): Promise<boolean> {
+    const result = await this.db
+      .updateTable("task")
+      .set({ status, updated_at: sql<Date>`now()` })
+      .where("id", "=", id)
+      .where("status", "=", "running")
+      .executeTakeFirst();
+    return result.numUpdatedRows > 0n;
   }
 
   async listChildTasks(parentId: TaskId): Promise<Task[]> {

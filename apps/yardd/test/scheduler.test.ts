@@ -135,7 +135,7 @@ describe("SchedulerWorker", () => {
         if (calls === 1) throw new Error("db down");
         return null;
       },
-      finish: async () => {},
+      finish: async () => true,
     };
     const errors: string[] = [];
     const worker = new SchedulerWorker(flaky, async () => {}, {
@@ -210,6 +210,43 @@ describe("SchedulerWorker with a store", () => {
     await waitFor(() => seen.length === 2);
     await worker.stop();
     expect(errors).toEqual(["handler failed", "finish failed"]);
+  });
+});
+
+describe("finish only ends a running task", () => {
+  it("does not overwrite a task cancelled mid-turn", async () => {
+    const store = new MemoryStore();
+    const scheduler = new StoreScheduler(store);
+    await scheduler.enqueue(newTask("cancel-me"));
+    let handled = false;
+    const worker = new SchedulerWorker(
+      scheduler,
+      async (task) => {
+        // Someone cancels the task while its turn runs, then the turn fails.
+        await store.updateTaskStatus(task.id, "cancelled");
+        handled = true;
+        throw new Error("turn failed after cancel");
+      },
+      { idleMs: 5, onError: () => {} },
+    );
+    worker.start();
+    await waitFor(() => handled);
+    await worker.stop();
+    expect((await store.getTask(taskId("cancel-me")))?.status).toBe("cancelled");
+  });
+
+  it("returns true for a running task and false otherwise", async () => {
+    const store = new MemoryStore();
+    const scheduler = new StoreScheduler(store);
+    await scheduler.enqueue(newTask("r"));
+    await scheduler.enqueue(newTask("q"));
+    await scheduler.claimNext();
+    expect(await scheduler.finish(taskId("q"), "succeeded")).toBe(false);
+    expect(await scheduler.finish(taskId("r"), "succeeded")).toBe(true);
+    expect(await scheduler.finish(taskId("r"), "failed")).toBe(false);
+    expect(await scheduler.finish(taskId("missing"), "failed")).toBe(false);
+    expect((await store.getTask(taskId("r")))?.status).toBe("succeeded");
+    expect((await store.getTask(taskId("q")))?.status).toBe("queued");
   });
 });
 

@@ -3,6 +3,7 @@ import {
   type BusFilter,
   type BusSubscription,
   type Evidence,
+  type FinishedTaskStatus,
   type NewTask,
   type Note,
   NotImplementedError,
@@ -61,6 +62,13 @@ export class MemoryStore implements Store {
       return running;
     }
     return null;
+  }
+
+  async finishRunningTask(id: TaskId, status: FinishedTaskStatus): Promise<boolean> {
+    const task = this.tasks.get(id);
+    if (task?.status !== "running") return false;
+    this.tasks.set(id, { ...task, status });
+    return true;
   }
 
   async listChildTasks(parentId: TaskId): Promise<Task[]> {

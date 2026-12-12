@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { claimNextTaskQuery, PgStore } from "../src/index.js";
+import { claimNextTaskQuery, DEFAULT_CONNECTION_TIMEOUT_MS, PgStore } from "../src/index.js";
 
 describe("claimNextTask SQL (B-10)", () => {
   // The pool is lazy; compiling never opens a connection.
@@ -14,5 +14,26 @@ describe("claimNextTask SQL (B-10)", () => {
     );
     expect(sql).toMatch(/returning "id", .*"status"/);
     expect(parameters).toEqual(["running", "queued", 1]);
+  });
+});
+
+describe("store-owned pool connect timeout", () => {
+  it("defaults to 5 seconds", () => {
+    expect(DEFAULT_CONNECTION_TIMEOUT_MS).toBe(5_000);
+  });
+
+  it("gives up on an unanswering host instead of hanging", async () => {
+    // 10.255.255.1 is a non-routable address: the SYN gets no answer.
+    const store = new PgStore("postgres://nobody@10.255.255.1:5432/none", {
+      connectionTimeoutMillis: 200,
+      onPoolError: () => {},
+    });
+    const started = Date.now();
+    try {
+      await expect(store.checkSchema()).rejects.toThrow();
+      expect(Date.now() - started).toBeLessThan(3_000);
+    } finally {
+      await store.close();
+    }
   });
 });

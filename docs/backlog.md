@@ -273,7 +273,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 **Goal.** B-10 flips a claimed task to `running`. If the yardd process dies mid-turn, that row stays `running` forever and nothing picks it up again. Give each claim a lease so a lapsed claim goes back to the queue.
 
-**Proposal.** Migration `0002_task_lease` adds `claimed_by text NULL` and `lease_until timestamptz NULL` to `task`, plus an index on `(status, lease_until)`. `claimNextTask` sets both (lease default 5 minutes). The running worker extends `lease_until` while the turn runs (a heartbeat). A sweep, or the claim statement itself, also takes `running` rows whose `lease_until` has passed, and bumps an attempt count so a task that keeps crashing ends `failed` instead of looping. Both columns are nullable, so existing rows and `claimNext()` callers do not change.
+**Proposal.** Migration `0002_task_lease` adds three columns to `task`: `claimed_by text NULL`, `lease_until timestamptz NULL`, and `attempts integer NOT NULL DEFAULT 0`, plus an index on `(status, lease_until)`. `claimNextTask` sets `claimed_by` and `lease_until` (lease default 5 minutes) and increments `attempts`. The running worker extends `lease_until` while the turn runs (a heartbeat), and `finishRunningTask` also checks `claimed_by`, so a worker whose lease was taken over cannot finish the task. A sweep, or the claim statement itself, also takes `running` rows whose `lease_until` has passed; when `attempts` has reached the limit the task becomes `failed` instead of being claimed again. The new columns are nullable or defaulted, so existing rows and `claimNext()` callers do not change.
 
 **Alternatives with no migration** (raised in B-10 review, for the owner to weigh against the columns above):
 
