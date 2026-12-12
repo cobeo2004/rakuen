@@ -1,9 +1,18 @@
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveTree, useTree } from "../data/DashboardData";
 import { isOwnerOrAdmin, statusTone, treeSummary } from "../data/status";
 import { buildTree, flattenTree, parentIndex, type TreeRow } from "../data/tree";
+import {
+  expandAll,
+  nextRowAnchor,
+  type RowAnchor,
+  rowAnchorId,
+  showAnchoredRow,
+} from "../data/treeAnchor";
 import type { HarnessId, TreeEvent } from "../data/types";
 import { formatTokens, formatUsd, sumUsage } from "../data/usage";
+import { reachedByHistoryStep } from "../router/historySteps";
 import { Link, navigate, setQuery, useLocationState } from "../router/Router";
 import { AppShell } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
@@ -51,23 +60,37 @@ function Guides({ row }: { row: TreeRow }) {
   );
 }
 
-function TreeTable({
+export function TreeTable({
   rows,
   org,
   project,
   onToggle,
-  selectedId,
+  anchor,
   captainMessage,
 }: {
   rows: TreeRow[];
   org: string;
   project: string;
   onToggle: (id: string, open?: boolean) => void;
-  selectedId: string | null;
+  anchor: RowAnchor | null;
   captainMessage: string | null;
 }) {
   const [focusIndex, setFocusIndex] = useState(0);
   const refs = useRef<(HTMLTableRowElement | null)[]>([]);
+  const shownFor = useRef<string | null>(null);
+  const selectedId = anchor?.taskId ?? null;
+  // Show the anchored row once per navigation (handoff §3b): it becomes the
+  // roving tabindex row, scrolls clear of the header, and takes focus. Its
+  // ancestors were opened in the same render, so the row is in `rows` here.
+  useEffect(() => {
+    if (!anchor?.move || anchor.taskId === null || shownFor.current === anchor.navKey) return;
+    const index = rows.findIndex((row) => row.task.id === anchor.taskId);
+    const node = refs.current[index];
+    if (index < 0 || !node) return;
+    shownFor.current = anchor.navKey;
+    setFocusIndex(index);
+    showAnchoredRow(node);
+  }, [anchor, rows]);
   const focusRow = (index: number) => {
     const clamped = Math.max(0, Math.min(rows.length - 1, index));
     setFocusIndex(clamped);
@@ -111,6 +134,7 @@ function TreeTable({
             return (
               <tr
                 key={row.task.id}
+                id={rowAnchorId(row.task.id)}
                 ref={(node) => {
                   refs.current[index] = node;
                 }}
@@ -330,20 +354,38 @@ export function TreeScreen({
   view: "tree" | "timeline";
 }) {
   const { search, hash } = useLocationState();
+  const entryKey = useRouterState({
+    select: ({ location }) => location.state.__TSR_key ?? location.state.key ?? "",
+  });
+  const href = useRouterState({ select: ({ location }) => location.href });
+  const navKey = `${entryKey} ${href}`;
   const principal = principalFrom(search);
   const tree = useTree(project, treeKey);
   const live = useLiveTree(tree.data, true);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [anchor, setAnchor] = useState<RowAnchor | null>(null);
   const initialSeqs = useMemo(
     () => new Set((tree.data?.events ?? []).map((event) => event.seq)),
     [tree.data],
   );
 
-  if (tree.isSuccess && tree.data === null) return <NotFoundScreen path={`trees/${treeKey}`} />;
   const snapshot = tree.data ?? null;
   const tasks = live?.tasks ?? snapshot?.tasks ?? [];
   const rootId = snapshot?.rootId ?? "";
-  const rows = flattenTree(buildTree(tasks, rootId), collapsed);
+  const treeRoot = useMemo(() => buildTree(tasks, rootId), [tasks, rootId]);
+  // The `#task-<id>` anchor (handoff §3b), worked out once per navigation
+  // when the tree has loaded: open the row's ancestors and select it.
+  useEffect(() => {
+    if (!snapshot) return;
+    const fromHistory = reachedByHistoryStep(entryKey);
+    const next = nextRowAnchor(anchor, { navKey, hash, root: treeRoot, fromHistory });
+    if (next === anchor || !next) return;
+    setCollapsed((current) => expandAll(current, next.expand));
+    setAnchor(next);
+  }, [anchor, navKey, entryKey, hash, treeRoot, snapshot]);
+
+  if (tree.isSuccess && tree.data === null) return <NotFoundScreen path={`trees/${treeKey}`} />;
+  const rows = flattenTree(treeRoot, collapsed);
   const summary = treeSummary(tasks);
   const runningNow = tasks.filter((task) => statusTone(task) === "running").length;
   const spend = sumUsage(tasks.map((task) => task.usage));
@@ -486,7 +528,7 @@ export function TreeScreen({
                 org={org}
                 project={project}
                 onToggle={toggle}
-                selectedId={hash ? hash.slice(1) : null}
+                anchor={anchor}
                 captainMessage={snapshot.captainMessage}
               />
             )}
