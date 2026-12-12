@@ -293,3 +293,23 @@ export function RecordingBanner({
     </div>
   );
 }
+
+/**
+ * Where the recording controls and the paused / pending row go at a viewport
+ * width (handoff, Workspace header). Below 1024 the row is its own full-width
+ * line in the page, never inside the phone's overflow sheet or the header.
+ */
+export function recordingSlots(width: number): {
+  /** Controls in the phone top bar's overflow sheet (never with the row). */
+  sheet: boolean;
+  /** Controls in the workspace header. */
+  header: boolean;
+  /** The header's controls also show the paused / pending row (desktop). */
+  headerBanners: boolean;
+  /** The row as its own line under the header. */
+  pageRow: boolean;
+} {
+  if (width < 768) return { sheet: true, header: false, headerBanners: false, pageRow: true };
+  if (width < 1024) return { sheet: false, header: true, headerBanners: false, pageRow: true };
+  return { sheet: false, header: true, headerBanners: true, pageRow: false };
+}

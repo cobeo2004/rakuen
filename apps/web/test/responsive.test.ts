@@ -18,6 +18,7 @@ import { eventCap, keyboardOpen, scrollTargetFor, viewportFor } from "../src/ui/
 import {
   RecordingBanner,
   recordingChip,
+  recordingSlots,
   recordingState,
 } from "../src/workspace/RecordingControls.tsx";
 
@@ -204,6 +205,30 @@ describe("recording state on phones (handoff, Workspace header)", () => {
   });
   const banner = (snap: Parameters<typeof recordingState>[0], canPause: boolean) =>
     renderToStaticMarkup(createElement(RecordingBanner, { recording: recording(snap), canPause }));
+
+  it("keeps the paused or pending row outside the phone's overflow sheet", () => {
+    // Phone: controls in the sheet without the row; the row is its own line in the page.
+    expect(recordingSlots(390)).toEqual({
+      sheet: true,
+      header: false,
+      headerBanners: false,
+      pageRow: true,
+    });
+    // Tablet: controls in the header, the row under it, never squeezed into the header.
+    expect(recordingSlots(768)).toEqual({
+      sheet: false,
+      header: true,
+      headerBanners: false,
+      pageRow: true,
+    });
+    // Desktop: as on main, the header's controls carry the row.
+    expect(recordingSlots(1024)).toEqual({
+      sheet: false,
+      header: true,
+      headerBanners: true,
+      pageRow: false,
+    });
+  });
 
   it("shows nothing on the phone's first row while recording normally", () => {
     expect(banner(base, true)).toBe("");

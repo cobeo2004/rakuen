@@ -72,6 +72,9 @@ describe("component CSS and Tailwind hide utilities (QA, B-51)", () => {
     }
   });
 
+  // Limit: this reads literal className strings and template literals only. A
+  // class name built elsewhere (a variable, a prop like OverflowMenu's
+  // className, clsx-style joins) isn't seen, so check those by hand.
   it("lets no unlayered display rule beat a hide or show utility on the same element", () => {
     // Classes whose plain, unlayered rule (outside any @media) sets display.
     const unlayered = new Set(

@@ -39,6 +39,7 @@ import {
   RecordingBanner,
   RecordingControls,
   recordingChip,
+  recordingSlots,
   recordingState,
   useRecording,
 } from "./RecordingControls";
@@ -71,6 +72,7 @@ export function Workspace({
   const breakpoint = breakpointFor(viewport);
   // Phone (handoff §3.1): no rail or bottom nav, a back-button top bar instead.
   const phone = viewport < 768;
+  const recSlots = recordingSlots(viewport);
   const back = useBackTarget();
   // The docked composer hides while the terminal's on-screen keyboard is open.
   const terminalKeyboard = useTerminalKeyboard();
@@ -424,7 +426,7 @@ export function Workspace({
                     </span>
                   </span>
                   <span className="text-body font-medium">{task?.title ?? "Task workspace"}</span>
-                  {task ? (
+                  {task && recSlots.sheet ? (
                     <RecordingControls
                       recording={recording}
                       canPause={canPauseRecording}
@@ -476,12 +478,12 @@ export function Workspace({
             </span>
           ) : null}
           <span className="grow" />
-          {task && !phone ? (
+          {task && recSlots.header ? (
             <RecordingControls
               recording={recording}
               canPause={canPauseRecording}
               canRequest={canRequestPause}
-              banners={breakpoint !== "narrow"}
+              banners={recSlots.headerBanners}
             />
           ) : (
             <span className="rec-pill">
@@ -548,7 +550,7 @@ export function Workspace({
             </>
           ) : null}
         </div>
-        {breakpoint === "narrow" && task ? (
+        {recSlots.pageRow && task ? (
           // Below 1024 a paused recording or a pending pause request is a full-width
           // row of its own, never squeezed into the header (handoff, Workspace header).
           <RecordingBanner recording={recording} canPause={canPauseRecording} />

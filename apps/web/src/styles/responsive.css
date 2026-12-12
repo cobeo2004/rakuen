@@ -52,6 +52,9 @@
 
 /* ---------- Touch sizing (§2.3): below 1024, and on any coarse pointer ---------- */
 @media (max-width: 1023px), (pointer: coarse) {
+  /* Unlayered on purpose: below 1024 (and on coarse pointers) this beats
+     Tailwind height, padding and font utilities on a .btn, unlike the layered
+     base in workspace.css. Size a touch button here, not with utilities. */
   .btn {
     position: relative;
     height: 40px;
@@ -845,6 +848,7 @@ html.sheet-open .ws-main {
   }
 }
 @media (max-width: 1023px) {
+  /* Unlayered, like the touch sizing above: it beats size utilities on these buttons. */
   .rv-actions .btn {
     flex: 1 1 0;
     min-width: 0;
