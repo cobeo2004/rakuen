@@ -172,8 +172,8 @@ function TreeTable({
                       <span className="w-4" aria-hidden="true" />
                     )}
                     <HarnessTile id={row.task.harness} />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="flex items-center gap-2">
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="flex min-w-0 items-center gap-2">
                         <Link
                           to={detailPath}
                           tabIndex={-1}
@@ -184,13 +184,16 @@ function TreeTable({
                         {row.task.roleTag ? (
                           <span className="ring-tag">{row.task.roleTag}</span>
                         ) : null}
-                      </span>
-                      <span className="truncate text-caption text-fg-tertiary">
-                        {HARNESS_LABEL[row.task.harness].full} · turn {row.task.turn}
-                        <span className="node-tokens">
-                          {" "}
-                          · {formatTokens(row.task.usage.tokens)} tokens
+                        {/* Phone only: tokens sit at the end of the title line (§4 c). */}
+                        <span
+                          className="node-tokens ml-auto shrink-0 pl-2 text-caption text-fg-tertiary tabular-nums"
+                          title={`${formatTokens(row.task.usage.tokens)} tokens`}
+                        >
+                          {formatTokens(row.task.usage.tokens)}
                         </span>
+                      </span>
+                      <span className="truncate text-caption text-fg-tertiary max-md:hidden">
+                        {HARNESS_LABEL[row.task.harness].full} · turn {row.task.turn}
                       </span>
                       {row.task.lastError ? (
                         <span className="truncate text-caption text-status-failed">
@@ -414,7 +417,7 @@ export function TreeScreen({
             </p>
             <h1 className="text-h1">{snapshot?.title ?? "Loading tree"}</h1>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="tree-actions flex flex-wrap items-center gap-2">
             <Segmented
               legend="Tree view"
               value={view}

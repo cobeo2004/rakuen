@@ -120,30 +120,50 @@ function MoreSheet({
   const current = orgs.find((item) => item.slug === org) ?? orgs[0];
   const base = `/o/${org}/p/${project}`;
   const key = navKeyFor(route);
+  const [orgsOpen, setOrgsOpen] = useState(false);
+  const treesRunning = overview.data?.stats.runningTrees;
   const go = (to: string) => {
     onClose();
     navigate(to);
   };
   return (
     <Sheet open={open} onClose={onClose} label="More">
-      <p className="sheet-label">Organisation</p>
-      {orgs.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          className="sheet-row"
-          aria-current={item.slug === current?.slug ? "true" : undefined}
-          onClick={() => go(`/o/${item.slug}`)}
-        >
-          <span className="org-tile sm">{item.initials}</span>
-          <span className="flex-1 truncate">{item.name}</span>
-          <span className="text-caption text-fg-tertiary">{item.role}</span>
-          {item.slug === current?.slug ? (
-            <Icon name="check" className="icon icon-sm text-accent-text" />
-          ) : null}
-        </button>
-      ))}
-      <p className="sheet-label">Go to</p>
+      {/* The current org as one row; tapping it lists the others (mockup: more-sheet). */}
+      <button
+        type="button"
+        className="sheet-row sheet-org"
+        aria-expanded={orgsOpen}
+        onClick={() => setOrgsOpen((value) => !value)}
+      >
+        <span className="org-tile sm">{current?.initials ?? "?"}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate font-medium">{current?.name ?? org}</span>
+          <span className="truncate text-caption text-fg-tertiary">
+            {fixtures ? "Example org · " : ""}
+            {current?.role ?? ""}
+          </span>
+        </span>
+        <Icon
+          name="chevron"
+          className={`icon icon-sm transition-transform duration-fast ${orgsOpen ? "rotate-90" : ""}`}
+        />
+      </button>
+      {orgsOpen
+        ? orgs
+            .filter((item) => item.slug !== current?.slug)
+            .map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="sheet-row"
+                onClick={() => go(`/o/${item.slug}`)}
+              >
+                <span className="org-tile sm">{item.initials}</span>
+                <span className="flex-1 truncate">{item.name}</span>
+                <span className="text-caption text-fg-tertiary">{item.role}</span>
+              </button>
+            ))
+        : null}
       <button
         type="button"
         className="sheet-row"
@@ -151,7 +171,10 @@ function MoreSheet({
         onClick={() => go(`${base}/trees/${latestTree}`)}
       >
         <Icon name="tree" />
-        Task trees
+        <span className="flex-1">Task trees</span>
+        {treesRunning ? (
+          <span className="text-caption text-fg-tertiary tabular-nums">{treesRunning}</span>
+        ) : null}
       </button>
       <button
         type="button"

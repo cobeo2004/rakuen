@@ -557,7 +557,10 @@
   font: var(--text-body);
   font-weight: 500;
 }
+/* "block" is also a Tailwind utility (display: block), which now beats the
+   layered .btn base, so the wide button keeps its flex layout here. */
 .btn.block {
+  display: flex;
   width: 100%;
 }
 .btn.primary:disabled {

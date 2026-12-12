@@ -167,19 +167,25 @@ function Detail({
         ) : (
           <Avatar name={item.author} />
         )}
-        <b className="text-body-sm">{item.author}</b>
-        <span className="truncate text-caption text-fg-tertiary">
-          {item.source} · {item.age}
+        {/* Below 1024 the name and meta stack, so neither wraps beside the badge. */}
+        <span className="flex min-w-0 items-center gap-2 max-lg:flex-col max-lg:items-start max-lg:gap-0">
+          <b className="truncate text-body-sm max-lg:max-w-full">{item.author}</b>
+          <span className="truncate text-caption text-fg-tertiary max-lg:max-w-full">
+            {item.source} · {item.age}
+          </span>
         </span>
         <span className="grow" />
-        <MemoryStatusBadge status="review" />
+        <span className="shrink-0 whitespace-nowrap">
+          <MemoryStatusBadge status="review" />
+        </span>
       </header>
       <div className="flex flex-col gap-4 p-4">
-        <ul className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+        {/* Below 1024 each trigger's reason goes under its chip (§4 f). */}
+        <ul className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-2 max-lg:flex max-lg:flex-col max-lg:items-start max-lg:gap-1">
           {item.triggers.map((trigger) => (
             <li key={trigger.label} className="contents">
               <TriggerChip label={trigger.label} />
-              <span className="text-body-sm text-fg-secondary">{trigger.reason}</span>
+              <span className="text-body-sm text-fg-secondary max-lg:mb-2">{trigger.reason}</span>
             </li>
           ))}
         </ul>
@@ -200,7 +206,7 @@ function Detail({
                 <span className="flex-1">{item.body}</span>
                 <span className="text-caption text-fg-tertiary">proposed</span>
               </p>
-              <fieldset className="flex flex-wrap items-center gap-4 border-t border-border-subtle px-3 py-2 text-body-sm">
+              <fieldset className="rv-choices flex flex-wrap items-center gap-4 border-t border-border-subtle px-3 py-2 text-body-sm">
                 <legend className="sr-only">If approved</legend>
                 <span className="text-fg-secondary">If approved:</span>
                 <label className="flex items-center gap-1-5">
@@ -284,15 +290,16 @@ function Detail({
         <button type="button" className="btn sm max-lg:hidden" onClick={onApprove}>
           Edit and approve
         </button>
-        <button type="button" className="btn sm primary" onClick={onApprove}>
-          <Icon name="check" className="icon icon-sm" />
-          Approve
-        </button>
+        {/* Below 1024: Reject…, the overflow, then Approve, as one full-width bar. */}
         <OverflowMenu
           label="More note actions"
           className="lg:hidden"
           actions={[{ id: "edit-approve", label: "Edit and approve", onSelect: onApprove }]}
         />
+        <button type="button" className="btn sm primary" onClick={onApprove}>
+          <Icon name="check" className="icon icon-sm" />
+          Approve
+        </button>
       </footer>
       {rejecting ? (
         <RejectPopover
@@ -431,38 +438,41 @@ export function ReviewScreen({
         { label: "Acme Labs", to: `/o/${org}` },
         { label: project, to: base },
         { label: "Memory", to: `${base}/memory` },
-        { label: "Review" },
+        // On a phone the held note is its own page, titled for the top bar (§4 f).
+        { label: phoneDetail ? "Review a note" : "Review" },
       ]}
     >
       <div className="flex flex-col gap-4">
-        <PageHeader
-          title="Memory review"
-          sub="Notes the review check held back. Everything else members save goes live automatically. Owners and admins only."
-          actions={
-            <Link to={settingsHref} className="btn">
-              <Icon name="gear" className="icon icon-sm" />
-              Review check settings
-            </Link>
-          }
-        />
-        <div
-          className={`flex flex-wrap items-center rounded-lg border border-border-subtle bg-bg-surface pr-4 ${phoneDetail ? "hidden" : ""}`}
-        >
-          <MemoryTabs
-            value="review"
-            counts={{ ...counts, review: items.length }}
-            admin
-            base={base}
+        {phoneDetail ? null : (
+          <PageHeader
+            title="Memory review"
+            sub="Notes the review check held back. Everything else members save goes live automatically. Owners and admins only."
+            actions={
+              <Link to={settingsHref} className="btn">
+                <Icon name="gear" className="icon icon-sm" />
+                Review check settings
+              </Link>
+            }
           />
-          <span className="grow" />
-          <span className="text-caption text-fg-tertiary max-md:px-4 max-md:pb-2">
-            {review.data
-              ? items.length > 0
-                ? `Oldest waiting: ${review.data.oldest} · median decision ${review.data.median}`
-                : `Last decision ${review.data.lastDecision}`
-              : ""}
-          </span>
-        </div>
+        )}
+        {phoneDetail ? null : (
+          <div className="flex flex-wrap items-center rounded-lg border border-border-subtle bg-bg-surface pr-4">
+            <MemoryTabs
+              value="review"
+              counts={{ ...counts, review: items.length }}
+              admin
+              base={base}
+            />
+            <span className="grow" />
+            <span className="text-caption text-fg-tertiary max-md:px-4 max-md:pb-2">
+              {review.data
+                ? items.length > 0
+                  ? `Oldest waiting: ${review.data.oldest} · median decision ${review.data.median}`
+                  : `Last decision ${review.data.lastDecision}`
+                : ""}
+            </span>
+          </div>
+        )}
         {review.isError ? (
           <Banner onRetry={() => void review.refetch()}>Couldn't load the review queue.</Banner>
         ) : null}
@@ -564,18 +574,36 @@ export function ReviewScreen({
                         ) : (
                           <Avatar name={item.author} size={20} />
                         )}
-                        <b className="text-body-sm font-medium">{item.author}</b>
-                        <span className="truncate text-caption text-fg-tertiary">
-                          {item.source}
+                        {/* Below 1024 the source goes under the name, so neither wraps (§4 f). */}
+                        <span className="flex min-w-0 flex-1 items-center gap-2 max-lg:flex-col max-lg:items-start max-lg:gap-0">
+                          <b className="max-w-full truncate text-body-sm font-medium">
+                            {item.author}
+                          </b>
+                          <span className="max-w-full truncate text-caption text-fg-tertiary">
+                            {item.source}
+                          </span>
                         </span>
-                        <span className="grow" />
-                        <span className="text-caption text-fg-tertiary">{item.age}</span>
+                        <span className="shrink-0 self-start whitespace-nowrap text-caption text-fg-tertiary">
+                          {item.age}
+                        </span>
                       </span>
                       <span className="rv-note text-body-sm">{item.body}</span>
-                      <span className="flex flex-wrap gap-1-5">
+                      <span className="rv-chips flex flex-wrap gap-1-5">
                         {item.triggers.map((trigger) => (
                           <TriggerChip key={trigger.label} label={trigger.label} />
                         ))}
+                        {/* Below 1024 a row shows two chips and a count of the rest (§4 f). */}
+                        {item.triggers.length > 2 ? (
+                          <span
+                            className="chip-more"
+                            title={item.triggers
+                              .slice(2)
+                              .map((trigger) => trigger.label)
+                              .join(", ")}
+                          >
+                            +{item.triggers.length - 2}
+                          </span>
+                        ) : null}
                       </span>
                     </button>
                   </li>

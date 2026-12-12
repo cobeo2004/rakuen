@@ -119,6 +119,33 @@ export function scrollTargetFor(
 }
 
 /**
+ * Where a sideways row should scroll so the active item shows whole and the
+ * row's left edge starts on a whole label, never half of one (QA: "s 141").
+ * `extra` is how much end space the row needs to reach that point, for an
+ * item near the end. Pure, so the rule is testable without a browser.
+ */
+export function alignedScrollTarget(
+  row: { clientWidth: number; maxScroll: number; padding: number; fade: number },
+  items: readonly { left: number; width: number }[],
+  activeIndex: number,
+): { left: number; extra: number } | null {
+  const active = items[activeIndex];
+  if (!active) return null;
+  const fade = activeIndex === items.length - 1 ? 0 : row.fade;
+  let best: number | null = null;
+  let smallest: number | null = null;
+  for (let index = 0; index <= activeIndex; index += 1) {
+    const left = Math.max(0, (items[index]?.left ?? 0) - row.padding);
+    if (active.left + active.width > left + row.clientWidth - fade) continue;
+    if (smallest === null) smallest = left;
+    if (left <= row.maxScroll + 0.5) best = left;
+  }
+  if (best !== null) return { left: best, extra: 0 };
+  if (smallest !== null) return { left: smallest, extra: Math.ceil(smallest - row.maxScroll) };
+  return { left: Math.max(0, active.left - row.padding), extra: 0 };
+}
+
+/**
  * A sideways scrolling row (tabs, filter chips, the extra-keys row): never
  * wraps or clips. Sets `data-more` while items are hidden past the right edge
  * and `data-scrolled` once it has moved from its start, so CSS can fade each
@@ -152,12 +179,40 @@ export function useScrollRow(activeKey?: string | null): RefCallback<HTMLElement
     if (!node) return;
     const item = node.querySelector<HTMLElement>(ACTIVE);
     if (!item) return;
-    const padding = Number.parseFloat(getComputedStyle(node).scrollPaddingInlineStart) || 0;
+    node.style.paddingInlineEnd = "";
+    const style = getComputedStyle(node);
+    const padding = Number.parseFloat(style.scrollPaddingInlineStart) || 0;
+    const box = (element: HTMLElement) => ({
+      left: element.offsetLeft - node.offsetLeft,
+      width: element.offsetWidth,
+    });
     const target = scrollTargetFor(
       { scrollLeft: node.scrollLeft, clientWidth: node.clientWidth, padding, fade: 24 },
-      { left: item.offsetLeft - node.offsetLeft, width: item.offsetWidth },
+      box(item),
     );
-    if (target !== null) node.scrollLeft = target;
+    if (target === null) return;
+    const children = Array.from(node.children).filter(
+      (child): child is HTMLElement => child instanceof HTMLElement && child.offsetWidth > 0,
+    );
+    const aligned = alignedScrollTarget(
+      {
+        clientWidth: node.clientWidth,
+        maxScroll: node.scrollWidth - node.clientWidth,
+        padding,
+        fade: 24,
+      },
+      children.map(box),
+      children.indexOf(item),
+    );
+    if (!aligned) {
+      node.scrollLeft = target;
+      return;
+    }
+    if (aligned.extra > 0) {
+      const end = Number.parseFloat(style.paddingInlineEnd) || 0;
+      node.style.paddingInlineEnd = `${end + aligned.extra}px`;
+    }
+    node.scrollLeft = aligned.left;
   }, [node, activeKey]);
   return ref;
 }

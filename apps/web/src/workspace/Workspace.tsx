@@ -461,11 +461,6 @@ export function Workspace({
             8787.
           </p>
         ) : null}
-        {phone && task ? (
-          // Phone: the header lives in the overflow sheet, so a paused recording or a
-          // pending pause request is the workspace's first row (handoff, Workspace header).
-          <RecordingBanner recording={recording} canPause={canPauseRecording} />
-        ) : null}
         <div className="ws-head">
           {task ? <HarnessMark id={task.harness} theme={theme} /> : null}
           {task ? (
@@ -486,6 +481,7 @@ export function Workspace({
               recording={recording}
               canPause={canPauseRecording}
               canRequest={canRequestPause}
+              banners={breakpoint !== "narrow"}
             />
           ) : (
             <span className="rec-pill">
@@ -552,6 +548,11 @@ export function Workspace({
             </>
           ) : null}
         </div>
+        {breakpoint === "narrow" && task ? (
+          // Below 1024 a paused recording or a pending pause request is a full-width
+          // row of its own, never squeezed into the header (handoff, Workspace header).
+          <RecordingBanner recording={recording} canPause={canPauseRecording} />
+        ) : null}
         {notice ? (
           <p className="notice" role="status">
             {notice}

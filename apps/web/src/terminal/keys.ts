@@ -106,3 +106,15 @@ export function pinchFontSize(startSize: number, scale: number): number {
   const next = Math.round(startSize * (Number.isFinite(scale) && scale > 0 ? scale : 1));
   return Math.min(PINCH_MAX_FONT, Math.max(PINCH_MIN_FONT, next));
 }
+
+/**
+ * Whether xterm's fit can measure this host now: it must be in the page and
+ * laid out with a size (not inside a hidden tab or a collapsed pane).
+ */
+export function canFit(host: {
+  isConnected: boolean;
+  clientWidth: number;
+  clientHeight: number;
+}): boolean {
+  return host.isConnected && host.clientWidth > 0 && host.clientHeight > 0;
+}

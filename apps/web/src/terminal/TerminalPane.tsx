@@ -5,6 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import {
   afterKey,
   applyMods,
+  canFit,
   type ExtraKey,
   isTypedKey,
   KEY_ROW,
@@ -71,10 +72,22 @@ export function TerminalPane({
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host);
-    fit.fit();
+    let stopped = false;
+    // xterm's fit reads the renderer's cell size, which isn't there while the
+    // pane is hidden (a phone tab, a collapsed pane) or after dispose; it then
+    // throws "reading 'dimensions'" (QA, 390 and 768). Skip until it can measure.
+    const safeFit = (): boolean => {
+      if (stopped || !canFit(host)) return false;
+      try {
+        fit.fit();
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    safeFit();
     let socket: WebSocket | null = null;
     let attempt = 0;
-    let stopped = false;
     let timer = 0;
     let sawExit = false;
     const writable = { current: false };
@@ -151,7 +164,7 @@ export function TerminalPane({
       input(data);
     });
     const refit = () => {
-      fit.fit();
+      if (!safeFit()) return;
       setSize({ cols: term.cols, rows: term.rows });
       send({ type: "resize", cols: term.cols, rows: term.rows });
     };
@@ -218,12 +231,12 @@ export function TerminalPane({
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border-subtle bg-bg-surface">
       <header className="flex h-10 shrink-0 items-center gap-3 border-b border-border-subtle px-3">
-        <span className="text-body-sm text-fg-primary">Terminal</span>
-        <span className="font-mono text-fg-tertiary">
+        <span className="shrink-0 text-body-sm text-fg-primary">Terminal</span>
+        <span className="min-w-0 truncate font-mono text-fg-tertiary">
           {workspaceLabel} · {size.cols}×{size.rows}
         </span>
         <span
-          className="ml-auto rounded-sm px-2 py-0-5 text-micro"
+          className="ml-auto shrink-0 whitespace-nowrap rounded-sm px-2 py-0-5 text-micro"
           style={{
             color: readWrite ? "var(--status-succeeded)" : "var(--fg-secondary)",
             background: readWrite
