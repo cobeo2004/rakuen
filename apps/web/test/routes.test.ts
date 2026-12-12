@@ -514,6 +514,13 @@ describe("scrolling on back and forward", () => {
     vi.unstubAllGlobals();
   });
 
+  it("removes exactly TanStack's one scroll listener, without a warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await open("/o/acme-labs");
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it("is left to the browser, as before: rendering a location scrolls nothing", async () => {
     const { router } = await open("/o/acme-labs/settings");
     const scrollTo = vi.fn();

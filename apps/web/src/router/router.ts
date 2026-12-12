@@ -40,12 +40,23 @@ export function createAppRouter(
  * `scrollRestoration: false`; on every history step it scrolls to the
  * location's hash or to the top, which moves the page where the old router
  * did not (QA: forward into `/o/acme-labs#needs-you`). It is the router's only
- * `onRendered` listener at this point, so remove it. `router.test.ts` checks
- * that rendering a location no longer scrolls.
+ * `onRendered` listener at this point, so remove it. `test/routes.test.ts`
+ * checks that rendering a location no longer scrolls. Re-check this on every
+ * TanStack upgrade (ADR 0009); in dev it warns when it did not remove exactly
+ * one listener.
  */
 function keepScrollAsBefore(router: { subscribers: Set<{ eventType: string }> }): void {
+  let removed = 0;
   for (const listener of router.subscribers) {
-    if (listener.eventType === "onRendered") router.subscribers.delete(listener);
+    if (listener.eventType === "onRendered") {
+      router.subscribers.delete(listener);
+      removed += 1;
+    }
+  }
+  if (import.meta.env.DEV && removed !== 1) {
+    console.warn(
+      `keepScrollAsBefore removed ${removed} onRendered listeners, expected 1: TanStack's scroll handling may have changed (ADR 0009).`,
+    );
   }
 }
 
