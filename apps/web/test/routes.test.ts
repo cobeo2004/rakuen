@@ -1,7 +1,13 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { describeMatches, type ParentLookup, parentPath } from "../src/router/describe.ts";
-import { setQuery } from "../src/router/Router.tsx";
+import {
+  currentLocation,
+  goBack,
+  sameSearchExcept,
+  setQueries,
+  setQuery,
+} from "../src/router/Router.tsx";
 import { createAppRouter } from "../src/router/router.ts";
 import {
   legacyPaneOf,
@@ -452,6 +458,28 @@ describe("sticky switches", () => {
     setQuery("tab", "files");
     await router.latestLoadPromise;
     expect(router.state.location.href).toBe("/tasks/a%2Fb?tab=files");
+  });
+
+  it("setQueries can push, so Back closes an evidence item (B-52, phone)", async () => {
+    const { router } = await open(`/o/${O}/evidence?kind=screenshot&role=member`);
+    const from = currentLocation();
+    setQueries({ item: "shot_32" }, { push: true });
+    await router.latestLoadPromise;
+    expect(router.state.location.searchStr).toBe("?kind=screenshot&role=member&item=shot_32");
+    // Moving to another item replaces that entry, it doesn't add one.
+    setQuery("item", "shot_31");
+    await router.latestLoadPromise;
+    expect(sameSearchExcept(from.search, currentLocation().search, "item")).toBe(true);
+    // The history steps back; the router itself follows once React mounts it.
+    goBack();
+    expect(router.history.location.search).toBe("?kind=screenshot&role=member");
+  });
+
+  it("compare search strings without one key", () => {
+    expect(sameSearchExcept("?a=1&b=2", "?b=2&a=1&item=x", "item")).toBe(true);
+    expect(sameSearchExcept("a=1", "?a=1", "item")).toBe(true);
+    expect(sameSearchExcept("?a=1&item=y", "?a=2&item=y", "item")).toBe(false);
+    expect(sameSearchExcept("", "?q=bar", "item")).toBe(false);
   });
 
   it("read the dev principal, theme, picker and fixture state", () => {

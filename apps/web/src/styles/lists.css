@@ -311,6 +311,7 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tl-cap.err {
   color: var(--status-failed);
@@ -355,9 +356,18 @@
 }
 
 /* h · Evidence. */
+.ev-scope-lg {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ev-scope-sm {
+  display: none;
+}
 .ev-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--space-5);
   flex: 1;
   min-height: 0;
@@ -374,6 +384,7 @@
   font: var(--text-body-sm);
 }
 .ev-grp-h .num {
+  flex: none;
   font: var(--text-mono-sm);
   color: var(--fg-secondary);
 }
@@ -565,10 +576,10 @@
   font: var(--text-mono-sm);
   color: var(--fg-tertiary);
 }
+/* In the flow, not absolute: on a small tile the lines would run under it. */
 .ev-tile > .icon {
-  position: absolute;
-  top: var(--space-2);
-  left: var(--space-3);
+  flex: none;
+  margin-bottom: auto;
   color: var(--fg-secondary);
 }
 .ev-tile .big {
@@ -873,6 +884,13 @@
     font: var(--text-caption);
     color: var(--fg-secondary);
   }
+  .tl-card .tl-cap {
+    flex-wrap: wrap;
+    row-gap: var(--space-0-5);
+  }
+  .tl-card .tl-cap > .shrink {
+    max-width: 100%;
+  }
   .lst-filters-btn {
     display: inline-flex;
   }
@@ -888,6 +906,24 @@
   .lst-sheet .lst-filter,
   .lst-sheet .lst-filter.lg {
     width: 100%;
+  }
+  .ev-scope-lg {
+    display: none;
+  }
+  .ev-scope-sm {
+    display: contents;
+  }
+  .ev-grp-h {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+  .ev-grp-h .grow {
+    flex-basis: 100%;
+    margin-bottom: calc(-1 * var(--space-1));
+  }
+  .ev-grp-h .meta {
+    min-width: 0;
+    overflow: hidden;
   }
   .ev-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -911,7 +947,11 @@
     overflow-x: auto;
   }
 }
+/* At 1024 and up a list page fills the main area and its cards scroll inside. */
 @media (min-width: 1024px) {
+  .lst-page {
+    height: 100%;
+  }
   .lst-sheet {
     display: contents;
   }

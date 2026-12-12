@@ -79,8 +79,15 @@ export function setQuery(key: string, value: string | null): void {
   setQueries({ [key]: value });
 }
 
-/** `setQuery` for several keys in one history entry (a list's "Clear filters"). */
-export function setQueries(patch: Record<string, string | null>): void {
+/**
+ * `setQuery` for several keys in one history entry (a list's "Clear filters").
+ * It replaces the current entry unless `push` is set: opening a view that Back
+ * should close again (Evidence's item detail on a phone) pushes one.
+ */
+export function setQueries(
+  patch: Record<string, string | null>,
+  options: { push?: boolean } = {},
+): void {
   const router = getAppRouter();
   const { href, searchStr } = router.latestLocation;
   const current = router.options.parseSearch(searchStr);
@@ -92,9 +99,38 @@ export function setQueries(patch: Record<string, string | null>): void {
     // The path as it stands in the URL (still encoded), like an href.
     to: href.split(/[?#]/, 1)[0] ?? "/",
     search: next,
-    replace: true,
+    replace: !options.push,
     resetScroll: false,
   } as Parameters<typeof router.navigate>[0]);
+}
+
+/** The current location as the router sees it (path and search string). */
+export function currentLocation(): { pathname: string; search: string } {
+  const { pathname, searchStr } = getAppRouter().latestLocation;
+  return { pathname, search: searchStr };
+}
+
+/** One step back in the browser's history, as the Back button would. */
+export function goBack(): void {
+  getAppRouter().history.back();
+}
+
+/**
+ * Whether two search strings name the same filters once `key` is dropped from
+ * both. Order doesn't matter. Evidence uses it to tell whether closing an item
+ * can step Back to the gallery it was opened from, or must replace the entry
+ * because the filters changed since.
+ */
+export function sameSearchExcept(a: string, b: string, key: string): boolean {
+  const norm = (search: string) => {
+    const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+    params.delete(key);
+    return [...params.entries()]
+      .map(([name, value]) => `${name}=${value}`)
+      .sort()
+      .join("&");
+  };
+  return norm(a) === norm(b);
 }
 
 type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & { to: string };

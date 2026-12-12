@@ -18,7 +18,15 @@ import {
   shortSha256,
 } from "../data/lists";
 import type { EvidenceGroup, EvidenceKind, EvidenceSummary, PrState } from "../data/types";
-import { Link, setQueries, setQuery, useLocationState } from "../router/Router";
+import {
+  currentLocation,
+  goBack,
+  Link,
+  sameSearchExcept,
+  setQueries,
+  setQuery,
+  useLocationState,
+} from "../router/Router";
 import { type EvidenceKindFilter, enc, listPath, type Role, type Route } from "../router/routes";
 import { AppShell, type Crumb } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
@@ -867,6 +875,33 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
   const lookup = useEvidenceItem(route.org, onPage ? null : route.item, viewer);
   const looked = lookup.data?.items[0];
   const selected = onPage ?? (lookup.data && looked ? { group: lookup.data, item: looked } : null);
+
+  // Opening an item from the gallery pushes a history entry, so the phone's
+  // Back (and the browser's) returns to the gallery (handoff §4, <1024). Moving
+  // between items replaces it. Closing steps back to that entry when nothing
+  // else in the URL changed since; otherwise it replaces, so filters picked
+  // while the item was open aren't lost.
+  const openedFrom = useRef<{ pathname: string; search: string } | null>(null);
+  useEffect(() => {
+    if (route.item === null) openedFrom.current = null;
+  }, [route.item]);
+  const openItem = (id: string) => {
+    if (route.item !== null) {
+      setQuery("item", id);
+      return;
+    }
+    openedFrom.current = currentLocation();
+    setQueries({ item: id }, { push: true });
+  };
+  const closeItem = () => {
+    const from = openedFrom.current;
+    openedFrom.current = null;
+    const now = currentLocation();
+    if (from && from.pathname === now.pathname && sameSearchExcept(from.search, now.search, "item"))
+      goBack();
+    else setQuery("item", null);
+  };
+
   const unavailable =
     route.item !== null && !onPage && lookup.isSuccess && lookup.data === null && index.isSuccess;
 
@@ -952,11 +987,7 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
         <PageHeader
           title="Evidence"
           sub="Screenshots, recordings and test logs that workers attach to prove acceptance criteria, grouped by pull request."
-          actions={
-            emptyOrg ? null : (
-              <div className="lst-sheet open-lg flex items-center gap-2">{scope}</div>
-            )
-          }
+          actions={emptyOrg ? null : <div className="ev-scope-lg">{scope}</div>}
         />
         {unavailable ? <Banner tone="info">That evidence isn't available to you.</Banner> : null}
         {emptyOrg ? (
@@ -1013,6 +1044,8 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
                   <Icon name="filter" className="icon icon-sm" />
                 </button>
                 <div className={`lst-sheet ${filterOpen ? "open" : ""}`}>
+                  {/* Below 1024 the header's scope controls move into the sheet. */}
+                  <div className="ev-scope-sm">{scope}</div>
                   <span className="lst-vr" />
                   <button
                     type="button"
@@ -1092,7 +1125,7 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
                                   ? item.id === route.item
                                   : position === 0
                               }
-                              onSelect={() => setQuery("item", item.id)}
+                              onSelect={() => openItem(item.id)}
                             />
                           ))}
                         </div>
@@ -1124,9 +1157,9 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
                   role={role}
                   userId={principal.userId}
                   userName={principal.name}
-                  onClose={() => setQuery("item", null)}
+                  onClose={closeItem}
                   onDeleted={() => {
-                    setQuery("item", null);
+                    closeItem();
                     toast("Evidence deleted");
                   }}
                   toast={toast}
