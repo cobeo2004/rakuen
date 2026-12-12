@@ -358,12 +358,44 @@ export function canCopyEvidenceLink(_role: Role): boolean {
   return true;
 }
 
-/** The URL if it is absolute `https:`, else null, so a link or `window.open` never runs another scheme. */
+/**
+ * The normalised URL if it is absolute `https:`, else null, so a link or `window.open` never
+ * runs another scheme. Any host passes: yardd must check that a PR URL is GitHub's.
+ */
 export function httpsUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   try {
-    return new URL(url).protocol === "https:" ? url : null;
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" ? parsed.href : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Which queries the trees screen runs. The default view (every state, last activity first)
+ * is grouped, and pages active and finished trees apart, so a long finished history never
+ * hides active rows behind a collapsed Finished group. Any other view is one list.
+ */
+export function treeListQueries(query: Omit<TreeListQuery, "cursor">): {
+  grouped: boolean;
+  main: Omit<TreeListQuery, "cursor">;
+  finished: Omit<TreeListQuery, "cursor"> | null;
+} {
+  const grouped = query.status === "all" && query.sort === "activity";
+  return grouped
+    ? { grouped, main: { ...query, status: "active" }, finished: { ...query, status: "finished" } }
+    : { grouped, main: query, finished: null };
+}
+
+/** The grouped view's group sizes, from the server's totals rather than the rows loaded so far. */
+export function treeGroupTotals(
+  counts: TreeList["counts"],
+  needs: boolean,
+): { needsYou: number; inProgress: number; finished: number } {
+  return {
+    needsYou: counts.needsYou,
+    inProgress: needs ? 0 : counts.active - counts.needsYou,
+    finished: needs ? 0 : counts.finished,
+  };
 }

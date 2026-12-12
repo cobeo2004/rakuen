@@ -12,6 +12,8 @@ import {
   queryTrees,
   shortSha256,
   splitActive,
+  treeGroupTotals,
+  treeListQueries,
 } from "../src/data/lists.ts";
 import type { EvidenceQuery, TreeListQuery } from "../src/data/types.ts";
 import {
@@ -111,6 +113,31 @@ describe("trees list (B-52)", () => {
     const finished = queryTrees(many, treesQuery({ status: "finished" }), null, now);
     expect(finished.items).toHaveLength(50);
     expect(finished.nextCursor).not.toBeNull();
+  });
+
+  it("splits the default view into an active list and a finished list", () => {
+    const { cursor: _cursor, ...base } = treesQuery();
+    const plan = treeListQueries(base);
+    expect(plan.grouped).toBe(true);
+    expect(plan.main.status).toBe("active");
+    expect(plan.finished?.status).toBe("finished");
+    expect({ ...plan.main, status: "all" }).toEqual(base);
+    for (const over of [
+      { status: "finished" as const },
+      { status: "active" as const },
+      { sort: "usage" as const },
+    ]) {
+      const single = treeListQueries({ ...base, ...over });
+      expect(single.grouped, JSON.stringify(over)).toBe(false);
+      expect(single.main).toEqual({ ...base, ...over });
+      expect(single.finished).toBeNull();
+    }
+  });
+
+  it("sizes the groups from the server's totals, not the loaded rows", () => {
+    const counts = { all: 111, active: 7, finished: 104, needsYou: 2 };
+    expect(treeGroupTotals(counts, false)).toEqual({ needsYou: 2, inProgress: 5, finished: 104 });
+    expect(treeGroupTotals(counts, true)).toEqual({ needsYou: 2, inProgress: 0, finished: 0 });
   });
 
   it("is empty for the empty example org whatever the state filter", async () => {
@@ -243,6 +270,9 @@ describe("evidence actions (Simon's decisions, 12 Dec)", () => {
 describe("links", () => {
   it("only lets https URLs through", () => {
     expect(httpsUrl("https://github.com/acme/rakuen/pull/49")).toBe(
+      "https://github.com/acme/rakuen/pull/49",
+    );
+    expect(httpsUrl("HTTPS://GitHub.com/acme/rakuen/pull/49")).toBe(
       "https://github.com/acme/rakuen/pull/49",
     );
     for (const bad of [

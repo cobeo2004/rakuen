@@ -8,6 +8,8 @@ import {
   nodeSegments,
   nodeTotal,
   splitActive,
+  treeGroupTotals,
+  treeListQueries,
 } from "../data/lists";
 import { isOwnerOrAdmin } from "../data/status";
 import type { NodeBucket, PrState, TreeListItem, UsageTotal } from "../data/types";
@@ -343,10 +345,9 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
     }),
     [route, principal.userId, viewerRole],
   );
-  const grouped = route.status === "all" && route.sort === "activity";
-  // The grouped view pages active and finished trees apart, so a long finished history
-  // never hides active rows behind a collapsed Finished group.
-  const list = useTreeList(route.org, grouped ? { ...query, status: "active" } : query);
+  const plan = useMemo(() => treeListQueries(query), [query]);
+  const grouped = plan.grouped;
+  const list = useTreeList(route.org, plan.main);
   const first = list.data?.pages[0];
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
   const filtered =
@@ -377,17 +378,19 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
       ? `${summary.running} running across ${plural(summary.runningProjects, "project", "projects")} · ${summary.needsYou} ${summary.needsYou === 1 ? "needs" : "need"} you · ${summary.last30Days} in the last 30 days`
       : "Loading…";
 
-  const finishedTotal = first ? (route.needs ? 0 : first.counts.finished) : 0;
+  const totals = first
+    ? treeGroupTotals(first.counts, route.needs)
+    : { needsYou: 0, inProgress: 0, finished: 0 };
+  const finishedTotal = totals.finished;
   const finishedList = useTreeList(
     route.org,
-    { ...query, status: "finished" },
-    grouped && finishedOpen && finishedTotal > 0,
+    plan.finished ?? query,
+    plan.finished !== null && finishedOpen && finishedTotal > 0,
   );
   const finished = finishedList.data?.pages.flatMap((page) => page.items) ?? [];
   const groups = splitActive(items);
-  // Group counts come from the server's totals, not from the rows loaded so far.
-  const needsYouTotal = first ? first.counts.needsYou : 0;
-  const inProgressTotal = first ? (route.needs ? 0 : first.counts.active - needsYouTotal) : 0;
+  const needsYouTotal = totals.needsYou;
+  const inProgressTotal = totals.inProgress;
   const rendered = grouped ? items.length + (finishedOpen ? finished.length : 0) : items.length;
   const matching = first ? (grouped ? first.total + finishedTotal : first.total) : 0;
   const lastFinished = summary?.lastFinishedAt;
