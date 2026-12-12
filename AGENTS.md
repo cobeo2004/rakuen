@@ -66,8 +66,10 @@ A package with logic needs at least one test. A stub that only throws
 
 - Assert adapter capability flags against `HARNESS_CAPABILITIES` in `packages/core`.
 - Until a CLI adapter exists, `startTurn` must throw `NotImplementedError`.
-- Use `@rakuen/adapter-fake` for a scripted turn. It covers start, resume, empty
-  output, and interrupt.
+- Use `@rakuen/adapter-fake` for a scripted turn. It covers start, resume, tool
+  calls, empty output, a non-zero exit, and interrupt.
+- A working adapter registers with the conformance suite (`describeConformance` from
+  `@rakuen/adapter-conformance`). Do not copy its cases into the adapter's own tests.
 - Prefer pure checks (budget hand-down, `dedupeBySeq`) over starting Docker.
 - Do not commit real transcripts or credentials. Redact spike samples.
 

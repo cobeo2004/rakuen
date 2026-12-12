@@ -8,11 +8,25 @@ import type {
   Workspace,
 } from "@rakuen/core";
 
+export interface FakeToolCall {
+  /** Tool name as the harness reports it, for example `mcp__yard__spawn_subtasks`. */
+  name: string;
+  input?: Readonly<Record<string, unknown>>;
+  /** Content of the matching `tool.result`. */
+  result?: unknown;
+  isError?: boolean;
+}
+
 export interface FakeScript {
   /** Text emitted as `turn.delta`. Defaults to the prompt. */
   delta?: string;
-  /** Fail the turn after it has started. */
-  fail?: "empty" | "error";
+  /**
+   * Fail the turn after it has started. `exit` stands in for a CLI that exits
+   * non-zero and carries `exitCode: 1`.
+   */
+  fail?: "empty" | "error" | "exit";
+  /** Tool calls made before the reply. Each gets a `tool.call` and a matching `tool.result`. */
+  toolCalls?: readonly FakeToolCall[];
 }
 
 const capabilities: HarnessCapabilities = {
@@ -59,6 +73,23 @@ export class FakeHarness implements HarnessAdapter {
     if (this.script.fail === "empty" || this.script.fail === "error") {
       yield this.event(ws, "turn.failed", { runId, reason: this.script.fail });
       return;
+    }
+    if (this.script.fail === "exit") {
+      yield this.event(ws, "turn.failed", { runId, reason: "exit", exitCode: 1, signal: null });
+      return;
+    }
+
+    let call = 0;
+    for (const tool of this.script.toolCalls ?? []) {
+      call += 1;
+      const id = `${runId}:tool:${call}`;
+      yield this.event(ws, "tool.call", { runId, id, name: tool.name, input: tool.input ?? {} });
+      yield this.event(ws, "tool.result", {
+        runId,
+        toolUseId: id,
+        isError: tool.isError === true,
+        content: tool.result ?? null,
+      });
     }
 
     yield this.event(ws, "turn.delta", { runId, text: this.script.delta ?? req.prompt });

@@ -12,6 +12,7 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run",
+    "test:conformance": "vitest run conformance",
     "docs:check": "node scripts/check-docs.mjs",
     "db:migrate": "pnpm --filter @rakuen/store-pg migrate"
   },
