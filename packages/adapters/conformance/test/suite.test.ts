@@ -227,6 +227,120 @@ describe("runConformanceCase", () => {
     );
   });
 
+  it("fails a resume whose second spawn never tells the CLI the session id", async () => {
+    const spawns: string[][] = [];
+    const reg = registration(() => ({}), {
+      create: () => {
+        const adapter = new Scripted("scripted", ALL);
+        const startTurn = adapter.startTurn.bind(adapter);
+        adapter.startTurn = (ws, req) => {
+          spawns.push(["-p", "--", req.prompt]);
+          return startTurn(ws, req);
+        };
+        return { adapter, spawnArgs: () => spawns };
+      },
+    });
+    expect(problemsOf(await runConformanceCase(reg, "resume"))).toContain(
+      "the resumed spawn's argv does not carry the session id s-1",
+    );
+    spawns.length = 0;
+    const passing = registration(() => ({}), {
+      create: () => {
+        const adapter = new Scripted("scripted", ALL);
+        const startTurn = adapter.startTurn.bind(adapter);
+        adapter.startTurn = (ws, req) => {
+          spawns.push(req.sessionId === undefined ? ["-p"] : ["-p", "--resume", req.sessionId]);
+          return startTurn(ws, req);
+        };
+        return { adapter, spawnArgs: () => spawns };
+      },
+    });
+    expect(await runConformanceCase(passing, "resume")).toEqual({ status: "passed" });
+  });
+
+  it("fails an MCP turn whose CLI reports a requested server as not connected", async () => {
+    const reg = registration(() => ({}), {
+      create: () => {
+        const adapter = new Scripted("scripted", ALL);
+        const startTurn = adapter.startTurn.bind(adapter);
+        adapter.startTurn = async function* (ws, req) {
+          for await (const event of startTurn(ws, req)) {
+            yield event.type === "turn.started"
+              ? {
+                  ...event,
+                  payload: {
+                    ...event.payload,
+                    mcpServers: [
+                      { name: "yard", status: "connected" },
+                      { name: "docs", status: "failed" },
+                    ],
+                  },
+                }
+              : event;
+          }
+        };
+        return adapter;
+      },
+    });
+    expect(problemsOf(await runConformanceCase(reg, "mcp"))).toEqual([
+      'MCP server "docs" status is failed, expected connected',
+    ]);
+  });
+
+  it("only matches the yard server's spawn_subtasks tool", async () => {
+    const named = (name: string) =>
+      registration(() => ({
+        turn: () => [
+          ["tool.call", { id: "t1", name, input: {} }],
+          ["tool.result", { toolUseId: "t1", isError: false }],
+          ...good,
+        ],
+      }));
+    expect(await runConformanceCase(named("yard.spawn_subtasks"), "spawn-subtasks")).toEqual({
+      status: "passed",
+    });
+    for (const name of ["mcp__notyard__spawn_subtasks", "mcp__yard__spawn_subtasks_v2"]) {
+      expect(problemsOf(await runConformanceCase(named(name), "spawn-subtasks")), name).toContain(
+        "no tool.call to the yard server's spawn_subtasks tool",
+      );
+    }
+  });
+
+  it("fails and interrupts a case that runs past its deadline", async () => {
+    let interrupted: string | undefined;
+    const reg = registration(() => ({}), {
+      timeoutMs: 50,
+      create: () => {
+        const adapter = new Scripted("scripted", ALL);
+        adapter.startTurn = async function* (ws) {
+          yield {
+            seq: 1,
+            type: "turn.started",
+            ts: new Date().toISOString(),
+            taskId: ws.taskId,
+            payload: { runId: "hung-run" },
+          };
+          await new Promise(() => {});
+        };
+        adapter.interrupt = async (runId) => {
+          interrupted = runId;
+        };
+        return adapter;
+      },
+    });
+    expect(problemsOf(await runConformanceCase(reg, "start"))).toEqual([
+      "did not finish within 50 ms; interrupted hung-run",
+    ]);
+    expect(interrupted).toBe("hung-run");
+  });
+
+  it("ignores unsupported reasons for cases no capability gates", async () => {
+    const reg = registration(() => ({ noStart: true }), {
+      unsupported: { start: "not allowed" } as ConformanceRegistration["unsupported"],
+    });
+    expect((await runConformanceCase(reg, "start")).status).toBe("failed");
+  });
+
   it("fails an adapter that ignores interrupt", async () => {
     const reg = registration(() => ({ ignoreInterrupt: true }));
     expect(problemsOf(await runConformanceCase(reg, "interrupt"))).toContain(

@@ -27,8 +27,9 @@ describe("StreamJsonCliAdapter on a fixture spawner", () => {
     expect(events[0]?.payload).toMatchObject({
       sessionId: "session-generic-1",
       resumed: false,
-      mcp: [],
     });
+    // MCP names come only from what the CLI reports, never from the request.
+    expect(events[0]?.payload).not.toHaveProperty("mcp");
     expect(events.slice(1, 3).map((event) => event.payload.text)).toEqual(["hello ", "world"]);
     expect(last(events).payload).toMatchObject({ sessionId: "session-generic-1" });
 

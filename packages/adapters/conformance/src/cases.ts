@@ -31,6 +31,10 @@ export const CONFORMANCE_CASES = [
 
 export type ConformanceCase = (typeof CONFORMANCE_CASES)[number];
 
+/** Cases a capability flag can rule out. Only these can be marked `unsupported`. */
+export const CAPABILITY_GATED_CASES = ["resume", "mcp", "spawn-subtasks"] as const;
+export type CapabilityGatedCase = (typeof CAPABILITY_GATED_CASES)[number];
+
 export const CONFORMANCE_CASE_TITLES: Record<ConformanceCase, string> = {
   capabilities: "reports its capability flags",
   start: "starts a turn and completes it",
@@ -63,6 +67,16 @@ export const CONFORMANCE_PROMPTS: Record<ConformanceCase, string> = {
   interrupt: "Count slowly from one to one hundred, one number per line.",
 };
 
+/**
+ * What `create` may return when the adapter runs a process: the adapter plus
+ * the argv of each spawn so far, so the suite can check what reached the CLI
+ * (for example that a resumed turn passed the session id).
+ */
+export interface ConformanceSubject {
+  adapter: HarnessAdapter;
+  spawnArgs?: () => readonly (readonly string[])[];
+}
+
 export interface ConformanceRegistration {
   /** Label in test output, for example `claude-code (fixture streams)`. */
   name: string;
@@ -70,19 +84,27 @@ export interface ConformanceRegistration {
    * A fresh adapter for one case. A scripted adapter (the fake, or a CLI
    * adapter on fixture streams) sets up that case's output here. Called once
    * per case; multi-turn cases (resume) use the one instance for both turns.
+   * A CLI adapter returns a `ConformanceSubject` with `spawnArgs`; an
+   * in-process adapter (the fake) returns the adapter.
    */
-  create(caseId: ConformanceCase): HarnessAdapter;
+  create(caseId: ConformanceCase): HarnessAdapter | ConformanceSubject;
   /** Skip every case with this reason, for example a live key that is unset. */
   skip?: string | undefined;
-  /** Cases this registration cannot run, with the reason. They are reported as skipped. */
-  unsupported?: Partial<Record<ConformanceCase, string>>;
+  /**
+   * Capability-gated cases this registration cannot run yet, with the reason.
+   * They are reported as skipped. Every other case always runs.
+   */
+  unsupported?: Partial<Record<CapabilityGatedCase, string>>;
   /** Workspace the turns run in. Default: a container workspace at `/workspace`. */
   workspace?: Workspace;
   /** `req.env` on every request (a live entry passes its key here). Default `{}`. */
   env?: Readonly<Record<string, string>>;
   /** MCP servers on every request. Default `CONFORMANCE_MCP`. */
   mcp?: readonly McpServerSpec[];
-  /** Per-case timeout in milliseconds. Default 10 000. */
+  /**
+   * Per-case deadline in milliseconds. Default 10 000. A case still running at
+   * the deadline fails, and the suite interrupts its current run.
+   */
   timeoutMs?: number;
 }
 
@@ -90,6 +112,8 @@ export type CaseOutcome =
   | { status: "passed" }
   | { status: "skipped"; reason: string }
   | { status: "failed"; problems: string[] };
+
+export const DEFAULT_CONFORMANCE_TIMEOUT_MS = 10_000;
 
 export const DEFAULT_CONFORMANCE_WORKSPACE: Workspace = {
   id: workspaceId("ws-conformance"),
@@ -103,7 +127,15 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isKnownHarness = (id: string): id is KnownHarnessId =>
   (HARNESS_IDS as readonly string[]).includes(id);
 const TERMINAL = new Set<string>(["turn.completed", "turn.failed"]);
+const GATED = new Set<string>(CAPABILITY_GATED_CASES);
+/** The yard server's spawn_subtasks tool, as `mcp__yard__…`, `yard.…`, `yard:…`, or `yard/…`. */
+const SPAWN_SUBTASKS_TOOL = /(?:^|__|[.:/])yard(?:__|[.:/])spawn_subtasks$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** The adapter and its spawn record, whichever shape `create` returned. */
+export function subjectOf(created: HarnessAdapter | ConformanceSubject): ConformanceSubject {
+  return "startTurn" in created ? { adapter: created } : created;
+}
 
 /** Why a case does not apply to this registration, or `undefined` when it runs. */
 export function skipReason(
@@ -112,8 +144,10 @@ export function skipReason(
   caseId: ConformanceCase,
 ): string | undefined {
   if (registration.skip !== undefined) return registration.skip;
-  const unsupported = registration.unsupported?.[caseId];
-  if (unsupported !== undefined) return unsupported;
+  if (GATED.has(caseId)) {
+    const unsupported = registration.unsupported?.[caseId as CapabilityGatedCase];
+    if (unsupported !== undefined) return unsupported;
+  }
   const caps = adapter.capabilities;
   if (caseId === "resume" && !caps.resume) return "adapter does not resume";
   if (caseId === "mcp" && !caps.mcp) return "adapter has no MCP";
@@ -210,13 +244,17 @@ function terminalProblems(
 
 class Turns {
   readonly ws: Workspace;
+  readonly adapter: HarnessAdapter;
+  /** The run id of the turn in progress, so a deadline can interrupt it. */
+  currentRunId: string | undefined;
   private readonly base: Omit<StartTurnRequest, "prompt">;
 
   constructor(
     readonly registration: ConformanceRegistration,
-    readonly adapter: HarnessAdapter,
+    readonly subject: ConformanceSubject,
     readonly caseId: ConformanceCase,
   ) {
+    this.adapter = subject.adapter;
     this.ws = registration.workspace ?? DEFAULT_CONFORMANCE_WORKSPACE;
     this.base = { mcp: registration.mcp ?? CONFORMANCE_MCP, env: registration.env ?? {} };
   }
@@ -225,8 +263,17 @@ class Turns {
     return { ...this.base, prompt: CONFORMANCE_PROMPTS[this.caseId], ...extra };
   }
 
+  /** Every event of one turn, noting its run id as soon as it is known. */
+  async *stream(extra: Partial<StartTurnRequest> = {}): AsyncGenerator<NormalizedEvent> {
+    this.currentRunId = undefined;
+    for await (const event of this.adapter.startTurn(this.ws, this.request(extra))) {
+      this.currentRunId ??= str(event.payload.runId);
+      yield event;
+    }
+  }
+
   run(extra: Partial<StartTurnRequest> = {}): Promise<NormalizedEvent[]> {
-    return collect(this.adapter.startTurn(this.ws, this.request(extra)));
+    return collect(this.stream(extra));
   }
 }
 
@@ -308,6 +355,17 @@ const CHECKS: Record<ConformanceCase, CaseCheck> = {
       problems.push(`seq restarted on the resumed turn (${nextSeq} after ${lastSeq})`);
     }
     if (runIdOf(first) === runIdOf(second)) problems.push("both turns share one runId");
+    // The session id on events can come from the request alone; for a CLI,
+    // check that the resumed spawn actually told the CLI which session to resume.
+    const spawns = turns.subject.spawnArgs?.();
+    if (spawns !== undefined) {
+      const resumedArgs = spawns[1];
+      if (resumedArgs === undefined) {
+        problems.push(`expected two spawns, saw ${spawns.length}`);
+      } else if (!resumedArgs.some((arg) => arg === sessionId || arg.includes(sessionId))) {
+        problems.push(`the resumed spawn's argv does not carry the session id ${sessionId}`);
+      }
+    }
     return problems;
   },
 
@@ -318,9 +376,24 @@ const CHECKS: Record<ConformanceCase, CaseCheck> = {
     if (!Array.isArray(names) || !names.every((name) => typeof name === "string")) {
       return [...problems, "turn.started payload.mcp is not a list of server names"];
     }
+    const statuses = events[0]?.payload.mcpServers;
+    const statusOf = new Map<string, unknown>();
+    if (statuses !== undefined) {
+      if (!Array.isArray(statuses))
+        return [...problems, "turn.started payload.mcpServers is not a list"];
+      for (const entry of statuses) {
+        if (isRecord(entry) && typeof entry.name === "string")
+          statusOf.set(entry.name, entry.status);
+      }
+    }
     for (const server of turns.registration.mcp ?? CONFORMANCE_MCP) {
       if (!names.includes(server.name)) {
         problems.push(`MCP server "${server.name}" is not in turn.started payload.mcp`);
+      }
+      if (statuses !== undefined && statusOf.get(server.name) !== "connected") {
+        problems.push(
+          `MCP server "${server.name}" status is ${String(statusOf.get(server.name))}, expected connected`,
+        );
       }
     }
     return problems;
@@ -331,9 +404,7 @@ const CHECKS: Record<ConformanceCase, CaseCheck> = {
     const problems = completedTurnProblems(events, turns.ws);
     const callIndex = events.findIndex(
       (event) =>
-        event.type === "tool.call" &&
-        /yard/.test(str(event.payload.name) ?? "") &&
-        /spawn_subtasks$/.test(str(event.payload.name) ?? ""),
+        event.type === "tool.call" && SPAWN_SUBTASKS_TOOL.test(str(event.payload.name) ?? ""),
     );
     const call = events[callIndex];
     if (call === undefined) {
@@ -418,7 +489,7 @@ const CHECKS: Record<ConformanceCase, CaseCheck> = {
     }
     const events: NormalizedEvent[] = [];
     let interrupted = false;
-    for await (const event of turns.adapter.startTurn(turns.ws, turns.request())) {
+    for await (const event of turns.stream()) {
       events.push(event);
       if (!interrupted && event.type === "turn.started") {
         interrupted = true;
@@ -450,14 +521,31 @@ export async function runConformanceCase(
   caseId: ConformanceCase,
 ): Promise<CaseOutcome> {
   if (registration.skip !== undefined) return { status: "skipped", reason: registration.skip };
-  const adapter = registration.create(caseId);
-  const reason = skipReason(registration, adapter, caseId);
+  const subject = subjectOf(registration.create(caseId));
+  const reason = skipReason(registration, subject.adapter, caseId);
   if (reason !== undefined) return { status: "skipped", reason };
+  const turns = new Turns(registration, subject, caseId);
+  const ms = registration.timeoutMs ?? DEFAULT_CONFORMANCE_TIMEOUT_MS;
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<"deadline">((resolve) => {
+    timer = setTimeout(() => resolve("deadline"), ms);
+  });
   let problems: string[];
   try {
-    problems = await CHECKS[caseId](new Turns(registration, adapter, caseId));
+    const result = await Promise.race([CHECKS[caseId](turns), deadline]);
+    if (result === "deadline") {
+      const runId = turns.currentRunId;
+      problems = [
+        `did not finish within ${ms} ms${runId === undefined ? "" : `; interrupted ${runId}`}`,
+      ];
+      if (runId !== undefined) await subject.adapter.interrupt(runId).catch(() => {});
+    } else {
+      problems = result;
+    }
   } catch (error) {
     problems = [`threw: ${error instanceof Error ? error.message : String(error)}`];
+  } finally {
+    clearTimeout(timer);
   }
   return problems.length === 0 ? { status: "passed" } : { status: "failed", problems };
 }

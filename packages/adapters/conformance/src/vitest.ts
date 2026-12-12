@@ -3,8 +3,10 @@ import {
   CONFORMANCE_CASE_TITLES,
   CONFORMANCE_CASES,
   type ConformanceRegistration,
+  DEFAULT_CONFORMANCE_TIMEOUT_MS,
   runConformanceCase,
   skipReason,
+  subjectOf,
 } from "./cases.js";
 
 /**
@@ -13,6 +15,7 @@ import {
  * shared, not copied.
  *
  * ```ts
+ * import { describeConformance } from "@rakuen/adapter-conformance/vitest";
  * describeConformance({ name: "fake", create: (caseId) => new FakeHarness(scripts[caseId]) });
  * ```
  */
@@ -23,7 +26,7 @@ export function describeConformance(registration: ConformanceRegistration): void
       return;
     }
     // One instance to read the capability flags that decide which cases apply.
-    const probe = registration.create("capabilities");
+    const probe = subjectOf(registration.create("capabilities")).adapter;
     for (const caseId of CONFORMANCE_CASES) {
       const title = CONFORMANCE_CASE_TITLES[caseId];
       const reason = skipReason(registration, probe, caseId);
@@ -37,7 +40,8 @@ export function describeConformance(registration: ConformanceRegistration): void
           const outcome = await runConformanceCase(registration, caseId);
           expect(outcome, `${registration.name}: ${caseId}`).toEqual({ status: "passed" });
         },
-        registration.timeoutMs ?? 10_000,
+        // The case enforces its own deadline (and interrupts); this only backs it up.
+        (registration.timeoutMs ?? DEFAULT_CONFORMANCE_TIMEOUT_MS) + 5_000,
       );
     }
   });

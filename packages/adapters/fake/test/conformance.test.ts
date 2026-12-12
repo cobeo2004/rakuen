@@ -1,4 +1,5 @@
-import { type ConformanceCase, describeConformance } from "@rakuen/adapter-conformance";
+import type { ConformanceCase } from "@rakuen/adapter-conformance";
+import { describeConformance } from "@rakuen/adapter-conformance/vitest";
 import { FakeHarness, type FakeScript } from "../src/index.ts";
 
 const scripts: Partial<Record<ConformanceCase, FakeScript>> = {

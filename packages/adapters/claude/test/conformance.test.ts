@@ -1,7 +1,8 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type FixtureStep, fixtureSequence } from "@rakuen/adapter-cli-base";
-import { type ConformanceCase, describeConformance } from "@rakuen/adapter-conformance";
+import type { ConformanceCase } from "@rakuen/adapter-conformance";
+import { describeConformance } from "@rakuen/adapter-conformance/vitest";
 import { ClaudeCodeAdapter } from "../src/index.ts";
 
 const fixture = (name: string): string =>
@@ -21,15 +22,15 @@ const streams: Record<ConformanceCase, readonly FixtureStep[]> = {
   usage: [file("success.jsonl")],
   "empty-output": [file("empty.jsonl")],
   "nonzero-exit": [file("nonzero-exit.jsonl", { exitCode: 1 })],
-  interrupt: [file("nonzero-exit.jsonl", { holdOpen: true, delayMs: 2 })],
+  // Init and partial output, then the CLI keeps running until it is killed.
+  interrupt: [file("interrupt.jsonl", { holdOpen: true, delayMs: 2 })],
 };
 
 describeConformance({
   name: "claude-code (fixture streams)",
-  create: (caseId) =>
-    new ClaudeCodeAdapter({
-      spawner: fixtureSequence(streams[caseId]),
-      hostEnv: {},
-      killGraceMs: 50,
-    }),
+  create: (caseId) => {
+    const spawner = fixtureSequence(streams[caseId]);
+    const adapter = new ClaudeCodeAdapter({ spawner, hostEnv: {}, killGraceMs: 50 });
+    return { adapter, spawnArgs: () => spawner.calls.map((call) => call.args) };
+  },
 });

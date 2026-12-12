@@ -164,7 +164,6 @@ export abstract class StreamJsonCliAdapter implements HarnessAdapter {
     const startedPayload = (extra: Readonly<Record<string, unknown>> = {}) => ({
       sessionId: ctx.sessionId,
       resumed: ctx.resumed,
-      mcp: req.mcp.map((server) => server.name),
       ...(ctx.model === undefined ? {} : { model: ctx.model }),
       ...extra,
     });

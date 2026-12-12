@@ -38,7 +38,7 @@ Claude `-p` and CI use `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`. `CLA
 The base owns the rest:
 
 - `seq` is monotonic per task across turns of one adapter instance. `ts` is ISO-8601. Every payload carries `runId`.
-- `turn.started` is always first. It is emitted with the first mapped line, so the CLI's init data (session id, model, MCP names) lands in its payload. If nothing maps, it is emitted before the failure.
+- `turn.started` is always first. It is emitted with the first mapped line, so the CLI's init data (session id, model, MCP names) lands in its payload. If nothing maps, it is emitted before the failure. `payload.mcp` comes only from what the CLI reports, never from the request, so a missing MCP server shows up as missing.
 - `turn.completed` needs a clean result and exit 0. Otherwise `turn.failed` with a typed `reason`: `interrupted`, `empty` (exit 0, nothing mapped), `error` (CLI error result), `exit` (non-zero exit or signal), `no-result` (events but no final result), `invalid-output` (only with `invalidLines: "fail"`), `spawn`, or `config`. Failures carry `exitCode`, `signal`, and a redacted stderr tail.
 - Non-JSON stdout lines are ignored by default and never crash the turn. A `mapLine` that throws is treated the same way.
 - `interrupt(runId)` sends SIGTERM to the child, then SIGKILL if it has not exited after `killGraceMs` (default 5000). The stream ends with `turn.failed` reason `interrupted`. Unknown or finished run ids are a no-op. `runningRunIds()` lets a controller interrupt before the CLI prints anything. A consumer that stops reading early also kills the child, with the same escalation. SIGKILL reaches the CLI only, not grandchildren (for example stdio MCP servers) that may still hold its stdout; process-group kill belongs with B-11.
@@ -105,15 +105,21 @@ CI does not call the real CLIs. See ADR 0003. One base test spawns a tiny `node 
 `@rakuen/adapter-conformance` (`packages/adapters/conformance`, backlog B-05, ADR 0003). One set of cases every `HarnessAdapter` passes. Adding an adapter is a registration:
 
 ```ts
-import { describeConformance } from "@rakuen/adapter-conformance";
+import { describeConformance } from "@rakuen/adapter-conformance/vitest";
 
 describeConformance({
   name: "codex (fixture streams)",
-  create: (caseId) => new CodexAdapter({ spawner: fixtureSequence(streams[caseId]) }),
+  create: (caseId) => {
+    const spawner = fixtureSequence(streams[caseId]);
+    return {
+      adapter: new CodexAdapter({ spawner }),
+      spawnArgs: () => spawner.calls.map((c) => c.args),
+    };
+  },
 });
 ```
 
-`create(caseId)` returns a fresh adapter scripted for that case: a `FakeScript` for the fake, or `fixtureSequence` steps for a CLI adapter. Registrations today, all run by `pnpm test` and by `pnpm test:conformance`:
+`create(caseId)` returns a fresh adapter scripted for that case: the fake with a `FakeScript`, or, for a CLI adapter, `{ adapter, spawnArgs }` with `fixtureSequence` steps. `spawnArgs` lets the suite check what reached the CLI. The package root (`@rakuen/adapter-conformance`) is framework-free; only the `/vitest` subpath imports Vitest. Registrations today, all run by `pnpm test` and by `pnpm test:conformance`:
 
 | Registration                     | File                                                  |
 | -------------------------------- | ----------------------------------------------------- |
@@ -123,18 +129,20 @@ describeConformance({
 
 Every turn in every case must have one `turn.started` first and exactly one terminal event (`turn.completed` or `turn.failed`) last, strictly increasing integer `seq`, the workspace's `taskId`, an ISO-8601 `ts`, a known event type, and one `runId` on every payload. Then, per case:
 
-| Case             | Passes when                                                                                                                                                          | Skipped when           |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `capabilities`   | Four boolean flags, equal to `HARNESS_CAPABILITIES` for a known id. `steer: true` has a `steer` method.                                                              | never                  |
-| `start`          | Completes, with a non-empty `turn.delta` text, `resumed: false`, and the same `sessionId` on start and completion.                                                   | never                  |
-| `resume`         | A second turn with the first turn's `sessionId` reports `resumed: true` and that session id; `seq` keeps rising and the `runId` changes.                             | `resume` is false      |
-| `mcp`            | `turn.started` `payload.mcp` names every requested server (`yard` over HTTP, `docs` over stdio).                                                                     | `mcp` is false         |
-| `spawn-subtasks` | A `tool.call` whose name contains `yard` and ends in `spawn_subtasks`, with an id and object input, then a `tool.result` with that `toolUseId` and `isError: false`. | not a manager with MCP |
-| `usage`          | `usage()` for the completed run is finite, non-negative, and not zero tokens.                                                                                        | never                  |
-| `empty-output`   | Fails with reason `empty`, no `turn.delta`, zero usage.                                                                                                              | never                  |
-| `nonzero-exit`   | Fails with reason `exit` and a non-zero `exitCode`.                                                                                                                  | never                  |
-| `interrupt`      | `interrupt()` on an unknown run id resolves. Interrupting after `turn.started` ends the turn with reason `interrupted`.                                              | never                  |
+| Case             | Passes when                                                                                                                                                                                                                     | Skipped when           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `capabilities`   | Four boolean flags, equal to `HARNESS_CAPABILITIES` for a known id. `steer: true` has a `steer` method.                                                                                                                         | never                  |
+| `start`          | Completes, with a non-empty `turn.delta` text, `resumed: false`, and the same `sessionId` on start and completion.                                                                                                              | never                  |
+| `resume`         | A second turn with the first turn's `sessionId` reports `resumed: true` and that session id; `seq` keeps rising and the `runId` changes. With `spawnArgs`, the second spawn's argv carries the session id.                      | `resume` is false      |
+| `mcp`            | `turn.started` `payload.mcp` names every requested server (`yard` over HTTP, `docs` over stdio). Where the CLI reports `payload.mcpServers`, each requested server is `connected`.                                              | `mcp` is false         |
+| `spawn-subtasks` | A `tool.call` for the yard server's `spawn_subtasks` (`mcp__yard__spawn_subtasks`, `yard.spawn_subtasks`, `yard:…`, or `yard/…`), with an id and object input, then a `tool.result` with that `toolUseId` and `isError: false`. | not a manager with MCP |
+| `usage`          | `usage()` for the completed run is finite, non-negative, and not zero tokens.                                                                                                                                                   | never                  |
+| `empty-output`   | Fails with reason `empty`, no `turn.delta`, zero usage.                                                                                                                                                                         | never                  |
+| `nonzero-exit`   | Fails with reason `exit` and a non-zero `exitCode`.                                                                                                                                                                             | never                  |
+| `interrupt`      | `interrupt()` on an unknown run id resolves. Interrupting after `turn.started` ends the turn with reason `interrupted`.                                                                                                         | never                  |
 
-A registration can also set `unsupported` (per-case reasons), `skip` (a reason for the whole registration), `mcp`, `env`, `workspace`, and `timeoutMs`. Skips show in the test output with their reason. `runConformanceCase(registration, caseId)` is framework-free and returns `passed`, `skipped` with a reason, or `failed` with every problem found; `describeConformance` wraps it in Vitest. The suite's own tests (`packages/adapters/conformance/test/suite.test.ts`) feed it broken adapters to prove each check fails.
+A registration can also set `unsupported` (reasons, only for the capability-gated cases `resume`, `mcp`, and `spawn-subtasks`), `skip` (a reason for the whole registration), `mcp`, `env`, `workspace`, and `timeoutMs`. A case still running at `timeoutMs` (default 10 000) fails, and the suite interrupts its current run. Argv, flag, and mapping tests stay in each adapter's own tests; the suite checks behaviour every harness shares. Skips show in the test output with their reason. `runConformanceCase(registration, caseId)` is framework-free and returns `passed`, `skipped` with a reason, or `failed` with every problem found; `describeConformance` wraps it in Vitest. The suite's own tests (`packages/adapters/conformance/test/suite.test.ts`) feed it broken adapters to prove each check fails.
+
+Fixtures for Claude Code's cases include `interrupt.jsonl` (init and partial output, held open until killed), `spawn-subtasks.jsonl`, and `resume-first-session.jsonl`.
 
 Not built yet: the live entry that runs the same cases against a real CLI inside `yard-ws` and skips a harness whose key is unset (B-05's third criterion). It waits on the `yard-ws` image (B-02), Docker-exec streaming (B-11), and real-harness conformance on a self-hosted runner (B-43); how that run gets credentials follows the [auth design](../harnesses/auth.md). CI never calls a live harness.

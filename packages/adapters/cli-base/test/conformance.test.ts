@@ -1,4 +1,5 @@
-import { type ConformanceCase, describeConformance } from "@rakuen/adapter-conformance";
+import type { ConformanceCase } from "@rakuen/adapter-conformance";
+import { describeConformance } from "@rakuen/adapter-conformance/vitest";
 import { type FixtureStep, fixtureSequence } from "../src/index.ts";
 import { GenericCliAdapter } from "./support.ts";
 
@@ -27,10 +28,9 @@ const streams: Record<ConformanceCase, readonly FixtureStep[]> = {
 
 describeConformance({
   name: "stream-json base (generic CLI)",
-  create: (caseId) =>
-    new GenericCliAdapter({
-      spawner: fixtureSequence(streams[caseId]),
-      hostEnv: {},
-      killGraceMs: 50,
-    }),
+  create: (caseId) => {
+    const spawner = fixtureSequence(streams[caseId]);
+    const adapter = new GenericCliAdapter({ spawner, hostEnv: {}, killGraceMs: 50 });
+    return { adapter, spawnArgs: () => spawner.calls.map((call) => call.args) };
+  },
 });

@@ -8,6 +8,11 @@
       "types": "./dist/index.d.ts",
       "development": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./vitest": {
+      "types": "./dist/vitest.d.ts",
+      "development": "./src/vitest.ts",
+      "import": "./dist/vitest.js"
     }
   },
   "scripts": {
