@@ -41,16 +41,19 @@ export function reachedByHistoryStep(key: string | null | undefined): boolean {
  * the live tree's `task-<taskId>` rows. Chromium does that jump on a history
  * step within the page when restoration is "auto", even though no app code
  * runs (QA on the tree anchors). The mode belongs to each history entry, and
- * a new entry copies the current one, so the returned cleanup puts the old
- * mode back on whatever entry is current when the page goes away: entries of
- * the tree page stay "manual", every other page keeps the browser's restore.
+ * a new entry copies the current one, so the returned cleanup sets "auto" on
+ * whatever entry is current when the page goes away: entries of the tree page
+ * stay "manual", every other page keeps the browser's restore. It sets "auto"
+ * rather than the mode it found, because the tree can mount on an entry that
+ * is already "manual" (back or reload onto a tree entry), and handing that on
+ * would leave the rest of the session manual. Nothing else in the app sets
+ * "manual": `router.ts` turns TanStack's scroll restoration off.
  */
 export function holdManualScrollRestoration(
   history: Pick<History, "scrollRestoration">,
 ): () => void {
-  const previous = history.scrollRestoration;
   history.scrollRestoration = "manual";
   return () => {
-    history.scrollRestoration = previous;
+    history.scrollRestoration = "auto";
   };
 }

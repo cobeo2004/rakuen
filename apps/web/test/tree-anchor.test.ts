@@ -414,11 +414,11 @@ describe("history steps", () => {
     expect(reachedByHistoryStep("k-after-stop")).toBe(false);
   });
 
-  it("holds manual scroll restoration while the tree is shown, and gives it back after", () => {
-    // Stands in for the browser: each entry keeps its own mode, a new entry
-    // copies the current one, and history.scrollRestoration is the current entry's.
-    const entries: ScrollRestoration[] = ["auto"];
-    let current = 0;
+  // Stands in for the browser: each entry keeps its own mode, a new entry
+  // copies the current one, and history.scrollRestoration is the current entry's.
+  function fakeHistory(first: ScrollRestoration[]) {
+    const entries = [...first];
+    let current = entries.length - 1;
     const history = {
       get scrollRestoration() {
         return entries[current] ?? "auto";
@@ -431,6 +431,14 @@ describe("history steps", () => {
       entries.splice(current + 1, entries.length, entries[current] ?? "auto");
       current += 1;
     };
+    const back = () => {
+      current -= 1;
+    };
+    return { history, entries, push, back };
+  }
+
+  it("holds manual scroll restoration while the tree is shown, and gives it back after", () => {
+    const { history, entries, push } = fakeHistory(["auto"]);
     push(); // overview -> tree
     const release = holdManualScrollRestoration(history);
     push(); // #task-task-db
@@ -441,6 +449,18 @@ describe("history steps", () => {
     // Back within the tree is "manual": no jump to the row's id. The overview
     // and the task page keep the browser's own restore.
     expect(entries).toEqual(["auto", "manual", "manual", "manual", "auto"]);
+  });
+
+  it("gives back auto even when the tree mounts on an entry that is already manual", () => {
+    // Overview, tree (manual from an earlier visit), task page; Back to the tree.
+    const { history, entries, push, back } = fakeHistory(["auto", "manual", "auto"]);
+    back();
+    expect(history.scrollRestoration).toBe("manual");
+    const release = holdManualScrollRestoration(history);
+    push(); // tree -> another task page
+    release();
+    push(); // task page -> overview
+    expect(entries).toEqual(["auto", "manual", "auto", "auto"]);
   });
 
   it("reads the key TanStack stores with each entry", () => {
