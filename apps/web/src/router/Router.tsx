@@ -133,6 +133,30 @@ export function sameSearchExcept(a: string, b: string, key: string): boolean {
   return norm(a) === norm(b);
 }
 
+/**
+ * Whether closing a view opened with `setQueries(..., { push: true })` can step
+ * Back to the entry it was opened from: only when this page pushed it (`from`
+ * is set) and nothing but `key` changed since. A page loaded straight onto the
+ * view (no `from`), or one whose filters changed meanwhile, clears `key` in
+ * place instead, so closing never leaves the page.
+ */
+export function closeStepsBack(
+  from: { pathname: string; search: string } | null,
+  now: { pathname: string; search: string },
+  key: string,
+): boolean {
+  return (
+    from !== null &&
+    from.pathname === now.pathname &&
+    sameSearchExcept(from.search, now.search, key)
+  );
+}
+
+/** Whether a search string already holds `key` (the router's own, not React's lagging copy). */
+export function searchHas(search: string, key: string): boolean {
+  return new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).has(key);
+}
+
 type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & { to: string };
 
 export function Link({ to, onClick, children, ...rest }: LinkProps) {

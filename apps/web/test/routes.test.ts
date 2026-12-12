@@ -2,9 +2,11 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { describeMatches, type ParentLookup, parentPath } from "../src/router/describe.ts";
 import {
+  closeStepsBack,
   currentLocation,
   goBack,
   sameSearchExcept,
+  searchHas,
   setQueries,
   setQuery,
 } from "../src/router/Router.tsx";
@@ -473,6 +475,39 @@ describe("sticky switches", () => {
     // The history steps back; the router itself follows once React mounts it.
     goBack();
     expect(router.history.location.search).toBe("?kind=screenshot&role=member");
+  });
+
+  it("close an evidence item: step back only to the gallery this page pushed from", () => {
+    const at = (search: string, pathname = `/o/${O}/evidence`) => ({ pathname, search });
+    const gallery = at("?kind=screenshot");
+    // Opened from the gallery, nothing else changed: Back.
+    expect(closeStepsBack(gallery, at("?kind=screenshot&item=shot_31"), "item")).toBe(true);
+    // Loaded straight onto ?item= (a shared link): clear in place, stay on Evidence.
+    expect(closeStepsBack(null, at("?item=shot_31"), "item")).toBe(false);
+    // A filter changed while the item was open: clear in place, keep the filter.
+    expect(closeStepsBack(gallery, at("?kind=test-log&item=log_8"), "item")).toBe(false);
+    // Another page (project-level evidence): clear in place.
+    expect(
+      closeStepsBack(
+        gallery,
+        at("?kind=screenshot&item=shot_31", `/o/${O}/p/${P}/evidence`),
+        "item",
+      ),
+    ).toBe(false);
+  });
+
+  it("a second click before React re-renders sees the item already in the URL", async () => {
+    const { router } = await open(`/o/${O}/evidence`);
+    const before = router.history.length;
+    // What openItem does on each click of a fast double-click.
+    for (const id of ["shot_32", "shot_32"]) {
+      if (searchHas(currentLocation().search, "item")) setQuery("item", id);
+      else setQueries({ item: id }, { push: true });
+    }
+    await router.latestLoadPromise;
+    expect(router.history.length).toBe(before + 1);
+    expect(searchHas("?a=1&item=x", "item")).toBe(true);
+    expect(searchHas("a=1", "item")).toBe(false);
   });
 
   it("compare search strings without one key", () => {

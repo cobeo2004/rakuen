@@ -19,10 +19,11 @@ import {
 } from "../data/lists";
 import type { EvidenceGroup, EvidenceKind, EvidenceSummary, PrState } from "../data/types";
 import {
+  closeStepsBack,
   currentLocation,
   goBack,
   Link,
-  sameSearchExcept,
+  searchHas,
   setQueries,
   setQuery,
   useLocationState,
@@ -886,19 +887,20 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
     if (route.item === null) openedFrom.current = null;
   }, [route.item]);
   const openItem = (id: string) => {
-    if (route.item !== null) {
+    // Read the router's latest location, not `route`: a fast double-click
+    // lands before React re-renders, and must not push a second entry.
+    const now = currentLocation();
+    if (searchHas(now.search, "item")) {
       setQuery("item", id);
       return;
     }
-    openedFrom.current = currentLocation();
+    openedFrom.current = now;
     setQueries({ item: id }, { push: true });
   };
   const closeItem = () => {
     const from = openedFrom.current;
     openedFrom.current = null;
-    const now = currentLocation();
-    if (from && from.pathname === now.pathname && sameSearchExcept(from.search, now.search, "item"))
-      goBack();
+    if (closeStepsBack(from, currentLocation(), "item")) goBack();
     else setQuery("item", null);
   };
 

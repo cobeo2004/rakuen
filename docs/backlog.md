@@ -875,7 +875,7 @@ Follow-ups:
 - **Milestone:** MVP W5: evidence
 - **Labels:** `lane:design`, `lane:platform`
 - **Dependencies:** B-28, B-33, B-34, B-35, B-36, B-38
-- **Status:** designed in the [B-52 handoff](design/B-52-handoff.md) (mockups `docs/design/trees.html` and `evidence.html`). Screens built on example data on a branch, except §3b (tree row anchors), not merged; see [Web](areas/web.md#task-trees-and-evidence-b-52). The yardd routes, signed links, re-capture and delete on the server, and live updates are still open.
+- **Status:** designed in the [B-52 handoff](design/B-52-handoff.md) (mockups `docs/design/trees.html` and `evidence.html`). §3b (tree row anchors) shipped in #73, and the trees list and evidence index are built on example data; see [Web](areas/web.md#task-trees-and-evidence-b-52). The yardd routes, signed links, re-capture and delete on the server, and live updates are still open.
 
 **Goal.** Give the two sidebar items that have no page after B-38 wave 1 a screen: Task trees, a list of every tree in the org or project, and Evidence, an index of screenshots, recordings and test logs grouped by pull request with the criteria each proves.
 
