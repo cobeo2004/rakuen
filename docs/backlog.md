@@ -283,8 +283,8 @@ Follow-ups:
 Follow-ups:
 
 - Submit to a running yardd or the shared Postgres queue. Today `yard run` uses its own in-process `InMemoryScheduler`, so it never claims someone else's task; the Postgres path needs an org and project row to exist.
-- Start a `SchedulerWorker` in the yardd process with this runner (with `require-runsc`).
-- **B-50 overlap, for whichever of B-13 and B-50 merges second.** B-50's worker calls `finish` itself from whether the handler throws, and passes a lease signal. `createTurnRunner` must then: drop its own `scheduler.finish` call; return normally on success; on a failed turn, call `onOutcome` and then throw, so the worker records `failed`; call `finish(task, "cancelled")` only when the user's own signal (Ctrl-C) aborted the turn, and never because the lease signal aborted, since a lost lease means another worker now owns the task. Keep one scheduler per worker loop: the lease holder id belongs to the `StoreScheduler`.
+- Start a `SchedulerWorker` in the yardd process with this runner (with `require-runsc`). Deploy `0002_task_lease` and B-50 first: the migration gives every `running` row a lapsed lease, so the first sweep requeues all of them.
+- **B-50 overlap: done in the B-50 branch, which merged second.** `createTurnRunner` no longer calls `scheduler.finish` for a turn that succeeded or failed: it returns or throws `TurnFailedError` after `onOutcome`, and the worker records the status. It calls `finish(task, "cancelled")` only for the user's own signal (Ctrl-C), never for the lease signal. One scheduler per worker loop: the lease holder id belongs to the `StoreScheduler`.
 - **Repeated turns repeat outside effects.** With B-50 a task is run at least once: a turn whose lease lapses is run again from the start, in a new workspace. Whatever the first attempt did outside its container happens again: tokens and money spent, pushes, comments, PRs. The in-process `yard run` queue never retries, but a yardd worker on the Postgres queue will. Turns that push or spend need an idempotency key or a check before they act.
 - Read the prompt from stdin or a file (`yard run -`). The harness argv no longer carries it, but `yard`'s own command line still shows what was typed.
 - Sweep containers whose owner is gone. Every container carries `dev.rakuen.owner=<hostname>:<pid>`; a process killed with SIGKILL cannot clean up, so a sweep should remove containers whose owner pid is dead on this host.
@@ -293,14 +293,12 @@ Follow-ups:
 - Codex, Cursor, Gemini, and OpenCode in `yard run` once their adapters run.
 - A network for harness turns: a live turn needs `--network` set to a Docker network with egress; the default is `none`.
 
-Notes from B-50: the scheduler delivers a task at least once. A turn that did its work but whose `finish` never landed (crash, database down) runs again after the lease lapses, so the runner must make a repeated turn safe. Deploy `0002_task_lease` and B-50 before this turns on workers: the migration requeues every `running` row.
-
 ### B-50 — Requeue tasks a dead scheduler worker left `running`
 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-10
-- **Status:** implemented on top of B-10, lease columns chosen by the owner on 2026-12-12. Migration `0002_task_lease`, `Store.claimNextTask` with a lease, `renewTaskLease`, `finishRunningTask` with a holder check, `reclaimExpiredTasks`; `SchedulerWorker` renews and aborts on a lost lease; yardd runs a `LeaseSweeper` on Postgres. Settings `YARDD_TASK_LEASE_MS` (1s to 24h), `YARDD_TASK_MAX_ATTEMPTS`, `YARDD_LEASE_SWEEP_MS` (up to the lease). The worker records the outcome after the handler, so delivery is at-least-once. Deploy before B-13 turns on workers. The migration is a sensitive path: merging waits for the owner.
+- **Status:** implemented on top of B-10, lease columns chosen by the owner on 2026-12-12. Migration `0002_task_lease`, `Store.claimNextTask` with a lease, `renewTaskLease`, `finishRunningTask` with a holder check, `reclaimExpiredTasks`; `SchedulerWorker` renews and aborts on a lost lease; yardd runs a `LeaseSweeper` on Postgres. Settings `YARDD_TASK_LEASE_MS` (1s to 24h), `YARDD_TASK_MAX_ATTEMPTS`, `YARDD_LEASE_SWEEP_MS` (up to the lease). The worker records the outcome after the handler, so delivery is at-least-once. Deploy before the yardd process starts a worker on the Postgres queue. `createTurnRunner` (B-13) now leaves the outcome to the worker and records only a Ctrl-C as `cancelled`. The migration is a sensitive path: merging waits for the owner.
 
 **Goal.** B-10 flips a claimed task to `running`. If the yardd process dies mid-turn, that row stays `running` forever and nothing picks it up again. Give each claim a lease so a lapsed claim goes back to the queue.
 

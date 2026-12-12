@@ -12,8 +12,8 @@ import {
   workspaceId,
 } from "@rakuen/core";
 import { describe, expect, it } from "vitest";
-import { InMemoryScheduler } from "../src/scheduler.ts";
-import { createTurnRunner, type TurnOutcome } from "../src/turn-runner.ts";
+import { InMemoryScheduler, SchedulerWorker } from "../src/scheduler.ts";
+import { createTurnRunner, TurnFailedError, type TurnOutcome } from "../src/turn-runner.ts";
 
 const budget: Budget = { inputTokens: 1, outputTokens: 1, costUsd: 0, maxDepth: 2, maxFanout: 1 };
 
@@ -60,11 +60,13 @@ class Recorder extends UnimplementedWorkspaceProvider {
   }
 }
 
+/** Run one task through a `SchedulerWorker`, which records the outcome (B-50). */
 async function runOne(provider: Recorder, task = newTask("t1"), adapter = new FakeHarness()) {
   const scheduler = new InMemoryScheduler();
   const seen: NormalizedEvent[] = [];
   const outcomes: TurnOutcome[] = [];
   const warnings: string[] = [];
+  const errors: unknown[] = [];
   const runner = createTurnRunner({
     scheduler,
     provider,
@@ -74,11 +76,27 @@ async function runOne(provider: Recorder, task = newTask("t1"), adapter = new Fa
     onWarning: (line) => warnings.push(line),
     image: "img:1",
   });
+  const worker = new SchedulerWorker(scheduler, runner, {
+    idleMs: 5,
+    onError: (error) => errors.push(error),
+  });
+  await scheduler.enqueue(task);
+  worker.start();
+  const deadline = Date.now() + 2_000;
+  while (!scheduler.finished.has(task.id)) {
+    if (Date.now() > deadline) throw new Error("timed out");
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+  await worker.stop();
+  return { scheduler, seen, outcomes, warnings, errors };
+}
+
+/** Claim one task and call the runner directly, with no worker around it. */
+async function claimOne(scheduler: InMemoryScheduler, task: NewTask) {
   await scheduler.enqueue(task);
   const claimed = await scheduler.claimNext();
   if (!claimed) throw new Error("nothing claimed");
-  await runner(claimed);
-  return { scheduler, seen, outcomes, warnings };
+  return claimed;
 }
 
 describe("createTurnRunner", () => {
@@ -100,7 +118,7 @@ describe("createTurnRunner", () => {
 
   it("records a failed turn with its reason", async () => {
     const provider = new Recorder();
-    const { scheduler, outcomes } = await runOne(
+    const { scheduler, outcomes, errors } = await runOne(
       provider,
       newTask("t2"),
       new FakeHarness({ fail: "error" }),
@@ -108,6 +126,48 @@ describe("createTurnRunner", () => {
     expect(outcomes[0]).toMatchObject({ status: "failed", reason: "error" });
     expect(scheduler.finished.get(taskId("t2"))).toBe("failed");
     expect(provider.destroyed).toEqual(["ws-t2"]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(TurnFailedError);
+  });
+
+  it("leaves the record to the worker: returns on success, throws on failure", async () => {
+    const scheduler = new InMemoryScheduler();
+    const outcomes: TurnOutcome[] = [];
+    const make = (adapter: FakeHarness) =>
+      createTurnRunner({
+        scheduler,
+        provider: new Recorder(),
+        adapterFor: () => adapter,
+        onEvent: () => {},
+        onOutcome: (_task, outcome) => outcomes.push(outcome),
+      });
+    await make(new FakeHarness())(await claimOne(scheduler, newTask("ok")));
+    await expect(
+      make(new FakeHarness({ fail: "error" }))(await claimOne(scheduler, newTask("bad"))),
+    ).rejects.toMatchObject({
+      name: "TurnFailedError",
+      outcome: { status: "failed", reason: "error" },
+    });
+    // onOutcome ran for both before the runner returned or threw.
+    expect(outcomes.map((o) => o.status)).toEqual(["succeeded", "failed"]);
+    expect(scheduler.finished.size).toBe(0);
+  });
+
+  it("records an interrupt the user did not ask for as failed", async () => {
+    // A harness that reports interrupted on its own, with no Ctrl-C.
+    const harness = new FakeHarness();
+    harness.startTurn = async function* () {
+      yield {
+        seq: 1,
+        type: "turn.failed",
+        ts: new Date().toISOString(),
+        taskId: taskId("t3"),
+        payload: { runId: "fake:t3", reason: "interrupted" },
+      } satisfies NormalizedEvent;
+    };
+    const { scheduler, outcomes } = await runOne(new Recorder(), newTask("t3"), harness);
+    expect(outcomes[0]).toMatchObject({ status: "failed", reason: "interrupted" });
+    expect(scheduler.finished.get(taskId("t3"))).toBe("failed");
   });
 
   it("fails the task when the workspace cannot be created", async () => {
@@ -134,7 +194,7 @@ describe("createTurnRunner", () => {
 });
 
 describe("createTurnRunner claim context", () => {
-  it("interrupts the turn when the claim's own signal aborts (B-50 lease loss)", async () => {
+  it("stops the turn on a lost lease but never records it as cancelled", async () => {
     const provider = new Recorder();
     const scheduler = new InMemoryScheduler();
     const lease = new AbortController();
@@ -151,9 +211,40 @@ describe("createTurnRunner claim context", () => {
     await scheduler.enqueue(newTask("lease"));
     const claimed = await scheduler.claimNext();
     if (!claimed) throw new Error("nothing claimed");
-    await runner(claimed, { signal: lease.signal });
-    expect(outcomes[0]).toMatchObject({ status: "cancelled", reason: "interrupted" });
+    await expect(runner(claimed, { signal: lease.signal })).rejects.toBeInstanceOf(TurnFailedError);
+    expect(outcomes[0]).toMatchObject({ status: "failed", reason: "lease lost" });
     expect(provider.destroyed).toEqual(["ws-lease"]);
+    // Another worker may own the task now: nothing is recorded here.
+    expect(scheduler.finished.size).toBe(0);
+  });
+
+  it("a Ctrl-C through the worker stays cancelled", async () => {
+    const stop = new AbortController();
+    const provider = new Recorder();
+    const scheduler = new InMemoryScheduler();
+    const outcomes: TurnOutcome[] = [];
+    const runner = createTurnRunner({
+      scheduler,
+      provider,
+      adapterFor: () => new FakeHarness(),
+      onEvent: (event) => {
+        if (event.type === "turn.started") stop.abort();
+      },
+      onOutcome: (_task, outcome) => outcomes.push(outcome),
+      signal: stop.signal,
+    });
+    const worker = new SchedulerWorker(scheduler, runner, { idleMs: 5 });
+    await scheduler.enqueue(newTask("ctrl-c"));
+    worker.start();
+    const deadline = Date.now() + 2_000;
+    while (outcomes.length === 0) {
+      if (Date.now() > deadline) throw new Error("timed out");
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    await worker.stop();
+    expect(outcomes[0]).toMatchObject({ status: "cancelled", reason: "interrupted" });
+    // The worker's own finish afterwards is a no-op.
+    expect(scheduler.finished.get(taskId("ctrl-c"))).toBe("cancelled");
   });
 
   it("reports a Ctrl-C during workspace create as interrupted, not failed", async () => {

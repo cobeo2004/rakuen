@@ -17,7 +17,7 @@ import {
 } from "@rakuen/core";
 import { type DockerWorkspaceOptions, DockerWorkspaceProvider } from "@rakuen/workspace-docker";
 import { InMemoryScheduler, SchedulerWorker } from "./scheduler.js";
-import { createTurnRunner, type TurnOutcome } from "./turn-runner.js";
+import { createTurnRunner, TurnFailedError, type TurnOutcome } from "./turn-runner.js";
 
 /** Harnesses `yard run` can start today. The other three CLIs are not wired yet. */
 export const YARD_RUN_HARNESSES = ["fake", "claude-code"] as const;
@@ -224,7 +224,7 @@ async function runOnce(options: YardRunOptions, deps: YardRunDeps): Promise<numb
       return new FakeHarness();
     });
 
-  // The same claim → run → finish path yardd's worker will use (B-10). The
+  // The same claim → run → finish path yardd's worker will use (B-10, B-50). The
   // queue is in-process: yard run runs its own prompt and nothing else.
   const scheduler = new InMemoryScheduler();
   let outcome: TurnOutcome | undefined;
@@ -247,19 +247,23 @@ async function runOnce(options: YardRunOptions, deps: YardRunDeps): Promise<numb
   });
   const worker = new SchedulerWorker(
     scheduler,
-    async (claimed) => {
+    async (claimed, context) => {
       try {
-        await runner(claimed);
+        await runner(claimed, context);
       } finally {
         settle();
       }
     },
     {
       idleMs: 10,
-      onError: (error) =>
+      // A failed turn throws TurnFailedError so the worker records it; its
+      // outcome line is printed below, so it is not an error line too.
+      onError: (error) => {
+        if (error instanceof TurnFailedError) return;
         deps.err(
           `yard run: ${redactSecrets(error instanceof Error ? error.message : String(error))}`,
-        ),
+        );
+      },
     },
   );
 
