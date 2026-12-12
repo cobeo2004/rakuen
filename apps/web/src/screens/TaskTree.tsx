@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useMemo, useRef, useState } from "react";
 import { useLiveTree, useTree } from "../data/DashboardData";
 import { isOwnerOrAdmin, statusTone, treeSummary } from "../data/status";
 import { buildTree, flattenTree, parentIndex, type TreeRow } from "../data/tree";
@@ -21,6 +21,7 @@ import {
   StatusPill,
   UsageCell,
 } from "../ui/primitives";
+import { OverflowMenu, useViewport } from "../ui/responsive";
 import { Icon } from "../workspace/icons";
 import { NotFoundScreen } from "./NotFound";
 
@@ -66,6 +67,7 @@ function TreeTable({
   selectedId: string | null;
   captainMessage: string | null;
 }) {
+  const viewport = useViewport();
   const [focusIndex, setFocusIndex] = useState(0);
   const refs = useRef<(HTMLTableRowElement | null)[]>([]);
   const focusRow = (index: number) => {
@@ -80,13 +82,13 @@ function TreeTable({
         role="treegrid"
         aria-label="Task tree"
         aria-readonly="true"
-        className="w-full table-fixed border-collapse"
+        className="tree-table w-full table-fixed border-collapse"
       >
         <colgroup>
           <col />
-          <col className="w-[150px]" />
-          <col className="w-[120px] lg:w-[180px]" />
-          <col className="w-[110px] lg:w-[120px]" />
+          <col className="col-status w-[150px]" />
+          <col className="col-progress w-[120px] lg:w-[180px]" />
+          <col className="col-usage w-[110px] lg:w-[120px]" />
         </colgroup>
         <thead>
           <tr className="h-9 border-b border-border-subtle text-left text-micro uppercase text-fg-tertiary">
@@ -122,6 +124,7 @@ function TreeTable({
                 tabIndex={index === focusIndex ? 0 : -1}
                 data-task={row.task.id}
                 className="tree-row border-b border-border-subtle"
+                style={{ "--line2-indent": `${row.depth * 20 + 40}px` } as CSSProperties}
                 onFocus={() => setFocusIndex(index)}
                 onKeyDown={(event) => {
                   if (event.target !== event.currentTarget) return;
@@ -140,7 +143,7 @@ function TreeTable({
                   event.preventDefault();
                 }}
               >
-                <td className="h-[52px] p-0 px-3">
+                <td className="cell-node h-[52px] p-0 px-3">
                   <span className="flex h-full min-w-0 items-center gap-2">
                     <Guides row={row} />
                     {row.hasChildren ? (
@@ -177,6 +180,10 @@ function TreeTable({
                       </span>
                       <span className="truncate text-caption text-fg-tertiary">
                         {HARNESS_LABEL[row.task.harness].full} · turn {row.task.turn}
+                        <span className="node-tokens">
+                          {" "}
+                          · {formatTokens(row.task.usage.tokens)} tokens
+                        </span>
                       </span>
                       {row.task.lastError ? (
                         <span className="truncate text-caption text-status-failed">
@@ -186,7 +193,7 @@ function TreeTable({
                     </span>
                   </span>
                 </td>
-                <td className="px-3">
+                <td className="cell-status px-3">
                   <StatusPill
                     tone={tone}
                     title={row.task.progress !== null ? `${row.task.progress}%` : undefined}
@@ -194,7 +201,7 @@ function TreeTable({
                     {row.task.statusLabel}
                   </StatusPill>
                 </td>
-                <td className="px-3">
+                <td className="cell-progress px-3">
                   <span className="flex items-center gap-2">
                     <span className="flex-1">
                       <ProgressBar
@@ -208,8 +215,8 @@ function TreeTable({
                     </span>
                   </span>
                 </td>
-                <td className="px-3 text-right">
-                  <UsageCell usage={row.task.usage} />
+                <td className="cell-usage px-3 text-right">
+                  <UsageCell usage={row.task.usage} hideMoney={viewport === "tablet"} />
                 </td>
               </tr>
             );
@@ -287,11 +294,11 @@ function Timeline({ events }: { events: TreeEvent[] }) {
       {ordered.map((event) => (
         <li
           key={event.seq}
-          className="grid grid-cols-[72px_48px_minmax(0,1fr)] items-center gap-3 border-b border-border-subtle px-4 py-2"
+          className="tl-row grid grid-cols-[72px_48px_minmax(0,1fr)] items-center gap-3 border-b border-border-subtle px-4 py-2"
         >
           <span className="text-mono-sm text-fg-tertiary">{event.ts.slice(11, 19)}</span>
           <span className="text-mono-sm text-fg-tertiary">{event.seq}</span>
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="tl-text flex min-w-0 items-center gap-2">
             <HarnessBadge id={harnessOf(event)} short />
             <span className="truncate text-body-sm">{text(event, "text")}</span>
           </span>
@@ -305,13 +312,16 @@ function SummaryValue({
   label,
   value,
   className = "",
+  slot = "sum-count",
 }: {
   label: string;
   value: ReactNode;
   className?: string;
+  /** Where the value sits on a phone's summary strip (handoff §4 c). */
+  slot?: "sum-count" | "sum-tablet";
 }) {
   return (
-    <div className="flex flex-col">
+    <div className={`${slot} flex flex-col`}>
       <span className="text-caption text-fg-tertiary">{label}</span>
       <span className={`text-body font-medium tabular-nums ${className}`}>{value}</span>
     </div>
@@ -375,8 +385,8 @@ export function TreeScreen({
       ]}
     >
       <div className="flex flex-col gap-5">
-        <header className="flex flex-wrap items-start gap-4">
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <header className="page-head">
+          <div className="t">
             <p className="flex flex-wrap items-center gap-2 text-caption text-fg-tertiary">
               <span className="inline-flex h-5 items-center gap-1 rounded-xs border border-border-default px-1-5 text-caption text-fg-primary">
                 <Icon name="tree" className="icon icon-sm" />
@@ -413,14 +423,22 @@ export function TreeScreen({
                 </Link>
                 {canStop ? (
                   <>
-                    <button type="button" className="btn">
+                    <button type="button" className="btn max-md:hidden">
                       <Icon name="pause" className="icon icon-sm" />
                       Pause tree
                     </button>
-                    <button type="button" className="btn danger">
+                    <button type="button" className="btn danger max-md:hidden">
                       <Icon name="stop" className="icon icon-sm" />
                       Stop
                     </button>
+                    <OverflowMenu
+                      label="More tree actions"
+                      className="md:hidden"
+                      actions={[
+                        { id: "pause", label: "Pause tree", icon: "pause" },
+                        { id: "stop", label: "Stop", icon: "stop", danger: true },
+                      ]}
+                    />
                   </>
                 ) : null}
               </>
@@ -430,7 +448,7 @@ export function TreeScreen({
 
         <section
           aria-label="Tree summary"
-          className="flex flex-wrap items-center gap-6 rounded-lg border border-border-subtle bg-bg-surface px-4 py-3"
+          className="sum-strip flex flex-wrap items-center gap-6 rounded-lg border border-border-subtle bg-bg-surface px-4 py-3"
         >
           <SummaryValue label="Nodes" value={summary.nodes} />
           <SummaryValue label="Running" value={runningNow} className="text-status-running" />
@@ -441,6 +459,7 @@ export function TreeScreen({
           />
           <SummaryValue label="Done" value={summary.done} className="text-status-succeeded" />
           <SummaryValue
+            slot="sum-tablet"
             label="Depth"
             value={
               <>
@@ -449,8 +468,8 @@ export function TreeScreen({
               </>
             }
           />
-          <SummaryValue label="Tokens" value={formatTokens(summary.tokens)} />
-          <div className="flex w-52 flex-col gap-1">
+          <SummaryValue slot="sum-tablet" label="Tokens" value={formatTokens(summary.tokens)} />
+          <div className="sum-wide flex w-52 flex-col gap-1">
             <span className="flex justify-between text-caption text-fg-tertiary">
               Token budget
               <span className="text-fg-primary tabular-nums">
@@ -463,11 +482,16 @@ export function TreeScreen({
               label="Token budget"
             />
           </div>
-          <SummaryValue label="API spend" value={formatUsd(spend.api, "api")} />
+          <SummaryValue slot="sum-tablet" label="API spend" value={formatUsd(spend.api, "api")} />
           <SummaryValue
+            slot="sum-tablet"
             label="Notional"
             value={<NotionalAmount value={formatUsd(spend.notional, "notional")} />}
           />
+          <p className="sum-caption text-caption text-fg-tertiary">
+            API spend {formatUsd(spend.api, "api")} · notional{" "}
+            <NotionalAmount value={formatUsd(spend.notional, "notional")} />
+          </p>
         </section>
 
         {tree.isError ? (

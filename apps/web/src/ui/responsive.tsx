@@ -1,0 +1,307 @@
+/**
+ * B-51 phone and tablet building blocks: breakpoints, sideways scroll rows,
+ * bottom sheets and the overflow ("More … actions") menu.
+ *
+ * Breakpoints follow the handoff (§2.1): phone < 768, tablet 768–1023, then
+ * the desktop shells as built. Layout itself stays in CSS (`max-md:`, `md:`);
+ * these hooks are for the few places where the markup differs (a sheet on a
+ * phone, a popover on a tablet).
+ */
+
+import {
+  type ReactNode,
+  type RefCallback,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
+import { Icon, type IconName } from "../workspace/icons";
+
+export const PHONE_QUERY = "(max-width: 767px)";
+export const TABLET_QUERY = "(min-width: 768px) and (max-width: 1023px)";
+
+export type Viewport = "phone" | "tablet" | "desktop";
+
+/** The viewport class for a width, in CSS pixels. */
+export function viewportFor(width: number): Viewport {
+  if (width < 768) return "phone";
+  if (width < 1024) return "tablet";
+  return "desktop";
+}
+
+function subscribeQuery(query: string) {
+  return (notify: () => void) => {
+    if (typeof window === "undefined" || !window.matchMedia) return () => {};
+    const list = window.matchMedia(query);
+    list.addEventListener("change", notify);
+    return () => list.removeEventListener("change", notify);
+  };
+}
+
+export function useMediaQuery(query: string): boolean {
+  const subscribe = useCallback((notify: () => void) => subscribeQuery(query)(notify), [query]);
+  return useSyncExternalStore(
+    subscribe,
+    () => (typeof window !== "undefined" && window.matchMedia?.(query).matches) || false,
+    () => false,
+  );
+}
+
+export function useViewport(): Viewport {
+  const phone = useMediaQuery(PHONE_QUERY);
+  const tablet = useMediaQuery(TABLET_QUERY);
+  return phone ? "phone" : tablet ? "tablet" : "desktop";
+}
+
+const ACTIVE = '[aria-selected="true"], [aria-pressed="true"], [aria-current="page"], .on, .active';
+
+/**
+ * Where a sideways row should scroll so its active item shows whole, starting
+ * at the item's left edge (handoff §2.4). `null` when it already shows whole.
+ * Pure, so the rule is testable without a browser.
+ */
+export function scrollTargetFor(
+  row: { scrollLeft: number; clientWidth: number; padding: number; fade: number },
+  item: { left: number; width: number },
+): number | null {
+  const viewStart = row.scrollLeft + row.padding;
+  const viewEnd = row.scrollLeft + row.clientWidth - row.fade;
+  if (item.left >= viewStart && item.left + item.width <= viewEnd) return null;
+  return Math.max(0, item.left - row.padding);
+}
+
+/**
+ * A sideways scrolling row (tabs, filter chips, the extra-keys row): never
+ * wraps or clips. Sets `data-more` while items are hidden past the right edge
+ * and `data-scrolled` once it has moved from its start, so CSS can fade each
+ * edge, and scrolls the active item into view when `activeKey` changes.
+ */
+export function useScrollRow(activeKey?: string | null): RefCallback<HTMLElement> {
+  const nodeRef = useRef<HTMLElement | null>(null);
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  const ref = useCallback((next: HTMLElement | null) => {
+    nodeRef.current = next;
+    setNode(next);
+  }, []);
+  useEffect(() => {
+    if (!node) return;
+    const update = () => {
+      const more = node.scrollLeft + node.clientWidth < node.scrollWidth - 1;
+      node.toggleAttribute("data-more", more);
+      node.toggleAttribute("data-scrolled", node.scrollLeft > 1);
+    };
+    update();
+    node.addEventListener("scroll", update, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(node);
+    return () => {
+      node.removeEventListener("scroll", update);
+      observer?.disconnect();
+    };
+  }, [node]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the active item changes
+  useEffect(() => {
+    if (!node) return;
+    const item = node.querySelector<HTMLElement>(ACTIVE);
+    if (!item) return;
+    const padding = Number.parseFloat(getComputedStyle(node).scrollPaddingInlineStart) || 0;
+    const target = scrollTargetFor(
+      { scrollLeft: node.scrollLeft, clientWidth: node.clientWidth, padding, fade: 24 },
+      { left: item.offsetLeft - node.offsetLeft, width: item.offsetWidth },
+    );
+    if (target !== null) node.scrollLeft = target;
+  }, [node, activeKey]);
+  return ref;
+}
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * A modal sheet (handoff §3.3): from the bottom on a phone, as a side drawer
+ * with `side="left"` (the tablet rail's menu). `role="dialog"`, focus moves to
+ * the first row and returns to the trigger on close, Tab stays inside, and
+ * Escape or a tap on the scrim closes it.
+ */
+export function Sheet({
+  open,
+  onClose,
+  label,
+  side = "bottom",
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  label: string;
+  side?: "bottom" | "left";
+  children: ReactNode;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const first = panel.current?.querySelector<HTMLElement>(FOCUSABLE);
+    (first ?? panel.current)?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !panel.current) return;
+      const items = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      const head = items[0];
+      const tail = items[items.length - 1];
+      if (!head || !tail) return;
+      if (event.shiftKey && document.activeElement === head) {
+        event.preventDefault();
+        tail.focus();
+      } else if (!event.shiftKey && document.activeElement === tail) {
+        event.preventDefault();
+        head.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      trigger?.focus();
+    };
+  }, [open]);
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
+    <>
+      <div className="sheet-scrim" aria-hidden="true" onClick={onClose} />
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        className={`sheet ${side === "left" ? "drawer" : ""}`}
+      >
+        {side === "bottom" ? <span className="grab" aria-hidden="true" /> : null}
+        {children}
+      </div>
+    </>,
+    document.body,
+  );
+}
+
+export interface MenuAction {
+  id: string;
+  label: string;
+  icon?: IconName;
+  danger?: boolean;
+  /** Shown as the title, and the row is inert, like the desktop button it mirrors. */
+  disabledTitle?: string;
+  onSelect?: () => void;
+}
+
+/**
+ * The overflow button for header actions that don't fit (handoff §2.5): a
+ * 44×44 `more` button that opens a bottom sheet on a phone and the popover
+ * menu elsewhere. Rows are the same actions as the desktop buttons.
+ */
+export function OverflowMenu({
+  label,
+  actions,
+  className = "",
+}: {
+  label: string;
+  actions: readonly MenuAction[];
+  className?: string;
+}) {
+  const viewport = useViewport();
+  const [open, setOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const id = useId();
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || viewport === "phone") return;
+    const close = (event: MouseEvent) => {
+      if (wrap.current && !wrap.current.contains(event.target as Node)) setOpen(false);
+    };
+    const esc = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open, viewport]);
+  if (actions.length === 0) return null;
+  const rows = (role: "menuitem" | undefined) =>
+    actions.map((action) => (
+      <button
+        key={action.id}
+        type="button"
+        role={role}
+        className={`sheet-row${action.danger ? " danger" : ""}`}
+        aria-disabled={action.disabledTitle ? "true" : undefined}
+        title={action.disabledTitle}
+        onClick={() => {
+          if (action.disabledTitle) {
+            setNotice(action.disabledTitle);
+            return;
+          }
+          setOpen(false);
+          action.onSelect?.();
+        }}
+      >
+        {action.icon ? <Icon name={action.icon} /> : null}
+        {action.label}
+      </button>
+    ));
+  return (
+    <div className={`relative ${className}`} ref={wrap}>
+      <button
+        type="button"
+        className="ibtn"
+        aria-label={label}
+        title={label}
+        aria-haspopup={viewport === "phone" ? "dialog" : "menu"}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => {
+          setNotice(null);
+          setOpen((value) => !value);
+        }}
+      >
+        <Icon name="more" />
+      </button>
+      {viewport === "phone" ? (
+        <Sheet open={open} onClose={() => setOpen(false)} label={label}>
+          <div id={id} className="flex flex-col">
+            <p className="sheet-label">{label}</p>
+            {rows(undefined)}
+            {notice ? (
+              <p className="px-2 pt-2 text-caption text-fg-tertiary" role="status">
+                {notice}
+              </p>
+            ) : null}
+          </div>
+        </Sheet>
+      ) : open ? (
+        <div id={id} role="menu" aria-label={label} className="overflow-pop">
+          {rows("menuitem")}
+          {notice ? (
+            <p className="px-2 py-1 text-caption text-fg-tertiary" role="status">
+              {notice}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

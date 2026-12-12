@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "../router/Router";
+import { useBackTarget } from "../shell/back";
+import { PhoneTopBar } from "../shell/PhoneChrome";
 import { mountTerminalPane } from "../terminal/mount";
+import { OverflowMenu } from "../ui/responsive";
 import {
   type ChatTarget,
   loadChat,
@@ -60,6 +63,9 @@ export function Workspace({
   const queryClient = useQueryClient();
   const viewport = useViewportWidth();
   const breakpoint = breakpointFor(viewport);
+  // Phone (handoff §3.1): no rail or bottom nav, a back-button top bar instead.
+  const phone = viewport < 768;
+  const back = useBackTarget();
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     document.documentElement.dataset.theme === "light" ? "light" : "dark",
   );
@@ -367,6 +373,7 @@ export function Workspace({
           </span>
         </div>
       </aside>
+      {phone ? <PhoneTopBar title={task?.title ?? "Task workspace"} back={back} /> : null}
       <header className="topbar">
         <nav className="crumbs" aria-label="Breadcrumb">
           {shownCrumbs.map((crumb, index) => (
@@ -416,6 +423,29 @@ export function Workspace({
               <Icon name="eye" className="icon icon-sm" />
               Viewer · read-only
             </span>
+          ) : null}
+          {access &&
+          access.role !== "viewer" &&
+          breakpoint === "narrow" &&
+          access.canControlTask ? (
+            <OverflowMenu
+              label="More workspace actions"
+              actions={[
+                {
+                  id: "pause",
+                  label: "Pause",
+                  icon: "pause",
+                  onSelect: () => setNotice("Task pause waits for the scheduler."),
+                },
+                {
+                  id: "stop",
+                  label: "Stop",
+                  icon: "stop",
+                  danger: true,
+                  onSelect: () => setNotice("Task stop waits for the scheduler."),
+                },
+              ]}
+            />
           ) : null}
           {access && access.role !== "viewer" && breakpoint !== "narrow" ? (
             <>

@@ -15,6 +15,7 @@ import {
   PageHeader,
   Toggle,
 } from "../ui/primitives";
+import { useScrollRow } from "../ui/responsive";
 import { Icon } from "../workspace/icons";
 import { NotFoundScreen } from "./NotFound";
 
@@ -39,7 +40,7 @@ function Row({
   locked?: boolean;
 }) {
   return (
-    <div className="flex items-center gap-4 border-b border-border-subtle px-4 py-3 last:border-b-0">
+    <div className="set-row flex items-center gap-4 border-b border-border-subtle px-4 py-3 last:border-b-0">
       <div className="flex min-w-0 flex-1 flex-col gap-0-5">
         <p className="flex items-center gap-1-5 text-body-sm font-medium">
           {title}
@@ -47,7 +48,9 @@ function Row({
         </p>
         {body ? <p className="text-caption text-fg-tertiary">{body}</p> : null}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-2">{children}</div>
+      <div className="flex flex-wrap items-center justify-end gap-2 max-md:justify-start">
+        {children}
+      </div>
     </div>
   );
 }
@@ -84,6 +87,7 @@ export function SettingsScreen({ org }: { org: string }) {
   const query = useRecordingSettings(org);
   const [draft, setDraft] = useState<RecordingSettings | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const navRow = useScrollRow("settings");
   useEffect(() => {
     if (query.data) setDraft(query.data);
   }, [query.data]);
@@ -121,7 +125,11 @@ export function SettingsScreen({ org }: { org: string }) {
           <Banner onRetry={() => void query.refetch()}>Couldn't load settings.</Banner>
         ) : null}
         <div className="grid gap-4 lg:grid-cols-[180px_minmax(0,1fr)]">
-          <nav aria-label="Settings sections" className="flex flex-col gap-1">
+          <nav
+            ref={navRow}
+            aria-label="Settings sections"
+            className="set-nav hscroll gap-1 lg:flex-col"
+          >
             {SECTIONS.map((section) =>
               section === "Recording & memory" ? (
                 <span key={section} className="nav-item active" aria-current="page">
@@ -142,7 +150,9 @@ export function SettingsScreen({ org }: { org: string }) {
             )}
             {principal.role === "owner" ? (
               <>
-                <p className="mt-3 px-2 text-micro uppercase text-fg-tertiary">Owner only</p>
+                <p className="mt-3 px-2 text-micro uppercase text-fg-tertiary max-lg:mt-0 max-lg:self-center">
+                  Owner only
+                </p>
                 <button
                   type="button"
                   className="nav-item border-0 bg-transparent text-left"

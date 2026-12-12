@@ -100,6 +100,26 @@
   --sidebar-w: 232px;
   --topbar-h: 52px;
   --content-pad: 24px;
+  --rail-w: 56px; /* B-51: the rail width, a literal in AppShell and workspace.css before */
+  --hit-min: 44px; /* B-51: minimum touch target below 1024 and on any coarse pointer */
+  --bottomnav-h: 56px; /* B-51: phone bottom nav, before env(safe-area-inset-bottom) */
+}
+
+/* B-51 phone (<768): same names, phone values. body-sm 14/20 is the phone reading size. */
+@media (max-width: 767px) {
+  :root {
+    --content-pad: 16px;
+    --text-display: 600 24px / 32px var(--font-sans);
+    --text-h1: 600 20px / 26px var(--font-sans);
+    --text-body-sm: 400 14px / 20px var(--font-sans);
+  }
+}
+
+/* B-51 tablet (768–1023). */
+@media (min-width: 768px) and (max-width: 1023px) {
+  :root {
+    --content-pad: 20px;
+  }
 }
 
 [data-theme="light"] {

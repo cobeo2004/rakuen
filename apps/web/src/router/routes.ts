@@ -45,7 +45,7 @@ export type Route =
       filter: MemoryFilter;
       symbol: string | null;
     }
-  | { name: "review"; org: string; project: string; empty: boolean }
+  | { name: "review"; org: string; project: string; empty: boolean; note: string | null }
   | { name: "settings"; org: string; section: "recording-memory" }
   | { name: "not-found"; path: string };
 

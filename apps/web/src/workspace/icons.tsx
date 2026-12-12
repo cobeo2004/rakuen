@@ -39,7 +39,10 @@ export type IconName =
   | "alert"
   | "back"
   | "record"
-  | "camera";
+  | "camera"
+  | "more"
+  | "menu"
+  | "logout";
 
 const PATHS: Record<IconName, string> = {
   terminal: "M4 6h16M4 12h8M4 18h12",
@@ -85,6 +88,9 @@ const PATHS: Record<IconName, string> = {
   back: "m15 6-6 6 6 6",
   record: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z",
   camera: "M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  more: "M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
 };
 
 export function Icon({ name, className }: { name: IconName; className?: string }) {

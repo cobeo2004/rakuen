@@ -5,6 +5,7 @@ import { mountRecordingPreview } from "./recording/mount";
 import "./styles/theme.css";
 import "./styles/workspace.css";
 import "./styles/dashboard.css";
+import "./styles/responsive.css";
 import { RouterProvider } from "@tanstack/react-router";
 import { createAppRouter } from "./router/router";
 import { legacyPaneOf } from "./router/routes";

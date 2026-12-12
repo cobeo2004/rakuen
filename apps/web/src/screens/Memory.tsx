@@ -142,8 +142,8 @@ function MemoryCard({
       <div className="border-b border-border-subtle">
         <MemoryTabs value={tab} counts={data.counts} admin={admin} base={base} />
       </div>
-      <div className="flex items-center gap-2 border-b border-border-subtle px-4 py-3">
-        <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border-default bg-bg-inset px-2">
+      <div className="flex items-center gap-2 border-b border-border-subtle px-4 py-3 max-md:flex-wrap">
+        <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border-default bg-bg-inset px-2 max-lg:h-11 max-md:basis-full">
           <Icon name="search" className="icon icon-sm text-fg-tertiary" />
           <input
             aria-label="Search memory"
@@ -172,7 +172,7 @@ function MemoryCard({
           <Icon name="filter" className="icon icon-sm" />
         </button>
       </div>
-      <div className="flex items-center gap-3 border-b border-border-subtle px-4 py-2 text-caption text-fg-secondary">
+      <div className="flex items-center gap-3 border-b border-border-subtle px-4 py-2 text-caption text-fg-secondary max-md:flex-wrap">
         Start-up budget
         <span className="flex-1">
           <ProgressBar
@@ -181,7 +181,7 @@ function MemoryCard({
             label="Start-up budget"
           />
         </span>
-        <span className="text-mono-sm text-fg-tertiary">
+        <span className="text-mono-sm text-fg-tertiary max-md:basis-full">
           {(data.budget.tokens / 1000).toFixed(1)}k / {data.budget.limit / 1000}k tok ·{" "}
           {data.budget.notes} / {data.budget.maxNotes} notes
         </span>
@@ -234,7 +234,7 @@ function GraphCard({ data, symbol }: { data: MemoryData["graph"]; symbol: string
   return (
     <Card label="Code graph" className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-border-subtle px-4 py-3">
-        <label className="flex h-8 w-52 items-center gap-2 rounded-md border border-border-default bg-bg-inset px-2">
+        <label className="flex h-8 w-52 items-center gap-2 rounded-md border border-border-default bg-bg-inset px-2 max-lg:h-11 max-md:w-full">
           <Icon name="search" className="icon icon-sm text-fg-tertiary" />
           <input
             aria-label="Symbol"

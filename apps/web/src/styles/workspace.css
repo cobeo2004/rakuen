@@ -2,7 +2,7 @@
 
 .shell.has-rail {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
   grid-template-rows: var(--topbar-h) minmax(0, 1fr);
   height: 100dvh;
   background: var(--bg-canvas);
