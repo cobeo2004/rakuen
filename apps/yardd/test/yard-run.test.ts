@@ -1,4 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ClaudeCodeAdapter } from "@rakuen/adapter-claude";
@@ -12,7 +14,14 @@ import {
   DockerWorkspaceProvider,
 } from "@rakuen/workspace-docker";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EXIT, parseRunArgs, runYard, UsageError, type YardRunDeps } from "../src/yard-run.ts";
+import {
+  createSignalHandler,
+  EXIT,
+  parseRunArgs,
+  runYard,
+  UsageError,
+  type YardRunDeps,
+} from "../src/yard-run.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const claudeFixture = path.join(
@@ -193,7 +202,9 @@ describe("yard run --harness claude-code", () => {
     expect(spawner.calls).toHaveLength(1);
     const call = spawner.calls[0];
     expect(call?.cmd).toBe("claude");
-    expect(call?.args.at(-1)).toBe("Summarise the readme");
+    // The prompt goes over stdin, so `ps` on the host never shows it.
+    expect(call?.args).not.toContain("Summarise the readme");
+    expect(call?.opts.stdin).toBe("Summarise the readme");
     expect(call?.opts.cwd).toBe("/workspace");
     expect(call?.opts.env).toEqual({});
     const started = events(run.out)[0];
@@ -219,10 +230,14 @@ describe("yard run --harness claude-code", () => {
 
   it("runs claude through docker exec in the workspace by default", async () => {
     const launched: { file: string; args: readonly string[] }[] = [];
+    const stdinCopy = path.join(mkdtempSync(path.join(tmpdir(), "yard-run-")), "stdin");
     const execSpawn = (file: string, args: readonly string[]): ChildProcess => {
       launched.push({ file, args });
-      // Stand-in for `docker exec … claude …`: replay a recorded stream.
-      return spawn("cat", [claudeFixture], { stdio: ["pipe", "pipe", "pipe"] });
+      // Stand-in for `docker exec -i … claude …`: keep what arrives on
+      // stdin, then replay a recorded stream.
+      return spawn("sh", ["-c", 'cat > "$1"; cat "$0"', claudeFixture, stdinCopy], {
+        stdio: ["pipe", "pipe", "pipe"],
+      });
     };
     const run = await yard(["run", "--harness", "claude-code", "--", "-not a flag"], {
       execSpawn,
@@ -231,8 +246,9 @@ describe("yard run --harness claude-code", () => {
     expect(launched).toHaveLength(1);
     const [first] = launched;
     expect(first?.file).toBe("docker");
-    expect(first?.args.slice(0, 7)).toEqual([
+    expect(first?.args.slice(0, 8)).toEqual([
       "exec",
+      "-i",
       "-u",
       "yard",
       "-w",
@@ -241,7 +257,8 @@ describe("yard run --harness claude-code", () => {
       "claude",
     ]);
     expect(first?.args).not.toContain("--env-file");
-    expect(first?.args.at(-1)).toBe("-not a flag");
+    expect(first?.args).not.toContain("-not a flag");
+    expect(readFileSync(stdinCopy, "utf8")).toBe("-not a flag");
     expect(events(run.out).at(-1)?.type).toBe("turn.completed");
   });
 });
@@ -284,5 +301,61 @@ describe("yard run arguments", () => {
     const run = await yard(["run", "--help"]);
     expect(run.code).toBe(EXIT.ok);
     expect(run.out[0]).toMatch(/^Usage: yard run/);
+  });
+});
+
+describe("yard signal handling", () => {
+  function handler() {
+    const controller = new AbortController();
+    const lines: string[] = [];
+    const exits: number[] = [];
+    let cleanups = 0;
+    const onSignal = createSignalHandler({
+      controller,
+      err: (line) => lines.push(line),
+      cleanup: () => {
+        cleanups += 1;
+        return ["rakuen-ws-t-1"];
+      },
+      exit: (code) => exits.push(code),
+    });
+    return { controller, lines, exits, onSignal, cleanups: () => cleanups };
+  }
+
+  it("interrupts on the first SIGINT, and cleans up then exits on the second", () => {
+    const h = handler();
+    h.onSignal("SIGINT");
+    expect(h.controller.signal.aborted).toBe(true);
+    expect(h.exits).toEqual([]);
+    expect(h.cleanups()).toBe(0);
+    expect(h.lines).toEqual(["yard run: interrupting (Ctrl-C again to exit now)"]);
+    h.onSignal("SIGINT");
+    expect(h.cleanups()).toBe(1);
+    expect(h.exits).toEqual([130]);
+    expect(h.lines.at(-1)).toBe("yard run: removed rakuen-ws-t-1 before exiting");
+  });
+
+  it("treats SIGTERM and SIGHUP the same way, with their own exit codes", () => {
+    const term = handler();
+    term.onSignal("SIGTERM");
+    expect(term.controller.signal.aborted).toBe(true);
+    expect(term.lines).toEqual(["yard run: interrupting on SIGTERM (send it again to exit now)"]);
+    term.onSignal("SIGTERM");
+    expect(term.exits).toEqual([143]);
+
+    const hup = handler();
+    hup.onSignal("SIGHUP");
+    hup.onSignal("SIGHUP");
+    expect(hup.cleanups()).toBe(1);
+    expect(hup.exits).toEqual([129]);
+  });
+
+  it("hands the provider to onProvider so a forced exit can clean up", async () => {
+    const seen: string[] = [];
+    const run = await yard(["run", "hi"], {
+      onProvider: (provider) => seen.push(provider.id),
+    });
+    expect(run.code).toBe(EXIT.ok);
+    expect(seen).toEqual(["docker"]);
   });
 });

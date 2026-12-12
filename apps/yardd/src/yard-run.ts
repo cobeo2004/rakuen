@@ -122,7 +122,11 @@ function parseRunArgsRaw(argv: readonly string[]) {
 export function dockerSpawner(provider: DockerWorkspaceProvider, ws: Workspace): Spawner {
   return {
     spawn(cmd, args, opts) {
-      return provider.spawnExec(ws.id, cmd, args, { cwd: opts.cwd, env: opts.env });
+      return provider.spawnExec(ws.id, cmd, args, {
+        cwd: opts.cwd,
+        env: opts.env,
+        ...(opts.stdin === undefined ? {} : { input: opts.stdin }),
+      });
     },
   };
 }
@@ -140,6 +144,8 @@ export interface YardRunDeps {
   adapterFor?(task: Task, ws: Workspace): HarnessAdapter;
   /** Aborting it interrupts the turn (Ctrl-C). */
   signal?: AbortSignal;
+  /** Called with the provider once it exists, so a forced exit can clean up after it. */
+  onProvider?(provider: DockerWorkspaceProvider): void;
   newTaskId?(): string;
 }
 
@@ -183,6 +189,7 @@ async function runOnce(options: YardRunOptions, deps: YardRunDeps): Promise<numb
     if (options.image !== undefined) providerOptions.image = options.image;
     if (options.user !== undefined) providerOptions.user = options.user;
     provider = (deps.createProvider ?? ((o) => new DockerWorkspaceProvider(o)))(providerOptions);
+    deps.onProvider?.(provider);
   } catch (error) {
     deps.err(`yard run: ${error instanceof Error ? error.message : String(error)}`);
     return EXIT.usage;
@@ -210,8 +217,9 @@ async function runOnce(options: YardRunOptions, deps: YardRunDeps): Promise<numb
       if (claimed.harness === "claude-code") {
         const spawner = (deps.spawnerFor ?? dockerSpawner)(provider, ws);
         // `hostEnv: {}`: nothing from this shell (PATH, HOME, keys) reaches
-        // the container. The image supplies its own PATH and HOME.
-        return new ClaudeCodeAdapter({ spawner, hostEnv: {} });
+        // the container. The image supplies its own PATH and HOME. The
+        // prompt goes over stdin, not the argv that `ps` shows on the host.
+        return new ClaudeCodeAdapter({ spawner, hostEnv: {}, promptVia: "stdin" });
       }
       return new FakeHarness();
     });
@@ -267,4 +275,41 @@ async function runOnce(options: YardRunOptions, deps: YardRunDeps): Promise<numb
   if (result.status === "succeeded") return EXIT.ok;
   if (result.status === "cancelled") return EXIT.interrupted;
   return EXIT.failed;
+}
+
+/** Exit codes for a forced exit: 128 plus the signal number. */
+export const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const;
+export type YardSignal = keyof typeof SIGNAL_EXIT;
+
+export interface SignalHandlerDeps {
+  /** Aborted by the first signal: the turn is interrupted and the workspace removed. */
+  controller: AbortController;
+  err(line: string): void;
+  /** Blocking cleanup before a forced exit. Returns the containers it removed. */
+  cleanup(): string[];
+  exit(code: number): void;
+}
+
+/**
+ * SIGINT, SIGTERM, and SIGHUP all ask for the same thing. The first one
+ * interrupts the turn and lets `yard run` remove its workspace as usual. A
+ * second one exits at once, but first kills the `docker exec` and in-flight
+ * `docker` calls and force-removes every container this run made, so a
+ * forced exit does not leave one behind.
+ */
+export function createSignalHandler(deps: SignalHandlerDeps): (signal: YardSignal) => void {
+  return (signal) => {
+    if (!deps.controller.signal.aborted) {
+      deps.err(
+        signal === "SIGINT"
+          ? "yard run: interrupting (Ctrl-C again to exit now)"
+          : `yard run: interrupting on ${signal} (send it again to exit now)`,
+      );
+      deps.controller.abort();
+      return;
+    }
+    const removed = deps.cleanup();
+    if (removed.length > 0) deps.err(`yard run: removed ${removed.join(", ")} before exiting`);
+    deps.exit(SIGNAL_EXIT[signal]);
+  };
 }

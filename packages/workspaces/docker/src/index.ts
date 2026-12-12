@@ -1,5 +1,6 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -21,6 +22,8 @@ import {
   createDockerRunner,
   DockerCommandError,
   type DockerRunner,
+  killDockerCalls,
+  killGroup,
 } from "./docker-cli.js";
 import { assertNonRootUser, containerCommand, DOCKER_PTY_USER } from "./docker-exec.js";
 import { MemoryPty } from "./memory-pty.js";
@@ -37,6 +40,7 @@ import {
   envFileContents,
   execArgs,
   inspectLabelsArgs,
+  OWNER_LABEL,
   PROVIDER_LABEL,
   parseRuntimes,
   prepareWorkdirArgs,
@@ -95,7 +99,21 @@ export interface DockerWorkspaceOptions {
    * default spawns it in its own process group, so `kill` reaches `docker`
    * through the `sh -c 'cat | exec docker …'` wrapper too.
    */
-  execSpawn?: (file: string, args: readonly string[]) => ChildProcess;
+  execSpawn?: (file: string, args: readonly string[], io?: ExecSpawnIo) => ChildProcess;
+  /**
+   * Value of the `dev.rakuen.owner` label on every container this provider
+   * makes. Default `<hostname>:<pid>`, so a sweep can find containers whose
+   * owner process is gone.
+   */
+  owner?: string;
+  /** Runs one blocking `docker` call for `forceCleanupSync`. Tests inject a fake. */
+  dockerSync?: (args: readonly string[], timeoutMs: number) => void;
+}
+
+/** Extra plumbing `spawnExec` asks of `execSpawn`. */
+export interface ExecSpawnIo {
+  /** Open a fourth pipe (fd 3) for the env file, because stdin carries input. */
+  envPipe?: boolean;
 }
 
 /** How a `spawnExec` process ended. `error` is set when it could not start. */
@@ -117,8 +135,10 @@ export interface ExecStream {
 export interface SpawnExecOptions {
   /** Absolute directory inside the container. Default: the workdir. */
   cwd?: string;
-  /** Exactly the variables the program gets on top of the image's own. Sent over stdin. */
+  /** Exactly the variables the program gets on top of the image's own. Sent over a pipe. */
   env?: Readonly<Record<string, string>>;
+  /** Text written to the program's stdin (`docker exec -i`), then closed. Default: none. */
+  input?: string;
 }
 
 class ProcPty implements PtySession {
@@ -222,6 +242,10 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
   private readonly workspaces = new Map<string, KnownWorkspace>();
   /** Tasks whose `create` is in flight, so a second concurrent create is refused. */
   private readonly creating = new Set<string>();
+  /** Container names whose `create` is in flight, for `forceCleanupSync`. */
+  private readonly pendingNames = new Set<string>();
+  /** `spawnExec` processes still running, for `forceCleanupSync`. */
+  private readonly execChildren = new Set<ChildProcess>();
   private readonly options: DockerWorkspaceOptions;
   private readonly docker: DockerRunner;
   private readonly user: string;
@@ -293,9 +317,11 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
         [PROVIDER_LABEL]: "docker",
         "dev.rakuen.task": spec.taskId,
         "dev.rakuen.project": spec.projectId,
+        [OWNER_LABEL]: this.options.owner ?? `${hostname()}:${process.pid}`,
       },
       envFromStdin: envFile.length > 0,
     });
+    this.pendingNames.add(name);
     try {
       // `docker run` can create the container and then fail to start it
       // (unknown user, OCI or runsc error). Remove it on any failure here.
@@ -320,6 +346,8 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
       const conflict = error instanceof DockerCommandError && /already in use/i.test(error.stderr);
       if (!conflict) await this.docker(destroyArgs(name)).catch(() => undefined);
       throw error;
+    } finally {
+      this.pendingNames.delete(name);
     }
     this.workspaces.set(name, { taskId: spec.taskId, projectId: spec.projectId });
     this.bindContainer(spec.taskId, name);
@@ -399,20 +427,43 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
     this.known(workspace);
     const cwd = options.cwd ?? this.workdir;
     const envFile = envFileContents(options.env ?? {});
-    const argv = streamExecArgs(workspace, this.user, cwd, command, args, envFile.length > 0);
+    const hasEnv = envFile.length > 0;
+    const hasInput = options.input !== undefined;
     const launch = this.options.execSpawn ?? defaultExecSpawn;
-    const child =
-      envFile.length > 0
-        ? launch("sh", ["-c", 'cat | exec "$0" "$@"', "docker", ...argv])
-        : launch("docker", argv);
+    let child: ChildProcess;
+    if (hasEnv && hasInput) {
+      // Stdin carries the input, so the env file comes on fd 3. `cat` turns
+      // Node's socket into a real pipe that docker can open by path (fd 6);
+      // fd 5 hands the original stdin back to docker for `-i`.
+      const argv = streamExecArgs(workspace, this.user, cwd, command, args, "/dev/fd/6", true);
+      child = launch(
+        "sh",
+        [
+          "-c",
+          'exec 5<&0; cat <&3 | { exec 6<&0 0<&5 5<&- 3<&-; exec "$0" "$@"; }',
+          "docker",
+          ...argv,
+        ],
+        { envPipe: true },
+      );
+    } else if (hasEnv) {
+      const argv = streamExecArgs(workspace, this.user, cwd, command, args, true);
+      child = launch("sh", ["-c", 'cat | exec "$0" "$@"', "docker", ...argv]);
+    } else {
+      const argv = streamExecArgs(workspace, this.user, cwd, command, args, false, hasInput);
+      child = launch("docker", argv);
+    }
+    this.execChildren.add(child);
     const exited = new Promise<ExecStreamExit>((resolve) => {
       let settled = false;
       child.once("error", (error) => {
+        this.execChildren.delete(child);
         if (settled) return;
         settled = true;
         resolve({ code: null, signal: null, error });
       });
       child.once("close", (code, signal) => {
+        this.execChildren.delete(child);
         if (settled) return;
         settled = true;
         resolve({ code, signal });
@@ -421,8 +472,16 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
     // A program that exits before docker reads stdin makes the write fail
     // with EPIPE. The exit code already says what happened.
     child.stdin?.on("error", () => {});
-    if (envFile.length > 0) child.stdin?.end(envFile);
-    else child.stdin?.end();
+    if (hasEnv && hasInput) {
+      const envPipe = child.stdio[3];
+      if (!envPipe || !("write" in envPipe)) {
+        throw new Error("docker exec was started without the env pipe");
+      }
+      envPipe.on("error", () => {});
+      envPipe.end(envFile);
+      child.stdin?.end(options.input);
+    } else if (hasEnv) child.stdin?.end(envFile);
+    else child.stdin?.end(options.input);
     const stdout = child.stdout;
     const stderr = child.stderr;
     if (!stdout || !stderr)
@@ -435,15 +494,8 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
         if (child.exitCode !== null || child.signalCode !== null) return;
         // The default spawn makes the child a process-group leader; signal
         // the group so `cat` and `docker` behind `sh` stop too.
-        if (child.pid !== undefined && isGroupLeader(child)) {
-          try {
-            process.kill(-child.pid, signal);
-            return;
-          } catch {
-            // fall through to the child itself
-          }
-        }
-        child.kill(signal);
+        if (isGroupLeader(child)) killGroup(child, signal);
+        else child.kill(signal);
       },
     };
   }
@@ -489,6 +541,44 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
     for (const [task, container] of this.containers) {
       if (container === workspace) this.containers.delete(task);
     }
+  }
+
+  /**
+   * Last-resort cleanup before a forced exit (a second Ctrl-C, SIGTERM, an
+   * uncaught error). Blocking, so it can run in a signal or `exit` handler:
+   * SIGKILLs every `spawnExec` process and in-flight `docker` call, then runs
+   * `docker rm -f -v` for every container this provider made or is making,
+   * each with a short timeout. Returns the names it tried. Never throws.
+   * A container that a killed `docker run` still manages to create after
+   * this keeps its owner label; sweeping dead owners is a follow-up.
+   */
+  forceCleanupSync(timeoutMs = 5_000): string[] {
+    for (const child of this.execChildren) {
+      if (isGroupLeader(child)) killGroup(child, "SIGKILL");
+      else child.kill("SIGKILL");
+    }
+    this.execChildren.clear();
+    killDockerCalls("SIGKILL");
+    const names = [...new Set([...this.workspaces.keys(), ...this.pendingNames])];
+    const run = this.options.dockerSync ?? defaultDockerSync;
+    for (const name of names) {
+      try {
+        run(destroyArgs(name), timeoutMs);
+      } catch {
+        // best effort: the process is exiting
+      }
+      this.workspaces.delete(name);
+      for (const [task, container] of this.containers) {
+        if (container === name) this.containers.delete(task);
+      }
+    }
+    this.pendingNames.clear();
+    return names;
+  }
+
+  /** Containers this provider made or is making and has not removed yet. */
+  liveWorkspaceNames(): string[] {
+    return [...new Set([...this.workspaces.keys(), ...this.pendingNames])];
   }
 
   private known(workspace: WorkspaceId): KnownWorkspace {
@@ -555,10 +645,17 @@ function isGroupLeader(child: ChildProcess): boolean {
   return groupLeaders.has(child);
 }
 
-function defaultExecSpawn(file: string, args: readonly string[]): ChildProcess {
-  const child = spawn(file, [...args], { stdio: ["pipe", "pipe", "pipe"], detached: true });
+function defaultExecSpawn(file: string, args: readonly string[], io?: ExecSpawnIo): ChildProcess {
+  const stdio: Array<"pipe"> = io?.envPipe
+    ? ["pipe", "pipe", "pipe", "pipe"]
+    : ["pipe", "pipe", "pipe"];
+  const child = spawn(file, [...args], { stdio, detached: true });
   groupLeaders.add(child);
   return child;
+}
+
+function defaultDockerSync(args: readonly string[], timeoutMs: number): void {
+  spawnSync("docker", [...args], { stdio: "ignore", timeout: timeoutMs, killSignal: "SIGKILL" });
 }
 
 function defaultSuffix(): string {
@@ -572,6 +669,7 @@ export {
   DockerCommandError,
   DockerOutputLimitError,
   type DockerRunner,
+  killDockerCalls,
 } from "./docker-cli.js";
 export { assertNonRootUser, containerCommand, DOCKER_PTY_USER } from "./docker-exec.js";
 export { MemoryPty } from "./memory-pty.js";
@@ -582,6 +680,7 @@ export {
   DEFAULT_PIDS_LIMIT,
   DEFAULT_WORKDIR,
   DEFAULT_WORKSPACE_IMAGE,
+  OWNER_LABEL,
   PROVIDER_LABEL,
   parseRuntimes,
   streamExecArgs,

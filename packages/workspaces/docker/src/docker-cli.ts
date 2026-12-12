@@ -37,6 +37,21 @@ export class DockerOutputLimitError extends Error {
   }
 }
 
+/** `docker` calls started by any default runner and not yet closed. */
+const liveCalls = new Set<ChildProcess>();
+
+/**
+ * Signals every `docker` call still running from a default runner, with its
+ * process group. Used before a forced exit: a detached `docker run` would
+ * otherwise outlive this process and still start its container.
+ */
+export function killDockerCalls(signal: NodeJS.Signals = "SIGKILL"): number {
+  const count = liveCalls.size;
+  for (const child of liveCalls) killGroup(child, signal);
+  liveCalls.clear();
+  return count;
+}
+
 /**
  * Default runner: spawns the `docker` binary on PATH with this process's own
  * environment. Workspace env never reaches the client, so it cannot change
@@ -54,6 +69,9 @@ export function createDockerRunner(binary = "docker"): DockerRunner {
             detached: true,
           })
         : spawn(binary, [...args], { stdio: ["pipe", "pipe", "pipe"], detached: true });
+      liveCalls.add(child);
+      child.once("close", () => liveCalls.delete(child));
+      child.once("error", () => liveCalls.delete(child));
       const stdout: Buffer[] = [];
       const stderr: Buffer[] = [];
       const limit = options.maxOutputBytes;
@@ -92,7 +110,7 @@ export function createDockerRunner(binary = "docker"): DockerRunner {
 }
 
 /** Signals the child's whole process group (`sh`, `cat`, and `docker`), falling back to the child. */
-function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+export function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid !== undefined) {
     try {
       process.kill(-child.pid, signal);

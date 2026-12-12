@@ -283,7 +283,11 @@ Follow-ups:
 Follow-ups:
 
 - Submit to a running yardd or the shared Postgres queue. Today `yard run` uses its own in-process `InMemoryScheduler`, so it never claims someone else's task; the Postgres path needs an org and project row to exist.
-- Start a `SchedulerWorker` in the yardd process with this runner (with `require-runsc`). After B-50 merges, the worker records the outcome from whether the handler throws; the runner then throws on a failed turn instead of calling `finish`.
+- Start a `SchedulerWorker` in the yardd process with this runner (with `require-runsc`).
+- **B-50 overlap, for whichever of B-13 and B-50 merges second.** B-50's worker calls `finish` itself from whether the handler throws, and passes a lease signal. `createTurnRunner` must then: drop its own `scheduler.finish` call; return normally on success; on a failed turn, call `onOutcome` and then throw, so the worker records `failed`; call `finish(task, "cancelled")` only when the user's own signal (Ctrl-C) aborted the turn, and never because the lease signal aborted, since a lost lease means another worker now owns the task. Keep one scheduler per worker loop: the lease holder id belongs to the `StoreScheduler`.
+- **Repeated turns repeat outside effects.** With B-50 a task is run at least once: a turn whose lease lapses is run again from the start, in a new workspace. Whatever the first attempt did outside its container happens again: tokens and money spent, pushes, comments, PRs. The in-process `yard run` queue never retries, but a yardd worker on the Postgres queue will. Turns that push or spend need an idempotency key or a check before they act.
+- Read the prompt from stdin or a file (`yard run -`). The harness argv no longer carries it, but `yard`'s own command line still shows what was typed.
+- Sweep containers whose owner is gone. Every container carries `dev.rakuen.owner=<hostname>:<pid>`; a process killed with SIGKILL cannot clean up, so a sweep should remove containers whose owner pid is dead on this host.
 - A login for `claude` inside the container, per the [auth design](harnesses/auth.md). Until then a live claude-code turn stops at the CLI's own auth error.
 - Codex, Cursor, Gemini, and OpenCode in `yard run` once their adapters run.
 - A network for harness turns: a live turn needs `--network` set to a Docker network with egress; the default is `none`.

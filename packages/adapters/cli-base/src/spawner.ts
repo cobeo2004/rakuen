@@ -22,6 +22,11 @@ export interface SpawnOptions {
   cwd: string;
   /** The complete child environment. Nothing is inherited from the parent process. */
   env: Readonly<Record<string, string>>;
+  /**
+   * Text written to the child's stdin, which is then closed. Used to keep the
+   * prompt off the host argv, where `ps` shows it. Unset: stdin is empty.
+   */
+  stdin?: string;
 }
 
 /**
@@ -39,8 +44,12 @@ export const nodeSpawner: Spawner = {
     const child = spawnChild(cmd, [...args], {
       cwd: opts.cwd,
       env: { ...opts.env },
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
     });
+    // Stdin is a pipe either way: closed at once (empty) or after the input.
+    // A CLI that exits without reading stdin makes the write fail with EPIPE.
+    child.stdin.on("error", () => {});
+    child.stdin.end(opts.stdin);
     const exited = new Promise<ChildExit>((resolve) => {
       let settled = false;
       child.once("error", (error) => {
@@ -138,7 +147,15 @@ export function fixtureSpawner(
     calls,
     children,
     spawn(cmd, args, opts) {
-      calls.push({ cmd, args: [...args], opts: { cwd: opts.cwd, env: { ...opts.env } } });
+      calls.push({
+        cmd,
+        args: [...args],
+        opts: {
+          cwd: opts.cwd,
+          env: { ...opts.env },
+          ...(opts.stdin === undefined ? {} : { stdin: opts.stdin }),
+        },
+      });
       const chunks = fixtureChunks(source, options.chunkSize);
       const kills: string[] = [];
       let killed = false;

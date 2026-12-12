@@ -211,4 +211,51 @@ describe("createTurnRunner claim context", () => {
     expect(outcomes[0]).toMatchObject({ status: "cancelled", reason: "interrupted" });
     expect(provider.destroyed).toEqual(["ws-late"]);
   });
+
+  it("stops a turn that has printed nothing yet by removing its workspace", async () => {
+    // A harness that hangs before its first event, until its workspace goes.
+    let gone: () => void = () => {};
+    const removed = new Promise<void>((resolve) => {
+      gone = resolve;
+    });
+    class Watched extends Recorder {
+      override async destroy(id: ReturnType<typeof workspaceId>): Promise<void> {
+        await super.destroy(id);
+        gone();
+      }
+    }
+    const silent = new FakeHarness();
+    silent.startTurn = async function* () {
+      await removed;
+      yield {
+        seq: 1,
+        type: "turn.failed",
+        ts: new Date().toISOString(),
+        taskId: taskId("quiet"),
+        payload: { runId: "fake:gone", reason: "exit" },
+      } satisfies NormalizedEvent;
+    };
+    const provider = new Watched();
+    const scheduler = new InMemoryScheduler();
+    const stop = new AbortController();
+    const outcomes: TurnOutcome[] = [];
+    const runner = createTurnRunner({
+      scheduler,
+      provider,
+      adapterFor: () => silent,
+      onEvent: () => {},
+      onOutcome: (_task, outcome) => outcomes.push(outcome),
+      signal: stop.signal,
+    });
+    await scheduler.enqueue(newTask("quiet"));
+    const claimed = await scheduler.claimNext();
+    if (!claimed) throw new Error("nothing claimed");
+    const running = runner(claimed);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    stop.abort();
+    await running;
+    expect(outcomes).toEqual([{ status: "cancelled", reason: "interrupted" }]);
+    // Removed once, by the interrupt; the cleanup after the turn reuses it.
+    expect(provider.destroyed).toEqual(["ws-quiet"]);
+  });
 });

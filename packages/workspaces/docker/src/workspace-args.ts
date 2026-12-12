@@ -12,6 +12,8 @@ export const DEFAULT_WORKDIR = "/workspace";
 export const WORKSPACE_NAME_PREFIX = "rakuen-ws-";
 /** Label that marks a container as this provider's, checked by `adopt`. */
 export const PROVIDER_LABEL = "dev.rakuen.provider";
+/** `<hostname>:<pid>` of the process that made the container, for a dead-owner sweep. */
+export const OWNER_LABEL = "dev.rakuen.owner";
 /** Default `--pids-limit`. */
 export const DEFAULT_PIDS_LIMIT = 512;
 
@@ -237,10 +239,11 @@ export function execArgs(
 
 /**
  * Streaming `docker exec` for a long-running program such as a harness CLI.
- * Always program plus arguments, never `sh -c`. With `envFromStdin` the call
- * reads `NAME=value` lines from stdin (`--env-file /dev/stdin`), so values stay
- * out of the argv and the `docker` client's own environment. Stdin is not
- * forwarded to the container (no `-i`).
+ * Always program plus arguments, never `sh -c`. `envFile` names where the
+ * call reads `NAME=value` lines (`true` is `/dev/stdin`; `/dev/fd/N` when
+ * stdin carries input), so values stay out of the argv and the `docker`
+ * client's own environment. `interactive` adds `-i`, forwarding stdin to the
+ * program; without it the program's stdin is empty.
  */
 export function streamExecArgs(
   name: string,
@@ -248,14 +251,17 @@ export function streamExecArgs(
   workdir: string,
   command: string,
   args: readonly string[],
-  envFromStdin: boolean,
+  envFile: boolean | `/dev/fd/${number}`,
+  interactive = false,
 ): string[] {
   assertNonRootUser(user);
   assertWorkdir(workdir);
   if (command.trim() === "") throw new Error("command is required");
+  const envPath = envFile === true ? "/dev/stdin" : envFile === false ? undefined : envFile;
   return [
     "exec",
-    ...(envFromStdin ? ["--env-file", "/dev/stdin"] : []),
+    ...(interactive ? ["-i"] : []),
+    ...(envPath === undefined ? [] : ["--env-file", envPath]),
     "-u",
     user,
     "-w",

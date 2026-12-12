@@ -75,8 +75,17 @@ async function runTask(options: TurnRunnerOptions, task: Task): Promise<TurnOutc
   let outcome: TurnOutcome = { status: "failed", reason: "no-terminal-event" };
   let adapter: HarnessAdapter | undefined;
   let runId: string | undefined;
+  let removal: Promise<void> | undefined;
+  const remove = (): Promise<void> => {
+    removal ??= options.provider.destroy(ws.id);
+    return removal;
+  };
   const onAbort = () => {
+    // Once the harness has a run id it can stop its own turn. Before that
+    // (no first event yet) the only handle is the workspace: removing it
+    // ends whatever was started in it, and the turn reports interrupted.
     if (adapter && runId) void adapter.interrupt(runId).catch(() => undefined);
+    else void remove().catch(() => undefined);
   };
   try {
     adapter = options.adapterFor(task, ws);
@@ -100,17 +109,22 @@ async function runTask(options: TurnRunnerOptions, task: Task): Promise<TurnOutc
         };
       }
     }
-    return outcome;
   } catch (error) {
-    return { status: "failed", reason: message(error), ...(runId ? { runId } : {}) };
+    outcome = { status: "failed", reason: message(error), ...(runId ? { runId } : {}) };
   } finally {
     options.signal?.removeEventListener("abort", onAbort);
     try {
-      await options.provider.destroy(ws.id);
+      await remove();
     } catch (error) {
       options.onWarning?.(`could not remove workspace ${ws.id}: ${message(error)}`);
     }
   }
+  // A turn that ended badly after a Ctrl-C ended because of it (its
+  // workspace was removed under it, say), so it reports interrupted.
+  if (options.signal?.aborted && outcome.status === "failed") {
+    return { status: "cancelled", reason: "interrupted", ...(runId ? { runId } : {}) };
+  }
+  return outcome;
 }
 
 const message = (error: unknown): string =>

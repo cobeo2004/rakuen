@@ -1,5 +1,6 @@
+import { hostname } from "node:os";
 import { NotImplementedError, projectId, taskId, workspaceId } from "@rakuen/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { DockerCallOptions, DockerCallResult, DockerRunner } from "../src/docker-cli.ts";
 import { createDockerRunner, DockerOutputLimitError } from "../src/docker-cli.ts";
 import { assertNonRootUser, containerCommand } from "../src/docker-exec.ts";
@@ -614,5 +615,63 @@ describe("createDockerRunner", () => {
     const [pid, group] = result.stdout.toString().trim().split(/\s+/).map(Number);
     expect(pid).toBeGreaterThan(0);
     expect(group).toBe(pid);
+  });
+});
+
+describe("DockerWorkspaceProvider owner label and forced cleanup", () => {
+  it("labels each container with its owner, host:pid by default", async () => {
+    const { calls, docker } = fakeDocker();
+    await new DockerWorkspaceProvider({ docker, ...quiet }).create(spec);
+    const run = calls.find((call) => call.args[0] === "run");
+    expect(run?.args.join(" ")).toMatch(/--label dev\.rakuen\.owner=[^ ]+:\d+/);
+    expect(run?.args).toContain(`dev.rakuen.owner=${hostname()}:${process.pid}`);
+
+    const named = fakeDocker();
+    await new DockerWorkspaceProvider({ docker: named.docker, owner: "box:7", ...quiet }).create(
+      spec,
+    );
+    expect(named.calls.find((call) => call.args[0] === "run")?.args).toContain(
+      "dev.rakuen.owner=box:7",
+    );
+  });
+
+  it("forceCleanupSync removes a container whose create is still in flight", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { docker } = fakeDocker();
+    const removed: string[][] = [];
+    const provider = new DockerWorkspaceProvider({
+      docker: async (args, options) => {
+        if (args[0] === "run") await gate;
+        return docker(args, options);
+      },
+      dockerSync: (args) => removed.push([...args]),
+      nameSuffix: () => "abcd1234",
+      ...quiet,
+    });
+    const creating = provider.create(spec);
+    await vi.waitFor(() => expect(provider.liveWorkspaceNames()).toHaveLength(1));
+    const [name] = provider.liveWorkspaceNames();
+    expect(provider.forceCleanupSync(1_000)).toEqual([name]);
+    expect(removed).toEqual([["rm", "-f", "-v", name]]);
+    release();
+    await creating.catch(() => undefined);
+  });
+
+  it("forceCleanupSync is a no-op once everything is removed, and never throws", async () => {
+    const { docker } = fakeDocker();
+    const provider = new DockerWorkspaceProvider({
+      docker,
+      dockerSync: () => {
+        throw new Error("daemon gone");
+      },
+      ...quiet,
+    });
+    const ws = await provider.create(spec);
+    expect(provider.forceCleanupSync()).toEqual([ws.id]);
+    expect(provider.forceCleanupSync()).toEqual([]);
+    await provider.destroy(ws.id);
   });
 });
