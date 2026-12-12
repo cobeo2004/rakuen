@@ -18,7 +18,9 @@
 .tt tbody tr:not(.grp):hover td { background: var(--bg-hover); }
 .tt tr.grp td { height: 32px; background: var(--bg-inset); font: var(--text-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--fg-tertiary); }
 .tt tr.grp td .n { font: var(--text-mono-sm); letter-spacing: 0; margin-left: var(--space-1-5); }
-.tt tr.grp td a { text-transform: none; letter-spacing: 0; font: var(--text-caption); color: var(--accent-text); float: right; }
+.grp-t { display: inline-flex; align-items: center; gap: var(--space-1); font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.grp-t .icon { color: var(--fg-tertiary); }
+.tt tr.grp td .grp-hint { float: right; text-transform: none; letter-spacing: 0; font: var(--text-caption); color: var(--fg-tertiary); }
 .node { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .nt { display: flex; flex-direction: column; min-width: 0; gap: var(--space-0-5); }
 .nt-t { font: var(--text-body-sm); font-weight: 500; color: var(--fg-primary); }
@@ -111,23 +113,11 @@
             <td class="r">{{U:96k|0.29|api}}</td>
             <td class="r num">31 min</td></tr>
 
-          <tr class="grp"><td colspan="6">Finished<span class="n">24</span><a href="#">Show all 24</a></td></tr>
-          <tr><td><div class="node">{{HL:claude}}<div class="nt"><span class="nt-t ellipsis">Fix notional usage rounding</span><span class="nt-h err">{{ICON:alert:icon icon-sm}}<span class="ellipsis">pnpm test exited 1 · usage.test.ts · rakuen · 4 h ago</span></span></div></div></td>
-            <td><span class="status failed">Failed</span></td>
-            <td><div class="mix" title="1 failed · 2 done"><span class="bar"><i style="--c:var(--status-failed);flex:1"></i><i style="--c:var(--status-succeeded);flex:2"></i></span><span class="n">3 · d1</span></div></td>
-            <td><span class="caption faint">No pull request</span></td>
-            <td class="r">{{U:212k|1.84|sub}}</td>
-            <td class="r num">4 h</td></tr>
-          <tr><td><div class="node">{{HL:codex}}<div class="nt"><span class="nt-t ellipsis">Push notifications for approvals</span><span class="nt-h"><span class="key">{{ICON:linear:icon}}LIN-131</span>·<span>mobile-companion</span>·<span class="ellipsis">Simon N. via Linear · yesterday</span></span></div></div></td>
-            <td><span class="status succeeded">Done</span></td>
-            <td><div class="mix" title="6 done"><span class="bar"><i style="--c:var(--status-succeeded);flex:1"></i></span><span class="n">6 · d2</span></div></td>
-            <td><div class="prc"><div class="row"><span class="status review">Merged</span><span class="key">#41</span></div><span class="crit ok">4 of 4 criteria</span></div></td>
-            <td class="r">{{U:1.31M|6.05|sub}}</td>
-            <td class="r num">1 d</td></tr>
+          <tr class="grp collapsed"><td colspan="6"><button class="grp-t" aria-expanded="false">{{ICON:chev-right:icon icon-sm}}Finished<span class="n">24</span></button><span class="grp-hint">Done, failed and cancelled trees. Last one 4 h ago.</span></td></tr>
         </tbody>
       </table>
     </div>
-    <div class="foot"><span class="usage"><span class="usd notional">≈$</span></span><span>notional: subscription login (Claude Code, Codex), not billed per token. Plain $ is real API spend. Nodes: count · depth.</span><span class="grow"></span><span>Showing 9 of 31</span></div>
+    <div class="foot"><span class="usage"><span class="usd notional">≈$</span></span><span>notional: subscription login (Claude Code, Codex), not billed per token. Plain $ is real API spend. Nodes: count · depth.</span><span class="grow"></span><span>Showing 7 of 31</span></div>
   </div>
 
   <div class="card list-card" data-step="empty" hidden>

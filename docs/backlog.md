@@ -772,8 +772,8 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 **Acceptance criteria**
 
-- [ ] `/o/:org/trees` and `/o/:org/p/:project/trees` list trees with status, node counts, pull request and criteria, usage, and last activity, grouped Needs you, In progress, Finished. The sidebar's Task trees item goes there, and the live tree route is unchanged.
-- [ ] `/o/:org/evidence` and `/o/:org/p/:project/evidence` show evidence grouped by pull request, with kind, project, unmet-criteria and stale filters, and a detail panel with the task, tree, commit, sha256, the criteria it proves, and a signed link. The sidebar's Evidence item is enabled.
+- [ ] `/o/:org/trees` and `/o/:org/p/:project/trees` list trees with status, node counts, pull request and criteria, usage, and last activity, grouped Needs you, In progress, Finished, with Finished collapsed by default. The sidebar's Task trees item and each project item go there, and the live tree route is unchanged.
+- [ ] `/o/:org/evidence` and `/o/:org/p/:project/evidence` show evidence grouped by pull request, with kind, project, unmet-criteria and stale filters, and a detail panel with the task, tree, commit, sha256, the criteria it proves, and a signed link. The sidebar's Evidence item is enabled. Coverage, trace and HAR show as file tiles; a trace or HAR viewer is a later item.
 - [ ] Loading, empty, empty-filter and error states match the handoff, and viewers see no New task button and only granted projects.
 - [ ] yardd serves `GET /api/orgs/:org/trees` and `GET /api/orgs/:org/evidence` from the store (root-task and evidence listings by org and project, `createdAt` on tasks and evidence). Until then the screens run on fixtures behind `DashboardData`.
 - [ ] Dark and light screenshots at 1440, 1100 and 390 are the PR evidence, and `docs/areas/web.md` lists the routes.

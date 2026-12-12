@@ -38,7 +38,7 @@ Add to the B-38 route map (`apps/web/src/router/routes.ts`):
 |---|---|---|
 | Task trees | `${base}/trees/${latestTree}`, count = running trees | `/o/:org/trees`, count unchanged (active trees) |
 | Evidence | disabled, "Evidence browser: not designed yet" | `/o/:org/evidence`, no count |
-| Projects › a project | `/o/:org/p/:project/trees/:latestTree` | unchanged in this pass; see §8, question 1 |
+| Projects › a project | `/o/:org/p/:project/trees/:latestTree` | `/o/:org/p/:project/trees`, that project's list (decided 12 Dec, §8) |
 
 **Links in from other screens:**
 
@@ -81,7 +81,8 @@ Table (`role="grid"`, B-38's tree table metrics):
 
 - Header row 36 high, `text-micro` uppercase: "Tree" "Status" "Nodes" "Pull request" "Usage" "Updated". Usage and Updated are right-aligned.
 - Rows 52 high, cell padding `0 12`, hover `bg-hover`. The whole row is a link to the live tree (c).
-- **Group rows** (32 high, `bg-inset`, `text-micro`): "Needs you 2", "In progress 5", "Finished 24". Groups appear when sort is Last activity and the segment is All. Finished shows its 2 newest rows and a right-aligned "Show all 24" link (`accent-text`), which switches the segment to Finished. Other sorts drop the groups.
+- **Group rows** (32 high, `bg-inset`, `text-micro`): "Needs you 2", "In progress 5", "Finished 24". Groups appear when sort is Last activity and the segment is All, which is the default view. Other sorts drop the groups.
+- **Finished is collapsed by default** (decided 12 Dec): its group row is a disclosure button, chevron-right icon + "Finished 24" (`aria-expanded="false"`), with the right-aligned caption "Done, failed and cancelled trees. Last one 4 h ago." *(draft)* in `fg-tertiary`. Expanding turns the chevron down and lists the finished rows in place, 50 at a time. The open or closed state lasts for the session *(derived)*. Choosing the Finished segment shows them ungrouped.
 - **Tree** cell: 24 `HarnessLogo` of the Captain; title `text-body-sm` 500 (ellipsis); caption line in `fg-tertiary`: source key, project, "Simon N. via Linear · 38 min ago".
   - Source key in `text-mono-sm` `fg-secondary` with a 12px icon: Linear icon + "LIN-142", GitHub icon + "#212", or play icon + "Dashboard" for a task started here.
   - A failed tree replaces the caption with its last error in `status-failed` (alert icon): "pnpm test exited 1 · usage.test.ts · rakuen · 4 h ago". Same rule as a failed node in c.
@@ -92,7 +93,7 @@ Table (`role="grid"`, B-38's tree table metrics):
 - **Usage** cell: `UsageCell`, right-aligned, as in c ("1.42M $2.09 ≈$3.85").
 - **Updated** cell: relative time in `text-mono`, `fg-secondary`, right-aligned; `title` carries the absolute time.
 
-Footer (`border-subtle` top, caption `fg-tertiary`): the c legend "≈$ notional: subscription login (Claude Code, Codex), not billed per token. Plain $ is real API spend." plus "Nodes: count · depth." *(draft)*; right "Showing 9 of 31". The list loads 50 at a time; at the bottom of the scroll a "Load more" secondary sm button *(derived)*.
+Footer (`border-subtle` top, caption `fg-tertiary`): the c legend "≈$ notional: subscription login (Claude Code, Codex), not billed per token. Plain $ is real API spend." plus "Nodes: count · depth." *(draft)*; right "Showing 7 of 31" (rows rendered, so it grows when Finished is open). The list loads 50 at a time; at the bottom of the scroll a "Load more" secondary sm button *(derived)*.
 
 **Breakpoints:**
 
@@ -139,7 +140,7 @@ No row-level actions in this pass. Pause and Stop stay on the live tree, where t
 **Header:**
 
 - h1 "Evidence", caption "Screenshots, recordings and test logs that workers attach to prove acceptance criteria, grouped by pull request." *(draft)*.
-- Right: "Saved views" (secondary, filter icon) *(draft; optional, see §8 question 6)*.
+- No header actions.
 
 **Body grid:** `1fr 400px`, `space-5` gap (task detail's grid).
 
@@ -158,7 +159,7 @@ Groups (`role="list"`, each group a `listitem` section, `border-subtle` between)
   - Screenshot: the image (`object-fit: cover`, top-aligned).
   - Recording: the poster frame, play disc (scrim, 32) and duration chip "0:42" bottom right, as task detail.
   - Test log: a `bg-inset` tile with the terminal icon top left and, bottom-aligned in mono: the result line in `text-mono` ("4 passed" `status-succeeded`, or "2 failed" `status-failed`), the other counts ("1 pending · 0 failed"), and the file name.
-  - Other (coverage, trace, HAR): the same tile with the file icon, the headline value ("87.4%", "trace.zip") and a one-line description ("lines · auth/totp", "Playwright trace · 3.1 MB").
+  - Other (coverage, trace, HAR): the same tile with the file icon, the headline value ("87.4%", "trace.zip") and a one-line description ("lines · auth/totp", "Playwright trace · 3.1 MB"). Decided 12 Dec: simple file tiles only. Selecting one shows the facts and "Open full size" downloads the file through a signed link. A trace or HAR viewer is a later backlog item, not part of B-50.
   - **Stale:** evidence whose commit is not the PR head. The thumb drops to 60% opacity and carries a `status-cancelled` "Stale" pill top right; the tile's second line says "on 9f1c0d2, 2 commits behind" *(draft)*.
   - **Selected:** 2px `accent` ring (`box-shadow`, no layout shift); `aria-selected="true"`.
 
@@ -176,7 +177,7 @@ Groups (`role="list"`, each group a `listitem` section, `border-subtle` between)
   - "sha256": first 8 and last 4 characters in mono + a copy button (`aria-label="Copy sha256"`), full value in `title`.
 - "Proves" (`micro` label) then one claim row per criterion, the task detail claim grid: "AC2", "Wrong code shows attempts left", check icon. A pending claim uses the clock icon and `status-waiting`.
 - Footer: "Open full size" (primary, maximize icon), "Copy link" (secondary, copy icon), "Open task" (secondary, external icon); caption "Links are signed and stop working after 15 minutes." *(draft; the 15 minutes is the artifact store's signed-URL lifetime, to be confirmed in B-33)*.
-- "Open full size" opens a lightbox (`role="dialog"`, Esc closes, ←/→ step through the group) *(derived)*.
+- For a screenshot or recording, "Open full size" opens a lightbox (`role="dialog"`, Esc closes, ←/→ step through the group) *(derived)*.
 
 **Breakpoints:**
 
@@ -199,9 +200,9 @@ Groups (`role="list"`, each group a `listitem` section, `border-subtle` between)
 |---|---|---|---|
 | Evidence listed | all projects | granted projects | granted projects |
 | Preview, facts, "Open full size" | yes | yes | yes |
-| "Copy link" (signed URL) | yes | yes | see §8 question 2; drawn as shown |
+| "Copy link" (signed URL) | yes | yes | open, see §8 item 1; drawn as shown |
 | "Open task" | yes | yes | yes (d applies its own gating) |
-| Delete, re-capture | not in this pass (§8 questions 3, 4) | — | — |
+| Delete, re-capture | not in this pass (§8 items 2, 3) | — | — |
 
 A signed URL is issued per request by yardd, for one reader; it is never stored in the page's data or the `item` param.
 
@@ -254,20 +255,25 @@ On top of B-38 §6:
 
 Each PR carries dark and light screenshots at 1440, 1100 and 390 as evidence and updates `docs/areas/web.md`.
 
-**Mockup build.** The pass 5 build script was not in the repo, so this pass adds `docs/design/src/build.py` and `src/icons.py`. They expand the source macros (`{{SIDEBAR:key}}`, `{{TOPBAR:a|b}}`, `{{ICON:name}}`, `{{H:}}`/`{{HC:}}`/`{{HL:}}` harness, `{{U:tokens|usd|api|sub}}` usage) and inline `tokens.css` and `components.css`. Rebuilding `src/screens/tree.html` with it reproduces the committed `tree.html` byte for byte (apart from the two new nav links). The sidebar and rail links in every built mockup now point Task trees at `trees.html` and Evidence at `evidence.html`.
+**Mockup build.** The pass 5 build script was not in the repo, so this pass adds `docs/design/src/build.py` and `src/icons.py`. They expand the source macros (`{{SIDEBAR:key}}`, `{{TOPBAR:a|b}}`, `{{ICON:name}}`, `{{H:}}`/`{{HC:}}`/`{{HL:}}` harness, `{{U:tokens|usd|api|sub}}` usage) and inline `tokens.css` and `components.css`. Rebuilding `src/screens/tree.html` with it reproduces the committed `tree.html` byte for byte (apart from the two new nav links). The sidebar and rail links in every built mockup now point Task trees and the project items at `trees.html`, and Evidence at `evidence.html`.
 
 ---
 
 ## 8. Choices for Simon (product scope)
 
-1. **Project links in the sidebar.** Keep them going to the project's latest live tree, or send them to `/o/:org/p/:project/trees` (that project's list)? I suggest the list, since "latest" is often a finished tree.
-2. **Viewers and signed links.** Can a viewer copy a signed link to a screenshot? It lets the image leave Rakuen for 15 minutes. Drawn as allowed.
-3. **Re-capture.** Should a stale item offer "Request re-capture", which messages the task's worker? Not drawn.
-4. **Delete.** Can evidence be deleted (for a leaked secret in a screenshot, say), and by whom? Suggest owner/admin only, with an audit event. Not drawn.
-5. **Default view on g.** "All", grouped with Needs you first (as drawn), or "Active" only?
-6. **Saved views on h.** Keep or drop the "Saved views" button. Dropping it costs nothing in this pass.
-7. **Cross-org listing.** Both screens are per org. A "my trees across orgs" view is out of scope unless you want it.
-8. **Other kinds.** Coverage, trace and HAR are shown as file tiles with one headline value. Is that enough, or should trace and HAR open in a viewer?
+Still open:
+
+1. **Viewers and signed links.** Can a viewer copy a signed link to a screenshot? It lets the image leave Rakuen for 15 minutes. Drawn as allowed.
+2. **Re-capture.** Should a stale item offer "Request re-capture", which messages the task's worker? Not drawn.
+3. **Delete.** Can evidence be deleted (for a leaked secret in a screenshot, say), and by whom? I suggest owner/admin only, with an audit event. Not drawn.
+
+Decided in design review, 12 Dec (applied to the mockups and this handoff):
+
+- Sidebar project links go to that project's list of trees, `/o/:org/p/:project/trees`, not its latest tree.
+- Task trees shows all trees, grouped, with Finished collapsed by default.
+- Evidence has no "Saved views" button.
+- No cross-org list: both screens are per org.
+- Coverage, trace and HAR are simple file tiles. A viewer for trace and HAR is a later backlog item.
 
 ---
 
@@ -278,15 +284,15 @@ Each PR carries dark and light screenshots at 1440, 1100 and 390 as evidence and
 | g header caption | "7 running across 4 projects · 2 need you · 31 in the last 30 days" |
 | g empty caption | "Every issue you hand Rakuen becomes a tree: one Captain and the workers it spawns." |
 | g empty | "No task trees yet" / "Hand Rakuen an issue from Linear or GitHub, or start a task here. The Captain splits it into workers, and the tree shows up on this page while it runs." / "New task" / "Connect Linear" |
-| g group rows | "Needs you", "In progress", "Finished", "Show all 24" |
+| g group rows | "Needs you", "In progress", "Finished", "Done, failed and cancelled trees. Last one 4 h ago." |
 | g status | "Needs approval" |
 | g filters | "Project: All", "Started by: Anyone", "Me", "Filter by title or key", "Last activity", "Started", "Usage" |
 | g empty filter | "No trees match these filters" / "Clear filters" |
 | g PR cell | "No pull request yet", "No pull request", "2 of 3 criteria" |
-| g footer | "Nodes: count · depth.", "Showing 9 of 31", "Load more" |
+| g footer | "Nodes: count · depth.", "Showing 7 of 31", "Load more" |
 | g error | "Couldn't load task trees." |
 | g live | "3 trees updated · Refresh" |
-| h header | "Screenshots, recordings and test logs that workers attach to prove acceptance criteria, grouped by pull request." / "Saved views" |
+| h header | "Screenshots, recordings and test logs that workers attach to prove acceptance criteria, grouped by pull request." |
 | h filters | "All", "Screenshots", "Recordings", "Test logs", "Other", "Unmet criteria", "Stale", "Filter by label, task or PR" |
 | h groups | "No pull request yet", "on a41c9e2" |
 | h stale | "Stale", "on 9f1c0d2, 2 commits behind" |

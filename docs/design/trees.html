@@ -328,7 +328,9 @@ button { font: inherit; color: inherit; }
 .tt tbody tr:not(.grp):hover td { background: var(--bg-hover); }
 .tt tr.grp td { height: 32px; background: var(--bg-inset); font: var(--text-micro); letter-spacing: var(--tracking-micro); text-transform: uppercase; color: var(--fg-tertiary); }
 .tt tr.grp td .n { font: var(--text-mono-sm); letter-spacing: 0; margin-left: var(--space-1-5); }
-.tt tr.grp td a { text-transform: none; letter-spacing: 0; font: var(--text-caption); color: var(--accent-text); float: right; }
+.grp-t { display: inline-flex; align-items: center; gap: var(--space-1); font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.grp-t .icon { color: var(--fg-tertiary); }
+.tt tr.grp td .grp-hint { float: right; text-transform: none; letter-spacing: 0; font: var(--text-caption); color: var(--fg-tertiary); }
 .node { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .nt { display: flex; flex-direction: column; min-width: 0; gap: var(--space-0-5); }
 .nt-t { font: var(--text-body-sm); font-weight: 500; color: var(--fg-primary); }
@@ -368,7 +370,7 @@ button { font: inherit; color: inherit; }
   <div class="org-switch"><span class="avatar" style="background:var(--bg-overlay);color:var(--fg-primary);box-shadow:inset 0 0 0 1px var(--border-default)">AL</span><div class="grow"><div class="sm ellipsis" style="font-weight:600">Acme Labs</div><div class="caption faint">Example org · Owner</div></div><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
   <a class="nav-item" href="overview.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Overview</a><a class="nav-item active" href="trees.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg>Task trees<span class="count">7</span></a><a class="nav-item" href="overview.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Needs you<span class="count attn">2</span></a><a class="nav-item" href="evidence.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Evidence</a><a class="nav-item" href="memory.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>Memory<span class="count review" title="4 memory notes waiting for review (owners and admins)">4</span></a><a class="nav-item" href="memory.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.2 7.2 15.6 8M7 8.4l1.4 7.2M16.5 10.1 11 16.4"/></svg>Code graph</a>
   <div class="nav-label micro">Projects</div>
-  <a class="nav-item" href="tree.html"><span class="dot" style="--c:var(--status-running)"></span>rakuen</a><a class="nav-item" href="tree.html"><span class="dot" style="--c:var(--status-running)"></span>yard-runner</a><a class="nav-item" href="tree.html"><span class="dot" style="--c:var(--status-waiting)"></span>docs-site</a><a class="nav-item" href="tree.html"><span class="dot" style="--c:var(--status-succeeded)"></span>mobile-companion</a>
+  <a class="nav-item" href="trees.html"><span class="dot" style="--c:var(--status-running)"></span>rakuen</a><a class="nav-item" href="trees.html"><span class="dot" style="--c:var(--status-running)"></span>yard-runner</a><a class="nav-item" href="trees.html"><span class="dot" style="--c:var(--status-waiting)"></span>docs-site</a><a class="nav-item" href="trees.html"><span class="dot" style="--c:var(--status-succeeded)"></span>mobile-companion</a>
   <div class="nav-label micro">Org</div>
   <a class="nav-item" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/></svg>Integrations</a><a class="nav-item" href="settings.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Settings</a>
   <div class="sidebar-foot"><span class="avatar" style="background:var(--harness-gemini)">SN</span><div class="grow"><div class="sm" style="font-weight:500">Simon N.</div><div class="caption faint">2FA on</div></div><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></div>
@@ -446,23 +448,11 @@ button { font: inherit; color: inherit; }
             <td class="r"><span class="usage"><span class="tok">96k</span><span class="usd" title="API spend">$0.29</span></span></td>
             <td class="r num">31 min</td></tr>
 
-          <tr class="grp"><td colspan="6">Finished<span class="n">24</span><a href="#">Show all 24</a></td></tr>
-          <tr><td><div class="node"><span class="harness-logo h-claude" title="Claude Code"><svg class="hl" aria-hidden="true"><use href="#lg-claude"/></svg></span><div class="nt"><span class="nt-t ellipsis">Fix notional usage rounding</span><span class="nt-h err"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.2v.3"/></svg><span class="ellipsis">pnpm test exited 1 · usage.test.ts · rakuen · 4 h ago</span></span></div></div></td>
-            <td><span class="status failed">Failed</span></td>
-            <td><div class="mix" title="1 failed · 2 done"><span class="bar"><i style="--c:var(--status-failed);flex:1"></i><i style="--c:var(--status-succeeded);flex:2"></i></span><span class="n">3 · d1</span></div></td>
-            <td><span class="caption faint">No pull request</span></td>
-            <td class="r"><span class="usage"><span class="tok">212k</span><span class="usd notional" title="Notional: subscription login, not billed per token">≈$1.84</span></span></td>
-            <td class="r num">4 h</td></tr>
-          <tr><td><div class="node"><span class="harness-logo h-codex" title="Codex"><svg class="hl" aria-hidden="true"><use href="#lg-codex"/></svg></span><div class="nt"><span class="nt-t ellipsis">Push notifications for approvals</span><span class="nt-h"><span class="key"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M5 14.5 9.5 19M4 11l9 9M5.5 7.5 16.5 18.5"/></svg>LIN-131</span>·<span>mobile-companion</span>·<span class="ellipsis">Simon N. via Linear · yesterday</span></span></div></div></td>
-            <td><span class="status succeeded">Done</span></td>
-            <td><div class="mix" title="6 done"><span class="bar"><i style="--c:var(--status-succeeded);flex:1"></i></span><span class="n">6 · d2</span></div></td>
-            <td><div class="prc"><div class="row"><span class="status review">Merged</span><span class="key">#41</span></div><span class="crit ok">4 of 4 criteria</span></div></td>
-            <td class="r"><span class="usage"><span class="tok">1.31M</span><span class="usd notional" title="Notional: subscription login, not billed per token">≈$6.05</span></span></td>
-            <td class="r num">1 d</td></tr>
+          <tr class="grp collapsed"><td colspan="6"><button class="grp-t" aria-expanded="false"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>Finished<span class="n">24</span></button><span class="grp-hint">Done, failed and cancelled trees. Last one 4 h ago.</span></td></tr>
         </tbody>
       </table>
     </div>
-    <div class="foot"><span class="usage"><span class="usd notional">≈$</span></span><span>notional: subscription login (Claude Code, Codex), not billed per token. Plain $ is real API spend. Nodes: count · depth.</span><span class="grow"></span><span>Showing 9 of 31</span></div>
+    <div class="foot"><span class="usage"><span class="usd notional">≈$</span></span><span>notional: subscription login (Claude Code, Codex), not billed per token. Plain $ is real API spend. Nodes: count · depth.</span><span class="grow"></span><span>Showing 7 of 31</span></div>
   </div>
 
   <div class="card list-card" data-step="empty" hidden>
