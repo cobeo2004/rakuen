@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   assertPtySize,
+  taskId as asTaskId,
   type ExecResult,
   type PtySession,
   type PtySize,
@@ -14,24 +15,37 @@ import {
   type WorkspaceSpec,
   workspaceId,
 } from "@rakuen/core";
-import { assertOk, createDockerRunner, type DockerRunner } from "./docker-cli.js";
+import {
+  assertOk,
+  createDockerRunner,
+  DockerCommandError,
+  type DockerRunner,
+} from "./docker-cli.js";
 import { assertNonRootUser, containerCommand, DOCKER_PTY_USER } from "./docker-exec.js";
 import { MemoryPty } from "./memory-pty.js";
 import { encodeInput, encodeQuit, encodeResize, FrameDecoder } from "./pty-frames.js";
 import {
+  assertImage,
   assertWorkdir,
   assertWorkspaceName,
   createArgs,
+  DEFAULT_PIDS_LIMIT,
   DEFAULT_WORKDIR,
   DEFAULT_WORKSPACE_IMAGE,
   destroyArgs,
+  envFileContents,
   execArgs,
-  pickRuntime,
+  inspectLabelsArgs,
+  PROVIDER_LABEL,
+  parseRuntimes,
   prepareWorkdirArgs,
   readFileArgs,
   workspaceName,
   writeFileArgs,
 } from "./workspace-args.js";
+
+/** Default cap on what one exec or readFile may return (16 MiB). */
+export const DEFAULT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
 const bridgePath = path.join(path.dirname(fileURLToPath(import.meta.url)), "../bin/pty-bridge.py");
 
@@ -51,14 +65,27 @@ export interface DockerWorkspaceOptions {
   /** Working directory inside the container. Default `/workspace`. */
   workdir?: string;
   /**
-   * `auto` (default) uses `runsc` when `docker info` lists it, else the
-   * daemon default. Any other value is passed to `--runtime` as is.
+   * `auto` (default) uses `runsc` when `docker info` lists it, and otherwise
+   * the daemon default with a warning. `require-runsc` refuses to create a
+   * workspace without gVisor. Any other value is passed to `--runtime` as is.
    */
   runtime?: string;
+  /** `--network`. Default `none`. `host` is refused. Harness turns that call an API need a network. */
+  network?: string;
+  /** `--pids-limit`. Default 512. */
+  pidsLimit?: number;
+  /** `--memory`, for example `2g`. No limit by default. */
+  memory?: string;
+  /** `--cpus`, for example `1.5`. No limit by default. */
+  cpus?: string;
+  /** Cap on the bytes one exec or readFile may return. Default 16 MiB. */
+  maxOutputBytes?: number;
   /** Runs `docker` CLI calls. Tests inject a fake. */
   docker?: DockerRunner;
   /** Where the provider reports its runtime choice. Default `console.info`. */
   log?: (message: string) => void;
+  /** Where the provider warns about running without gVisor. Default `console.warn`. */
+  warn?: (message: string) => void;
   /** Suffix for container names. Default: 8 random hex characters. */
   nameSuffix?: () => string;
 }
@@ -137,24 +164,36 @@ class ProcPty implements PtySession {
   }
 }
 
+/** What the provider knows about a workspace it created or adopted. */
+interface KnownWorkspace {
+  taskId: TaskId;
+  projectId: string;
+}
+
 /**
  * Headless Docker workspace, driven through the `docker` CLI.
  *
- * `create` starts a long-lived container as a non-root user, with `runsc`
- * when the daemon has it, and never mounts the Docker socket. `exec`,
+ * `create` starts a long-lived, locked-down container (non-root user, all
+ * capabilities dropped but the one the setup step needs, no network by
+ * default, a pids limit, `runsc` when the daemon has it, no mounts). `exec`,
  * `writeFile`, and `readFile` go through `docker exec` as that user, and
- * `destroy` removes the container. `openPty` execs `sh` in the task's
- * container. With no container, `fallback: "memory"` returns an in-process
- * session so the pane and the tests still run. `snapshot`, `screenshot`, and
- * `record` throw `NotImplementedError` (desktop capture is B-32).
+ * `destroy` removes the container. Every method acts only on workspaces this
+ * provider created or adopted. `openPty` execs `sh` in the task's container.
+ * With no container, `fallback: "memory"` returns an in-process session so
+ * the pane and the tests still run. `snapshot`, `screenshot`, and `record`
+ * throw `NotImplementedError` (desktop capture is B-32).
  */
 export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
   readonly id = "docker";
+  /** Task id to container name, for `openPty`. */
   private readonly containers = new Map<string, string>();
+  /** Container name to what the provider knows about it. */
+  private readonly workspaces = new Map<string, KnownWorkspace>();
   private readonly options: DockerWorkspaceOptions;
   private readonly docker: DockerRunner;
   private readonly user: string;
   private readonly workdir: string;
+  private readonly maxOutputBytes: number;
   private runtime: Promise<string | undefined> | undefined;
 
   constructor(options: DockerWorkspaceOptions = {}) {
@@ -163,11 +202,15 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
     this.docker = options.docker ?? createDockerRunner();
     this.user = options.user ?? DOCKER_PTY_USER;
     this.workdir = options.workdir ?? DEFAULT_WORKDIR;
+    this.maxOutputBytes = options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
     assertNonRootUser(this.user);
     assertWorkdir(this.workdir);
+    if (options.image !== undefined) assertImage(options.image);
   }
 
+  /** Points a task's `openPty` at one of this provider's containers. */
   bindContainer(taskId: TaskId, container: string): void {
+    assertWorkspaceName(container);
     this.containers.set(taskId, container);
   }
 
@@ -178,34 +221,89 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
     if (spec.repoUrl !== undefined || spec.baseRef !== undefined) {
       throw new Error("the docker provider does not clone repos yet; clone with exec after create");
     }
+    const existing = this.containers.get(spec.taskId);
+    if (existing && this.workspaces.has(existing)) {
+      throw new Error(`task ${spec.taskId} already has workspace ${existing}; destroy it first`);
+    }
+    const env = spec.env ?? {};
+    const envFile = envFileContents(env);
+    const image = spec.image ?? this.options.image ?? DEFAULT_WORKSPACE_IMAGE;
+    assertImage(image);
     const runtime = await this.resolveRuntime();
     const name = workspaceName(spec.taskId, (this.options.nameSuffix ?? defaultSuffix)());
-    const env = spec.env ?? {};
     const argv = createArgs({
       name,
-      image: spec.image ?? this.options.image ?? DEFAULT_WORKSPACE_IMAGE,
+      image,
       user: this.user,
       workdir: this.workdir,
       runtime,
+      network: this.options.network ?? "none",
+      pidsLimit: this.options.pidsLimit ?? DEFAULT_PIDS_LIMIT,
+      memory: this.options.memory,
+      cpus: this.options.cpus,
       labels: {
         ...spec.labels,
+        [PROVIDER_LABEL]: "docker",
         "dev.rakuen.task": spec.taskId,
         "dev.rakuen.project": spec.projectId,
       },
-      envNames: Object.keys(env),
+      envFromStdin: envFile.length > 0,
     });
-    assertOk("run", await this.docker(argv, { env }));
     try {
+      // `docker run` can create the container and then fail to start it
+      // (unknown user, OCI or runsc error). Remove it on any failure here.
+      assertOk(
+        "run",
+        await this.docker(argv, envFile.length > 0 ? { input: envFile, stdinPipe: true } : {}),
+      );
       assertOk(
         "exec (prepare workdir)",
         await this.docker(prepareWorkdirArgs(name, this.user, this.workdir)),
       );
+      // The string check cannot see an image that maps a name to uid 0.
+      const uid = assertOk(
+        "exec (check user)",
+        await this.docker(execArgs(name, this.user, this.workdir, "id", ["-u"])),
+      );
+      if (uid.stdout.toString("utf8").trim() === "0") {
+        throw new Error(`workspace user ${this.user} is uid 0 in image ${image}`);
+      }
     } catch (error) {
-      await this.docker(destroyArgs(name)).catch(() => undefined);
+      // A name conflict means the container is someone else's; leave it.
+      const conflict = error instanceof DockerCommandError && /already in use/i.test(error.stderr);
+      if (!conflict) await this.docker(destroyArgs(name)).catch(() => undefined);
       throw error;
     }
+    this.workspaces.set(name, { taskId: spec.taskId, projectId: spec.projectId });
     this.bindContainer(spec.taskId, name);
     return { id: workspaceId(name), level: "container", cwd: this.workdir, taskId: spec.taskId };
+  }
+
+  /**
+   * Takes back a workspace container this provider made earlier, for example
+   * after a restart. Refuses a container without this provider's label.
+   */
+  async adopt(workspace: WorkspaceId): Promise<Workspace> {
+    const known = this.workspaces.get(workspace);
+    if (known) {
+      return { id: workspace, level: "container", cwd: this.workdir, taskId: known.taskId };
+    }
+    const result = assertOk("inspect", await this.docker(inspectLabelsArgs(workspace)));
+    let labels: Record<string, string> = {};
+    try {
+      labels = JSON.parse(result.stdout.toString("utf8")) ?? {};
+    } catch {
+      // treated as unlabelled below
+    }
+    const task = labels["dev.rakuen.task"];
+    const project = labels["dev.rakuen.project"];
+    if (labels[PROVIDER_LABEL] !== "docker" || !task || !project) {
+      throw new Error(`${workspace} is not a Docker workspace made by this provider`);
+    }
+    const taskId = asTaskId(task);
+    this.workspaces.set(workspace, { taskId, projectId: project });
+    this.bindContainer(taskId, workspace);
+    return { id: workspace, level: "container", cwd: this.workdir, taskId };
   }
 
   override async exec(
@@ -213,8 +311,10 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
     command: string,
     args?: readonly string[],
   ): Promise<ExecResult> {
-    assertWorkspaceName(workspace);
-    const result = await this.docker(execArgs(workspace, this.user, this.workdir, command, args));
+    this.known(workspace);
+    const result = await this.docker(execArgs(workspace, this.user, this.workdir, command, args), {
+      maxOutputBytes: this.maxOutputBytes,
+    });
     return {
       exitCode: result.exitCode,
       stdout: result.stdout.toString("utf8"),
@@ -227,34 +327,51 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
     file: string,
     contents: Uint8Array,
   ): Promise<void> {
-    assertWorkspaceName(workspace);
+    this.known(workspace);
     assertOk(
       "exec (write file)",
       await this.docker(writeFileArgs(workspace, this.user, this.workdir, file), {
         input: contents,
+        maxOutputBytes: this.maxOutputBytes,
       }),
     );
   }
 
   override async readFile(workspace: WorkspaceId, file: string): Promise<Uint8Array> {
-    assertWorkspaceName(workspace);
+    this.known(workspace);
     const result = assertOk(
       "exec (read file)",
-      await this.docker(readFileArgs(workspace, this.user, this.workdir, file)),
+      await this.docker(readFileArgs(workspace, this.user, this.workdir, file), {
+        maxOutputBytes: this.maxOutputBytes,
+      }),
     );
     return new Uint8Array(result.stdout);
   }
 
-  /** Removes the container. A container that is already gone is not an error. */
+  /**
+   * Removes the container. A container that is already gone is not an error,
+   * and an id this provider does not know is left alone (adopt it first).
+   */
   override async destroy(workspace: WorkspaceId): Promise<void> {
     assertWorkspaceName(workspace);
+    if (!this.workspaces.has(workspace)) return;
     const result = await this.docker(destroyArgs(workspace));
     if (result.exitCode !== 0 && !/no such container/i.test(result.stderr.toString("utf8"))) {
       assertOk("rm", result);
     }
+    this.workspaces.delete(workspace);
     for (const [task, container] of this.containers) {
       if (container === workspace) this.containers.delete(task);
     }
+  }
+
+  private known(workspace: WorkspaceId): KnownWorkspace {
+    assertWorkspaceName(workspace);
+    const known = this.workspaces.get(workspace);
+    if (!known) {
+      throw new Error(`unknown workspace ${workspace}; create or adopt it on this provider first`);
+    }
+    return known;
   }
 
   /** The runtime `create` passes to `--runtime`, picked once and logged. */
@@ -269,17 +386,24 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
 
   private async detectRuntime(): Promise<string | undefined> {
     const log = this.options.log ?? ((message: string) => console.info(message));
+    const warn = this.options.warn ?? ((message: string) => console.warn(message));
     const wanted = this.options.runtime ?? "auto";
-    if (wanted !== "auto") {
+    if (wanted !== "auto" && wanted !== "require-runsc") {
       log(`workspace-docker: runtime ${wanted} (configured)`);
       return wanted;
     }
     const result = assertOk("info", await this.docker(["info", "--format", "{{json .Runtimes}}"]));
-    const runtime = pickRuntime(result.stdout.toString("utf8"));
-    log(
-      `workspace-docker: runtime ${runtime ?? "default"} (${runtime ? "gVisor found" : "runsc not installed"})`,
-    );
-    return runtime;
+    const runtimes = parseRuntimes(result.stdout.toString("utf8"));
+    if (runtimes?.includes("runsc")) {
+      log("workspace-docker: runtime runsc (gVisor found)");
+      return "runsc";
+    }
+    const why = runtimes ? "runsc not installed" : "could not read docker info runtimes";
+    if (wanted === "require-runsc") {
+      throw new Error(`workspace-docker: runsc is required but unavailable (${why})`);
+    }
+    warn(`workspace-docker: runtime default, without gVisor (${why})`);
+    return undefined;
   }
 
   override async openPty(taskId: TaskId, size: PtySize): Promise<PtySession> {
@@ -289,10 +413,11 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
       if ((this.options.fallback ?? "error") === "memory") return new MemoryPty(size);
       throw new Error(`no container for task ${taskId}`);
     }
+    assertWorkspaceName(container);
     const launch = this.options.spawn ?? spawn;
     const child = launch(this.options.python ?? "python3", [
       this.options.bridgePath ?? bridgePath,
-      ...containerCommand(container, this.user),
+      ...containerCommand(container, this.user, this.workdir),
     ]);
     return new ProcPty(child, size);
   }
@@ -307,6 +432,7 @@ export {
   type DockerCallOptions,
   type DockerCallResult,
   DockerCommandError,
+  DockerOutputLimitError,
   type DockerRunner,
 } from "./docker-cli.js";
 export { assertNonRootUser, containerCommand, DOCKER_PTY_USER } from "./docker-exec.js";
@@ -315,8 +441,10 @@ export { encodeInput, encodeQuit, encodeResize, FrameDecoder } from "./pty-frame
 export {
   assertNoDockerSocket,
   createArgs,
+  DEFAULT_PIDS_LIMIT,
   DEFAULT_WORKDIR,
   DEFAULT_WORKSPACE_IMAGE,
-  pickRuntime,
+  PROVIDER_LABEL,
+  parseRuntimes,
   WORKSPACE_NAME_PREFIX,
 } from "./workspace-args.js";

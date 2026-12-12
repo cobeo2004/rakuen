@@ -19,6 +19,8 @@ describe("docker pty", () => {
       "-t",
       "-u",
       DOCKER_PTY_USER,
+      "-w",
+      "/workspace",
       "-e",
       "TERM=xterm-256color",
       "task-1",

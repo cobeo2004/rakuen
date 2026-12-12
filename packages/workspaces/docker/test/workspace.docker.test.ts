@@ -14,14 +14,19 @@ const user = process.env.TEST_DOCKER_USER ?? "1000:1000";
 describe.skipIf(!image)("DockerWorkspaceProvider against a Docker daemon", () => {
   const docker = createDockerRunner();
   const logs: string[] = [];
-  const provider = new DockerWorkspaceProvider({ image, user, log: (line) => logs.push(line) });
+  const provider = new DockerWorkspaceProvider({
+    image,
+    user,
+    log: (line) => logs.push(line),
+    warn: (line) => logs.push(line),
+  });
   let workspace: Workspace | undefined;
 
   afterAll(async () => {
     if (workspace) await provider.destroy(workspace.id);
   });
 
-  it("creates a non-root container with no Docker socket and logs the runtime", async () => {
+  it("creates a locked-down, non-root container with no Docker socket", async () => {
     workspace = await provider.create({
       taskId: taskId("docker-it"),
       projectId: projectId("proj-it"),
@@ -34,13 +39,20 @@ describe.skipIf(!image)("DockerWorkspaceProvider against a Docker daemon", () =>
     const inspect = await docker([
       "inspect",
       "--format",
-      "{{json .Mounts}} {{.HostConfig.Runtime}} {{.Config.User}}",
+      "{{json .Mounts}} {{.HostConfig.Runtime}} {{.Config.User}} {{.HostConfig.NetworkMode}} {{json .HostConfig.CapDrop}} {{.HostConfig.PidsLimit}} {{.HostConfig.Privileged}}",
       workspace.id,
     ]);
-    const [mounts, runtime, configuredUser] = inspect.stdout.toString().trim().split(" ");
-    expect(mounts).not.toMatch(/docker\.sock/);
+    const [mounts, runtime, configuredUser, network, capDrop, pids, privileged] = inspect.stdout
+      .toString()
+      .trim()
+      .split(" ");
+    expect(mounts).toBe("[]");
     expect(runtime).toBe(/runtime runsc /.test(logs[0] ?? "") ? "runsc" : "runc");
     expect(configuredUser).toBe(user);
+    expect(network).toBe("none");
+    expect(capDrop).toBe('["ALL"]');
+    expect(pids).toBe("512");
+    expect(privileged).toBe("false");
 
     const socket = await provider.exec(workspace.id, "test -e /var/run/docker.sock");
     expect(socket.exitCode).not.toBe(0);
@@ -88,6 +100,46 @@ describe.skipIf(!image)("DockerWorkspaceProvider against a Docker daemon", () =>
     await expect.poll(() => output.join(""), { timeout: 5000 }).toContain("pty-42");
     expect(output.join("")).not.toMatch(/^0\r?$/m);
     session.close();
+  });
+
+  it("leaves no container behind when the container cannot start", async () => {
+    const broken = new DockerWorkspaceProvider({
+      image,
+      user: "rakuen-no-such-user",
+      log: () => {},
+      warn: () => {},
+    });
+    await expect(
+      broken.create({
+        taskId: taskId("docker-it-leak"),
+        projectId: projectId("proj-it"),
+        level: "container",
+      }),
+    ).rejects.toThrow(/rakuen-no-such-user/);
+    const left = await docker([
+      "ps",
+      "-a",
+      "--filter",
+      "label=dev.rakuen.task=docker-it-leak",
+      "-q",
+    ]);
+    expect(left.stdout.toString().trim()).toBe("");
+  });
+
+  it("keeps workspace env out of the docker client", async () => {
+    const probe = new DockerWorkspaceProvider({ image, user, log: () => {}, warn: () => {} });
+    const ws = await probe.create({
+      taskId: taskId("docker-it-env"),
+      projectId: projectId("proj-it"),
+      level: "container",
+      env: { HOME: "/nonexistent-client-home", SPACED: " lead and trail " },
+    });
+    try {
+      const env = await probe.exec(ws.id, 'printf "[%s][%s]" "$HOME" "$SPACED"');
+      expect(env.stdout).toBe("[/nonexistent-client-home][ lead and trail ]");
+    } finally {
+      await probe.destroy(ws.id);
+    }
   });
 
   it("destroys the container, and a second destroy is a no-op", async () => {

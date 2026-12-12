@@ -8,11 +8,24 @@ import { assertNonRootUser } from "./docker-exec.js";
 export const DEFAULT_WORKSPACE_IMAGE = "yard-ws-headless";
 /** Working directory inside the container. */
 export const DEFAULT_WORKDIR = "/workspace";
-/** Every workspace container name starts with this, so the provider never acts on another container. */
+/** Every workspace container name starts with this. */
 export const WORKSPACE_NAME_PREFIX = "rakuen-ws-";
+/** Label that marks a container as this provider's, checked by `adopt`. */
+export const PROVIDER_LABEL = "dev.rakuen.provider";
+/** Default `--pids-limit`. */
+export const DEFAULT_PIDS_LIMIT = 512;
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const SOCKET_HINT = /docker\.sock/i;
+/**
+ * Names that look like a GitHub, Slack, or Linear credential. AGENTS.md hard
+ * rule 6 keeps those out of harness processes. This is a backstop; the caller
+ * owns what goes into `spec.env`.
+ */
+const OUTWARD_TOKEN = /^(GH|GITHUB|SLACK|LINEAR)_.*(TOKEN|KEY|SECRET|PAT)/i;
+/** Docker image reference: optional registry host, lowercase path, tag, digest. No leading `-`. */
+const IMAGE_REF =
+  /^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]+)?\/)?[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:\/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(?:@sha256:[a-f0-9]{64})?$/;
+const NETWORK = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
 export interface CreateArgsInput {
   name: string;
@@ -21,19 +34,56 @@ export interface CreateArgsInput {
   workdir: string;
   /** `runsc` or another named runtime. Undefined means the daemon default. */
   runtime?: string;
+  /** `none` by default. `host` and `container:*` are refused. */
+  network: string;
+  pidsLimit: number;
+  /** `docker run --memory`, for example `2g`. */
+  memory?: string;
+  /** `docker run --cpus`, for example `1.5`. */
+  cpus?: string;
   labels: Readonly<Record<string, string>>;
-  /** Names only. Values reach `docker` through its environment, never the argv. */
-  envNames: readonly string[];
+  /**
+   * When true, `docker run` reads workspace env from stdin (`--env-file
+   * /dev/stdin`). Pipe `envFileContents(env)` to it. Values never appear in
+   * the argv or in the `docker` client's own environment.
+   */
+  envFromStdin: boolean;
 }
 
 export function assertWorkdir(workdir: string): void {
-  if (!workdir.startsWith("/") || workdir.includes("\0")) {
+  if (!workdir.startsWith("/") || /[\0\n\r]/.test(workdir)) {
     throw new Error(`workdir must be an absolute path (got ${workdir})`);
   }
 }
 
+export function assertImage(image: string): void {
+  if (!IMAGE_REF.test(image)) throw new Error(`invalid image reference ${JSON.stringify(image)}`);
+}
+
 export function assertEnvName(name: string): void {
   if (!ENV_NAME.test(name)) throw new Error(`invalid env name ${JSON.stringify(name)}`);
+  if (/^DOCKER_/i.test(name)) {
+    throw new Error(`workspace env must not set ${name}; DOCKER_* variables are refused`);
+  }
+  if (OUTWARD_TOKEN.test(name)) {
+    throw new Error(`workspace env must not carry ${name}; harnesses never get outward tokens`);
+  }
+}
+
+/**
+ * `NAME=value` lines for `docker run --env-file /dev/stdin`. The env file is
+ * line based, so values with a newline, carriage return, or NUL are refused.
+ */
+export function envFileContents(env: Readonly<Record<string, string>>): Buffer {
+  const lines: string[] = [];
+  for (const [name, value] of Object.entries(env)) {
+    assertEnvName(name);
+    if (/[\r\n\0]/.test(value)) {
+      throw new Error(`env value for ${name} must not contain a newline or NUL`);
+    }
+    lines.push(`${name}=${value}\n`);
+  }
+  return Buffer.from(lines.join(""), "utf8");
 }
 
 export function assertFilePath(path: string): void {
@@ -61,42 +111,60 @@ export function workspaceName(task: string, suffix: string): string {
 }
 
 /**
- * Picks `runsc` (gVisor) when the daemon lists it, otherwise the default
- * runtime. `runtimesJson` is `docker info --format '{{json .Runtimes}}'`.
+ * Runtime names from `docker info --format '{{json .Runtimes}}'`, or
+ * `undefined` when the output cannot be read.
  */
-export function pickRuntime(runtimesJson: string): string | undefined {
-  let runtimes: unknown;
+export function parseRuntimes(runtimesJson: string): string[] | undefined {
   try {
-    runtimes = JSON.parse(runtimesJson);
+    const runtimes: unknown = JSON.parse(runtimesJson);
+    if (runtimes && typeof runtimes === "object" && !Array.isArray(runtimes)) {
+      return Object.keys(runtimes);
+    }
   } catch {
-    return undefined;
+    // fall through
   }
-  if (runtimes && typeof runtimes === "object" && "runsc" in runtimes) return "runsc";
   return undefined;
 }
 
 /**
- * Throws when an argv would bind the Docker socket into the container.
- * The builders never add a mount; this guards future edits.
+ * Throws when an argv would bind the Docker socket or run privileged. The
+ * builders never add a mount; this guards future edits.
  */
 export function assertNoDockerSocket(argv: readonly string[]): void {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? "";
-    const isMountFlag = /^(-v|--volume|--mount)(=|$)/.test(arg);
-    const value = arg.includes("=") && isMountFlag ? arg : argv[i + 1];
-    if (isMountFlag && value && SOCKET_HINT.test(value)) {
+    if (/^--privileged(=|$)/.test(arg)) {
+      throw new Error("workspace containers must not run privileged");
+    }
+    let value: string | undefined;
+    if (/^(-v|--volume|--mount)$/.test(arg)) value = argv[i + 1];
+    else if (/^(--volume|--mount)=/.test(arg)) value = arg;
+    else if (/^-v./.test(arg)) value = arg;
+    if (value && /docker\.sock/i.test(value)) {
       throw new Error("workspace containers must not mount the Docker socket");
     }
   }
 }
 
-/** `docker run -d ...` for a long-lived, non-root workspace container. */
+/** `docker run -d ...` for a long-lived, non-root, locked-down workspace container. */
 export function createArgs(input: CreateArgsInput): string[] {
   assertNonRootUser(input.user);
   assertWorkdir(input.workdir);
   assertWorkspaceName(input.name);
-  if (input.image.trim() === "") throw new Error("image is required");
-  const argv = ["run", "-d", "--init", "--name", input.name];
+  assertImage(input.image);
+  if (!NETWORK.test(input.network) || input.network === "host") {
+    throw new Error(`invalid workspace network ${JSON.stringify(input.network)}`);
+  }
+  if (!Number.isInteger(input.pidsLimit) || input.pidsLimit < 1) {
+    throw new Error("pidsLimit must be a positive integer");
+  }
+  if (input.memory !== undefined && !/^[0-9]+[bkmg]?$/i.test(input.memory)) {
+    throw new Error(`invalid memory limit ${JSON.stringify(input.memory)}`);
+  }
+  if (input.cpus !== undefined && !/^[0-9]+(\.[0-9]+)?$/.test(input.cpus)) {
+    throw new Error(`invalid cpus limit ${JSON.stringify(input.cpus)}`);
+  }
+  const argv = ["run", "-d", "--init", "--name", input.name, "--pull", "never"];
   if (input.runtime) argv.push("--runtime", input.runtime);
   argv.push(
     "--user",
@@ -105,13 +173,22 @@ export function createArgs(input: CreateArgsInput): string[] {
     input.workdir,
     "--security-opt",
     "no-new-privileges",
+    // CHOWN stays in the bounding set only for the uid-0 setup step that hands
+    // the workdir to the user. The non-root user never holds it.
+    "--cap-drop",
+    "ALL",
+    "--cap-add",
+    "CHOWN",
+    "--network",
+    input.network,
+    "--pids-limit",
+    String(input.pidsLimit),
   );
+  if (input.memory) argv.push("--memory", input.memory);
+  if (input.cpus) argv.push("--cpus", input.cpus);
   for (const [key, value] of Object.entries(input.labels)) argv.push("--label", `${key}=${value}`);
-  for (const name of input.envNames) {
-    assertEnvName(name);
-    argv.push("-e", name);
-  }
-  argv.push(input.image, "tail", "-f", "/dev/null");
+  if (input.envFromStdin) argv.push("--env-file", "/dev/stdin");
+  argv.push("--entrypoint", "tail", input.image, "-f", "/dev/null");
   assertNoDockerSocket(argv);
   return argv;
 }
@@ -174,6 +251,11 @@ export function writeFileArgs(name: string, user: string, workdir: string, path:
 export function readFileArgs(name: string, user: string, workdir: string, path: string): string[] {
   assertFilePath(path);
   return execArgs(name, user, workdir, "cat", ["--", path]);
+}
+
+export function inspectLabelsArgs(name: string): string[] {
+  assertWorkspaceName(name);
+  return ["inspect", "--type", "container", "--format", "{{json .Config.Labels}}", name];
 }
 
 export function destroyArgs(name: string): string[] {

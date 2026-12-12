@@ -4,10 +4,17 @@ export interface DockerCallOptions {
   /** Bytes written to the command's stdin, then stdin is closed. */
   input?: Uint8Array;
   /**
-   * Extra environment for the `docker` client process. `docker run -e NAME`
-   * reads the value from here, so values never appear in the argv.
+   * Give `docker` a real pipe on stdin instead of Node's socket. Needed when
+   * the CLI opens stdin by path, as `--env-file /dev/stdin` does: opening a
+   * socket through `/dev/stdin` fails with ENXIO on Linux. The runner then
+   * runs `sh -c 'cat | exec docker ...'`.
    */
-  env?: Readonly<Record<string, string>>;
+  stdinPipe?: boolean;
+  /**
+   * Stop the call once stdout and stderr together pass this many bytes. The
+   * process is killed and the call rejects with `DockerOutputLimitError`.
+   */
+  maxOutputBytes?: number;
 }
 
 export interface DockerCallResult {
@@ -22,20 +29,50 @@ export type DockerRunner = (
   options?: DockerCallOptions,
 ) => Promise<DockerCallResult>;
 
-/** Default runner: spawns the `docker` binary on PATH. */
+/** Output from a `docker` call passed `maxOutputBytes`. */
+export class DockerOutputLimitError extends Error {
+  constructor(readonly limit: number) {
+    super(`docker output passed the ${limit}-byte limit; the call was stopped`);
+    this.name = "DockerOutputLimitError";
+  }
+}
+
+/**
+ * Default runner: spawns the `docker` binary on PATH with this process's own
+ * environment. Workspace env never reaches the client, so it cannot change
+ * which daemon, context, config, proxy, or binary is used.
+ */
 export function createDockerRunner(binary = "docker"): DockerRunner {
   return (args, options = {}) =>
     new Promise((resolve, reject) => {
-      const child = spawn(binary, [...args], {
-        env: options.env ? { ...process.env, ...options.env } : process.env,
-        stdio: ["pipe", "pipe", "pipe"],
-      });
+      const child = options.stdinPipe
+        ? spawn("sh", ["-c", 'cat | exec "$0" "$@"', binary, ...args], {
+            stdio: ["pipe", "pipe", "pipe"],
+          })
+        : spawn(binary, [...args], { stdio: ["pipe", "pipe", "pipe"] });
       const stdout: Buffer[] = [];
       const stderr: Buffer[] = [];
-      child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-      child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+      const limit = options.maxOutputBytes;
+      let seen = 0;
+      let overLimit = false;
+      const collect = (into: Buffer[]) => (chunk: Buffer) => {
+        if (overLimit) return;
+        seen += chunk.length;
+        if (limit !== undefined && seen > limit) {
+          overLimit = true;
+          child.kill("SIGKILL");
+          return;
+        }
+        into.push(chunk);
+      };
+      child.stdout.on("data", collect(stdout));
+      child.stderr.on("data", collect(stderr));
       child.on("error", reject);
       child.on("close", (code) => {
+        if (overLimit && limit !== undefined) {
+          reject(new DockerOutputLimitError(limit));
+          return;
+        }
         resolve({
           exitCode: code ?? 1,
           stdout: Buffer.concat(stdout),
