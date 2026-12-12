@@ -3,7 +3,7 @@ import { yardJson } from "../recording/api";
 import { workspaceActor } from "./api";
 import { Icon } from "./icons";
 
-interface RecordingSnapshot {
+export interface RecordingSnapshot {
   paused: boolean;
   pausedBy?: string;
   requestedBy?: string;
@@ -19,24 +19,37 @@ function clock(ms: number): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+export type RecordingState = "unknown" | "recording" | "paused" | "pending";
+
+/** Recording, paused, or still recording while a pause request waits. */
+export function recordingState(snap: RecordingSnapshot | null): RecordingState {
+  if (!snap) return "unknown";
+  if (snap.paused) return "paused";
+  return snap.request?.status === "pending" ? "pending" : "recording";
+}
+
+/** The Terminal tab's chip below 1024 (handoff, Workspace): REC, or Paused. */
+export function recordingChip(state: RecordingState): { label: string; paused: boolean } {
+  return state === "paused" ? { label: "Paused", paused: true } : { label: "REC", paused: false };
+}
+
+export interface Recording {
+  snap: RecordingSnapshot | null;
+  error: string;
+  post: (action: string, body?: unknown) => Promise<boolean>;
+}
+
 /**
- * Header pill and the pause banner. Actions go to the recording routes from #59.
+ * One poll of the task's recording state, shared by the header pill, the
+ * phone's first-row banner and the Terminal tab chip, so they always agree
+ * and the banner doesn't depend on a sheet being open.
  */
-export function RecordingControls({
-  taskId,
-  canPause,
-  canRequest,
-}: {
-  taskId: string;
-  canPause: boolean;
-  canRequest: boolean;
-}) {
+export function useRecording(taskId: string | null, canRequest: boolean): Recording {
   const [snap, setSnap] = useState<RecordingSnapshot | null>(null);
-  const [reason, setReason] = useState("");
-  const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (!taskId) return;
     let stopped = false;
     const load = () => {
       const actor = workspaceActor();
@@ -56,7 +69,8 @@ export function RecordingControls({
     };
   }, [taskId]);
 
-  async function post(action: string, body?: unknown) {
+  async function post(action: string, body?: unknown): Promise<boolean> {
+    if (!taskId) return false;
     setError("");
     const actor = workspaceActor();
     const caller = canRequest ? { ...actor, startedBy: actor.startedBy ?? actor.userId } : actor;
@@ -66,11 +80,38 @@ export function RecordingControls({
         body: JSON.stringify(body ?? {}),
       });
       setSnap(await yardJson<RecordingSnapshot>(actor, `/api/recording/${taskId}`));
-      setAsking(false);
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "request failed");
+      return false;
     }
   }
+
+  return { snap, error, post };
+}
+
+/**
+ * Header pill and the pause banner. Actions go to the recording routes from #59.
+ * With `banners={false}` (the phone's overflow sheet) the paused and pending
+ * banners and the decision buttons are left to `RecordingBanner`.
+ */
+export function RecordingControls({
+  recording,
+  canPause,
+  canRequest,
+  banners = true,
+}: {
+  recording: Recording;
+  canPause: boolean;
+  canRequest: boolean;
+  banners?: boolean;
+}) {
+  const { snap, error } = recording;
+  const [reason, setReason] = useState("");
+  const [asking, setAsking] = useState(false);
+  const post = async (action: string, body?: unknown) => {
+    if (await recording.post(action, body)) setAsking(false);
+  };
 
   const paused = snap?.paused === true;
   const pending = snap?.request?.status === "pending" ? snap.request : undefined;
@@ -137,7 +178,7 @@ export function RecordingControls({
           </button>
         )
       ) : null}
-      {canPause && pending ? (
+      {banners && canPause && pending ? (
         <>
           <button
             type="button"
@@ -155,13 +196,13 @@ export function RecordingControls({
           </button>
         </>
       ) : null}
-      {pending ? (
+      {banners && pending ? (
         <p className="banner pause" role="status">
           Pause requested by {pending.by}. Recording continues until an owner or admin approves.
           Expires in {clock(pending.expiresInMs)}.{pending.reason ? ` ${pending.reason}` : ""}
         </p>
       ) : null}
-      {paused ? (
+      {banners && paused ? (
         <p className="banner pause" role="status">
           Paused by {snap?.pausedBy ?? "unknown"}. Terminal and desktop from here are not saved.
           Watchers still see them live.
@@ -176,5 +217,79 @@ export function RecordingControls({
         </p>
       ) : null}
     </>
+  );
+}
+
+/**
+ * Phone: the paused or pending state as the workspace's first row, outside
+ * the overflow sheet, with Resume, or an owner's Approve pause and Decline
+ * (handoff, Workspace header). Renders nothing while recording normally.
+ */
+export function RecordingBanner({
+  recording,
+  canPause,
+}: {
+  recording: Recording;
+  canPause: boolean;
+}) {
+  const { snap, error, post } = recording;
+  const state = recordingState(snap);
+  if (state !== "paused" && state !== "pending") {
+    return error ? (
+      <p className="banner" role="alert">
+        {error}
+      </p>
+    ) : null;
+  }
+  const pending = state === "pending" ? snap?.request : undefined;
+  return (
+    <div className="rec-row flex flex-col gap-2">
+      {pending ? (
+        <p className="banner pause" role="status">
+          Pause requested by {pending.by}. Recording continues until an owner or admin approves.
+          Expires in {clock(pending.expiresInMs)}.{pending.reason ? ` ${pending.reason}` : ""}
+        </p>
+      ) : (
+        <p className="banner pause" role="status">
+          Recording paused by {snap?.pausedBy ?? "unknown"}
+          {snap?.requestedBy ? ` at ${snap.requestedBy}'s request` : ""}. Terminal and desktop from
+          here are not saved. Watchers still see them live.
+          {snap?.countdownMsRemaining != null
+            ? ` Auto-resume in ${clock(snap.countdownMsRemaining)}.`
+            : ""}
+        </p>
+      )}
+      {canPause ? (
+        <div className="flex gap-2">
+          {pending ? (
+            <>
+              <button
+                type="button"
+                className="btn primary flex-1"
+                onClick={() => void post("decide", { requestId: pending.id, decision: "approve" })}
+              >
+                Approve pause
+              </button>
+              <button
+                type="button"
+                className="btn flex-1"
+                onClick={() => void post("decide", { requestId: pending.id, decision: "decline" })}
+              >
+                Decline
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn flex-1" onClick={() => void post("resume")}>
+              Resume recording
+            </button>
+          )}
+        </div>
+      ) : null}
+      {error ? (
+        <p className="banner" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }

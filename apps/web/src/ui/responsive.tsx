@@ -81,7 +81,8 @@ export function useTerminalKeyboard(): boolean {
       const inTerminal =
         document.activeElement instanceof Element &&
         document.activeElement.closest(".xterm") !== null;
-      setOpen(inTerminal && keyboardOpen(window.innerHeight, viewport.height));
+      // Page zoom shrinks the visual viewport too; height × scale undoes it.
+      setOpen(inTerminal && keyboardOpen(window.innerHeight, viewport.height * viewport.scale));
     };
     viewport.addEventListener("resize", update);
     document.addEventListener("focusin", update);

@@ -13,6 +13,7 @@ import {
   pinchFontSize,
 } from "../src/terminal/keys.ts";
 import { eventCap, keyboardOpen, scrollTargetFor, viewportFor } from "../src/ui/responsive.tsx";
+import { recordingChip, recordingState } from "../src/workspace/RecordingControls.tsx";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(path.join(here, "../src/styles/responsive.css"), "utf8");
@@ -37,6 +38,8 @@ describe("phone and tablet limits (handoff §4 c, Workspace)", () => {
   });
 
   it("counts the on-screen keyboard as open only when it takes real height", () => {
+    // The hook passes visualViewport.height × scale, so page zoom alone never counts.
+    expect(keyboardOpen(844, 422 * 2)).toBe(false);
     expect(keyboardOpen(844, 844)).toBe(false);
     expect(keyboardOpen(844, 780)).toBe(false);
     expect(keyboardOpen(844, 500)).toBe(true);
@@ -125,7 +128,11 @@ describe("terminal extra keys (handoff, Workspace)", () => {
 
   it("leaves terminal reports alone, so mouse and paste data never get ctrl or alt", () => {
     expect(isTypedKey("d")).toBe(true);
-    expect(isTypedKey("hello")).toBe(true);
+    expect(isTypedKey("é")).toBe(true);
+    // A plain paste (bracketed paste off) is several characters: no alt escape on it.
+    expect(isTypedKey("hello")).toBe(false);
+    expect(isTypedKey("git status\r")).toBe(false);
+    expect(isTypedKey("\x1b")).toBe(false);
     expect(isTypedKey("\x1b[M !!")).toBe(false);
     expect(isTypedKey("\x1b[<0;10;5M")).toBe(false);
     expect(isTypedKey("\x1b[I")).toBe(false);
@@ -154,5 +161,42 @@ describe("responsive tokens and touch sizing (handoff §2.2, §2.3)", () => {
     expect(css).toMatch(
       /@media \(max-width: 1279px\) \{\s*\.task-activity \{\s*height: clamp\(420px, 68dvh, 720px\);/,
     );
+  });
+});
+
+describe("recording state on phones (handoff, Workspace header)", () => {
+  const base = { paused: false, elapsedMs: 0, countdownMsRemaining: null };
+  it("reads recording, paused and pending from the snapshot", () => {
+    expect(recordingState(null)).toBe("unknown");
+    expect(recordingState(base)).toBe("recording");
+    expect(recordingState({ ...base, paused: true, pausedBy: "simon" })).toBe("paused");
+    expect(
+      recordingState({
+        ...base,
+        request: { id: "r1", by: "avery", expiresInMs: 60_000, status: "pending" },
+      }),
+    ).toBe("pending");
+    expect(
+      recordingState({
+        ...base,
+        request: { id: "r1", by: "avery", expiresInMs: 0, status: "declined" },
+      }),
+    ).toBe("recording");
+  });
+
+  it("shows Paused on the Terminal tab chip while paused, REC otherwise", () => {
+    expect(recordingChip("paused")).toEqual({ label: "Paused", paused: true });
+    expect(recordingChip("recording")).toEqual({ label: "REC", paused: false });
+    expect(recordingChip("pending")).toEqual({ label: "REC", paused: false });
+    expect(recordingChip("unknown")).toEqual({ label: "REC", paused: false });
+  });
+
+  it("keeps the phone's paused or pending row outside the overflow sheet", () => {
+    const source = readFileSync(path.join(here, "../src/workspace/Workspace.tsx"), "utf8");
+    // The banner renders in the page for phones, not inside the sheet's header.
+    expect(source).toMatch(/phone && task \? \([\s\S]*?<RecordingBanner/);
+    // The sheet's copy of the controls leaves banners and decisions to it.
+    expect(source).toMatch(/<RecordingControls[\s\S]*?banners=\{false\}/);
+    expect(source).not.toMatch(/mini-chip rec">REC</);
   });
 });

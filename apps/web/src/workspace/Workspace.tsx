@@ -35,7 +35,13 @@ import {
   widthsFor,
   writeLayout,
 } from "./layout";
-import { RecordingControls } from "./RecordingControls";
+import {
+  RecordingBanner,
+  RecordingControls,
+  recordingChip,
+  recordingState,
+  useRecording,
+} from "./RecordingControls";
 
 function useViewportWidth(): number {
   const [width, setWidth] = useState(() => window.innerWidth);
@@ -303,6 +309,11 @@ export function Workspace({
 
   const access = workspace.data?.access;
   const task = workspace.data?.task;
+  const canPauseRecording = access?.canPauseRecording === true;
+  const canRequestPause = access?.canRequestPause === true;
+  // One recording poll for the header pill, the phone's first row and the tab chip.
+  const recording = useRecording(task?.id ?? null, canRequestPause);
+  const recChip = recordingChip(recordingState(recording.snap));
   // Pause and Stop in the overflow below 1024 (the same notices as the desktop buttons).
   const taskActions: MenuAction[] =
     access && access.role !== "viewer" && access.canControlTask
@@ -415,9 +426,10 @@ export function Workspace({
                   <span className="text-body font-medium">{task?.title ?? "Task workspace"}</span>
                   {task ? (
                     <RecordingControls
-                      taskId={task.id}
-                      canPause={access?.canPauseRecording === true}
-                      canRequest={access?.canRequestPause === true}
+                      recording={recording}
+                      canPause={canPauseRecording}
+                      canRequest={canRequestPause}
+                      banners={false}
                     />
                   ) : null}
                   {access?.role === "viewer" ? (
@@ -449,6 +461,11 @@ export function Workspace({
             8787.
           </p>
         ) : null}
+        {phone && task ? (
+          // Phone: the header lives in the overflow sheet, so a paused recording or a
+          // pending pause request is the workspace's first row (handoff, Workspace header).
+          <RecordingBanner recording={recording} canPause={canPauseRecording} />
+        ) : null}
         <div className="ws-head">
           {task ? <HarnessMark id={task.harness} theme={theme} /> : null}
           {task ? (
@@ -464,11 +481,11 @@ export function Workspace({
             </span>
           ) : null}
           <span className="grow" />
-          {task ? (
+          {task && !phone ? (
             <RecordingControls
-              taskId={task.id}
-              canPause={access?.canPauseRecording === true}
-              canRequest={access?.canRequestPause === true}
+              recording={recording}
+              canPause={canPauseRecording}
+              canRequest={canRequestPause}
             />
           ) : (
             <span className="rec-pill">
@@ -562,7 +579,11 @@ export function Workspace({
                   className="icon icon-sm"
                 />
                 {paneTitle(id)}
-                {id === "terminal" ? <span className="mini-chip rec">REC</span> : null}
+                {id === "terminal" ? (
+                  <span className={`mini-chip ${recChip.paused ? "paused" : "rec"}`}>
+                    {recChip.label}
+                  </span>
+                ) : null}
                 {id === "chat" && unread > 0 ? <span className="badge">{unread}</span> : null}
                 {id === "desktop" ? <span className="dot live" /> : null}
               </button>
@@ -688,7 +709,7 @@ export function Workspace({
                       meta={
                         task ? `${task.workspaceName} · ${task.desktopSize}` : "waiting for yardd"
                       }
-                      rec
+                      rec={recChip}
                       access={access}
                       onMaximise={() =>
                         setLayout((current) => ({
@@ -826,7 +847,8 @@ function PaneHead({
   icon: "terminal" | "monitor";
   title: string;
   meta: string;
-  rec: boolean;
+  /** The recording chip (REC, or Paused), or none for this pane. */
+  rec?: { label: string; paused: boolean } | null;
   access: { canSteer: boolean } | undefined;
   onMaximise: () => void;
   onCollapse: () => void;
@@ -836,7 +858,9 @@ function PaneHead({
       <Icon name={icon} />
       <span className="t">{title}</span>
       <span className="m">{meta}</span>
-      {rec ? <span className="mini-chip rec">REC</span> : null}
+      {rec ? (
+        <span className={`mini-chip ${rec.paused ? "paused" : "rec"}`}>{rec.label}</span>
+      ) : null}
       {access ? (
         access.canSteer ? (
           <span className="mini-chip rw">Read-write</span>

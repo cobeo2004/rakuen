@@ -844,6 +844,11 @@ html.sheet-open .ws-main {
     display: none;
   }
 }
+/* Terminal tab chip while recording is paused (handoff, Workspace). */
+.mini-chip.paused {
+  color: var(--status-waiting);
+  box-shadow: inset 0 0 0 1px var(--status-waiting);
+}
 .keyrow {
   gap: var(--space-1);
   padding: var(--space-1) 0;

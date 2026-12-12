@@ -53,12 +53,12 @@ export function nextLatch(latch: Latch, msSinceLastTap: number): Latch {
 }
 
 /**
- * Data the terminal made itself rather than the person typed: mouse and
- * focus reports, bracketed paste and other escape sequences. Latches leave
- * these alone and are not spent by them.
+ * One typed key: a single character, not an escape sequence. Latches apply
+ * only to these, so mouse and focus reports, pastes (bracketed or plain) and
+ * other multi-character input pass through untouched and don't spend a latch.
  */
 export function isTypedKey(data: string): boolean {
-  return data.length > 0 && !data.startsWith("\x1b");
+  return [...data].length === 1 && data !== "\x1b";
 }
 
 /** A `once` latch is spent by the key it modified; a lock stays. */
