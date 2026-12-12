@@ -47,6 +47,12 @@ function treeIds(): Map<string, string> {
   return ids;
 }
 
+/** A route file's path, whichever extension it has. */
+function sourceOf(file: string): string {
+  const tsx = join(routesDir, `${file}.tsx`);
+  return existsSync(tsx) ? tsx : join(routesDir, `${file}.ts`);
+}
+
 describe("generated route tree", () => {
   const files = routeFiles(routesDir).sort();
   const imports = treeImports();
@@ -57,10 +63,7 @@ describe("generated route tree", () => {
 
   it("imports files that exist", () => {
     for (const file of imports.values()) {
-      expect(
-        existsSync(join(routesDir, `${file}.tsx`)) || existsSync(join(routesDir, `${file}.ts`)),
-        file,
-      ).toBe(true);
+      expect(existsSync(sourceOf(file)), file).toBe(true);
     }
   });
 
@@ -69,7 +72,7 @@ describe("generated route tree", () => {
     const fileRoutes = files.filter((file) => file !== "__root");
     expect(ids.size).toBe(fileRoutes.length);
     for (const file of fileRoutes) {
-      const source = readFileSync(join(routesDir, `${file}.tsx`), "utf8");
+      const source = readFileSync(sourceOf(file), "utf8");
       const id = source.match(/createFileRoute\("([^"]+)"\)/)?.[1];
       expect(id, `${file} has no createFileRoute`).toBeDefined();
       const importName = ids.get(id as string);
