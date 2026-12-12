@@ -1,0 +1,85 @@
+<!--title:Live task tree-->
+<body>
+<div class="r-shell">
+{{RAIL:trees}}
+{{PBACK:rakuen|<span class="faint">rakuen / </span>LIN-142}}
+{{TB:rakuen|Task trees|LIN-142}}
+<main class="r-main" id="content">
+  <header class="r-head inline">
+    <div class="t">
+      <div class="tree-meta"><span class="lchip">{{ICON:linear:icon icon-sm}}LIN-142</span><span class="status running">Running</span></div>
+      <h1 class="h1">Add two-factor sign-in (TOTP + recovery codes)</h1>
+      <p class="sub" style="color:var(--fg-tertiary);font:var(--text-caption)">Started 38 min ago by Simon N. via Linear</p>
+    </div>
+    <div class="acts">
+      <button class="btn fill">{{ICON:message:icon icon-sm}}Message captain</button>
+      <button class="btn tab-only">{{ICON:pause:icon icon-sm}}Pause tree</button>
+      <button class="btn danger tab-only">{{ICON:stop:icon icon-sm}}Stop</button>
+      <button class="ibtn boxed phone-only" aria-label="More tree actions: Pause tree, Stop">{{ICON:more}}</button>
+    </div>
+  </header>
+
+  <span class="seg" role="radiogroup" aria-label="Tree view"><span class="on" aria-checked="true">Tree</span><span>Timeline</span><span class="off" title="Graph view: Phase 2" aria-disabled="true">Graph</span></span>
+
+  <section class="card" aria-label="Tree summary">
+    <div class="sumstrip">
+      <div><span class="k">Running</span><span class="v" style="color:var(--status-running)">3</span></div>
+      <div><span class="k">Needs you</span><span class="v" style="color:var(--status-waiting)">1</span></div>
+      <div><span class="k">Done</span><span class="v" style="color:var(--status-succeeded)">2</span></div>
+      <div><span class="k">Nodes</span><span class="v">9</span></div>
+    </div>
+    <div class="sumfoot">
+      <div class="row"><span class="grow">Token budget</span><b>1.42M / 5M</b></div>
+      <span class="progress" style="--c:var(--accent)"><span style="width:28%"></span></span>
+      <div class="row"><span>Depth <b>2 / 3</b></span><span>·</span><span>API <b>$2.09</b></span><span>·</span><span>Notional <span class="usage"><span class="usd notional" style="font:var(--text-caption)">≈$3.85</span></span></span></div>
+    </div>
+  </section>
+
+  <!-- Phone: two-line rows. Same treegrid roles and keyboard model as the table. -->
+  <section class="card phone-only" aria-label="Task tree">
+    <div class="tlist" role="treegrid" aria-label="Task tree" aria-readonly="true">
+      <div class="trow" role="row" aria-level="1" aria-expanded="true"><span class="tw" aria-label="Collapse">{{ICON:chev-down}}</span><span class="lg">{{HL:claude}}</span><div class="body"><div class="l1"><span class="tt">Captain · rakuen<span class="role">Captain</span></span><span class="tok">212k</span></div><div class="l2"><span class="status running">Orchestrating</span><span class="progress"><span style="width:57%"></span></span><span class="pct">57%</span></div></div></div>
+      <div class="trow" role="row" aria-level="2" aria-expanded="true"><span class="guides"><i class="tee"></i></span><span class="tw">{{ICON:chev-down}}</span><span class="lg">{{HL:codex}}</span><div class="body"><div class="l1"><span class="tt">API: two-factor endpoints</span><span class="tok">148k</span></div><div class="l2"><span class="status review">PR #48</span><span class="progress" style="--c:var(--status-review)"><span style="width:90%"></span></span><span class="pct">90%</span></div></div></div>
+      <div class="trow" role="row" aria-level="3"><span class="guides"><i class="line"></i><i class="tee"></i></span><span class="tw"></span><span class="lg">{{HL:codex}}</span><div class="body"><div class="l1"><span class="tt">DB migration: two_factor table</span><span class="tok">41k</span></div><div class="l2"><span class="status succeeded">Done</span><span class="progress" style="--c:var(--status-succeeded)"><span style="width:100%"></span></span><span class="pct">100%</span></div></div></div>
+      <div class="trow" role="row" aria-level="3"><span class="guides"><i class="line"></i><i class="elbow"></i></span><span class="tw"></span><span class="lg">{{HL:gemini}}</span><div class="body"><div class="l1"><span class="tt">Tests: lockout and attempt caps</span><span class="tok">96k</span></div><div class="l2"><span class="status succeeded">Done</span><span class="progress" style="--c:var(--status-succeeded)"><span style="width:100%"></span></span><span class="pct">100%</span></div></div></div>
+      <div class="trow sel" role="row" aria-level="2" aria-expanded="true" aria-selected="true"><span class="guides"><i class="tee"></i></span><span class="tw">{{ICON:chev-down}}</span><span class="lg">{{HL:cursor}}</span><div class="body"><div class="l1"><a class="tt" href="task.html">Web: 2FA screens</a><span class="tok">184k</span></div><div class="l2"><span class="status running">Running</span><span class="progress"><span style="width:64%"></span></span><span class="pct">64%</span></div></div></div>
+      <div class="trow" role="row" aria-level="3"><span class="guides"><i class="line"></i><i class="tee"></i></span><span class="tw"></span><span class="lg">{{HL:opencode}}</span><div class="body"><div class="l1"><span class="tt">Enrolment: QR + backup codes</span><span class="tok">52k</span></div><div class="l2"><span class="status waiting">Needs input</span><span class="progress" style="--c:var(--status-waiting)"><span style="width:45%"></span></span><span class="pct">45%</span></div></div></div>
+      <div class="trow" role="row" aria-level="3"><span class="guides"><i class="line"></i><i class="elbow"></i></span><span class="tw"></span><span class="lg">{{HL:claude}}</span><div class="body"><div class="l1"><span class="tt">Evidence: Playwright run on desktop</span><span class="tok">38k</span></div><div class="l2"><span class="status running">Running</span><span class="progress"><span style="width:30%"></span></span><span class="pct">30%</span></div></div></div>
+      <div class="trow" role="row" aria-level="2"><span class="guides"><i class="tee"></i></span><span class="tw"></span><span class="lg">{{HL:gemini}}</span><div class="body"><div class="l1"><span class="tt">Docs: 2FA setup guide</span><span class="tok">0</span></div><div class="l2"><span class="status">Queued</span><span class="progress"><span style="width:0%"></span></span><span class="pct">—</span></div></div></div>
+      <div class="trow" role="row" aria-level="2"><span class="guides"><i class="elbow"></i></span><span class="tw"></span><span class="lg">{{HL:codex}}</span><div class="body"><div class="l1"><span class="tt">Verifier: re-run checks<span class="role">Verifier</span></span><span class="tok">0</span></div><div class="l2"><span class="status">Blocked by 2</span><span class="progress"><span style="width:0%"></span></span><span class="pct">—</span></div></div></div>
+    </div>
+  </section>
+
+  <!-- Tablet: the table keeps every column at 768. -->
+  <section class="card tab-only" style="overflow:hidden" aria-label="Task tree">
+    <table class="tt" role="treegrid" aria-label="Task tree">
+      <colgroup><col><col style="width:136px"><col style="width:112px"><col style="width:84px"></colgroup>
+      <thead><tr><th>Task</th><th>Status</th><th>Progress</th><th class="r">Usage</th></tr></thead>
+      <tbody>
+        <tr><td><div class="node"><span class="caret">{{ICON:chev-down:icon icon-sm}}</span>{{HL:claude}}<span class="nt"><span class="nt-t">Captain · rakuen<span class="role">Captain</span></span><span class="nt-h">Claude Code · turn 6</span></span></div></td><td><span class="status running">Orchestrating</span></td><td><div class="pcell"><span class="progress"><span style="width:57%"></span></span><span class="pct">57%</span></div></td><td class="r">{{U:212k|1.84|sub}}</td></tr>
+        <tr><td><div class="node"><span class="indent"><i class="tee"></i></span><span class="caret">{{ICON:chev-down:icon icon-sm}}</span>{{HL:codex}}<span class="nt"><span class="nt-t">API: two-factor endpoints</span><span class="nt-h">Codex · turn 4</span></span></div></td><td><span class="status review">PR #48</span></td><td><div class="pcell"><span class="progress" style="--c:var(--status-review)"><span style="width:90%"></span></span><span class="pct">90%</span></div></td><td class="r">{{U:148k|1.21|sub}}</td></tr>
+        <tr><td><div class="node"><span class="indent"><i class="line"></i><i class="tee"></i></span><span class="caret"></span>{{HL:codex}}<span class="nt"><span class="nt-t">DB migration: two_factor table</span><span class="nt-h">Codex · turn 2</span></span></div></td><td><span class="status succeeded">Done</span></td><td><div class="pcell"><span class="progress" style="--c:var(--status-succeeded)"><span style="width:100%"></span></span><span class="pct">100%</span></div></td><td class="r">{{U:41k|0.38|sub}}</td></tr>
+        <tr><td><div class="node"><span class="indent"><i class="line"></i><i class="elbow"></i></span><span class="caret"></span>{{HL:gemini}}<span class="nt"><span class="nt-t">Tests: lockout and attempt caps</span><span class="nt-h">Gemini CLI · turn 3</span></span></div></td><td><span class="status succeeded">Done</span></td><td><div class="pcell"><span class="progress" style="--c:var(--status-succeeded)"><span style="width:100%"></span></span><span class="pct">100%</span></div></td><td class="r">{{U:96k|0.29|api}}</td></tr>
+        <tr class="sel"><td><div class="node"><span class="indent"><i class="tee"></i></span><span class="caret">{{ICON:chev-down:icon icon-sm}}</span>{{HL:cursor}}<span class="nt"><a class="nt-t" href="task.html">Web: 2FA screens</a><span class="nt-h">Cursor CLI · turn 5</span></span></div></td><td><span class="status running">Running</span></td><td><div class="pcell"><span class="progress"><span style="width:64%"></span></span><span class="pct">64%</span></div></td><td class="r">{{U:184k|1.47|api}}</td></tr>
+        <tr><td><div class="node"><span class="indent"><i class="line"></i><i class="tee"></i></span><span class="caret"></span>{{HL:opencode}}<span class="nt"><span class="nt-t">Enrolment: QR + backup codes</span><span class="nt-h">OpenCode · turn 2</span></span></div></td><td><span class="status waiting">Needs input</span></td><td><div class="pcell"><span class="progress" style="--c:var(--status-waiting)"><span style="width:45%"></span></span><span class="pct">45%</span></div></td><td class="r">{{U:52k|0.33|api}}</td></tr>
+        <tr><td><div class="node"><span class="indent"><i class="line"></i><i class="elbow"></i></span><span class="caret"></span>{{HL:claude}}<span class="nt"><span class="nt-t">Evidence: Playwright run on desktop</span><span class="nt-h">Claude Code · turn 1</span></span></div></td><td><span class="status running">Running</span></td><td><div class="pcell"><span class="progress"><span style="width:30%"></span></span><span class="pct">30%</span></div></td><td class="r">{{U:38k|0.42|sub}}</td></tr>
+        <tr><td><div class="node"><span class="indent"><i class="tee"></i></span><span class="caret"></span>{{HL:gemini}}<span class="nt"><span class="nt-t">Docs: 2FA setup guide</span><span class="nt-h">Gemini CLI · turn 0</span></span></div></td><td><span class="status">Queued</span></td><td><div class="pcell"><span class="progress"><span style="width:0%"></span></span><span class="pct">—</span></div></td><td class="r"><span class="usage"><span class="tok">0</span></span></td></tr>
+        <tr><td><div class="node"><span class="indent"><i class="elbow"></i></span><span class="caret"></span>{{HL:codex}}<span class="nt"><span class="nt-t">Verifier: re-run checks<span class="role">Verifier</span></span><span class="nt-h">Codex · turn 0</span></span></div></td><td><span class="status">Blocked by 2</span></td><td><div class="pcell"><span class="progress"><span style="width:0%"></span></span><span class="pct">—</span></div></td><td class="r"><span class="usage"><span class="tok">0</span></span></td></tr>
+      </tbody>
+    </table>
+    <div class="caption faint" style="padding:var(--space-3) var(--space-4)"><span class="usage"><span class="usd notional">≈$</span></span> notional: subscription login (Claude Code, Codex), not billed per token. Plain $ is real API spend.</div>
+  </section>
+
+  <section class="card" aria-label="Tree events">
+    <div class="card-head"><span class="h2 grow">Tree events</span><span class="live">seq 4,812</span></div>
+    <div class="ev"><div class="l1">{{HC:cursor}}<span class="type">evidence.screenshot</span><span class="seq">4812</span></div><div class="t">Captured "totp-error-state" on desktop ws-rakuen-01</div></div>
+    <div class="ev"><div class="l1">{{HC:claude}}<span class="type">subtask.spawned</span><span class="seq">4809</span></div><div class="t">Evidence: Playwright run on desktop (depth 2)</div></div>
+    <div class="ev"><div class="l1">{{HC:opencode}}<span class="type">question</span><span class="seq">4806</span></div><div class="t" style="color:var(--status-waiting)">Which TOTP issuer name should the QR code use?</div></div>
+    <div class="ev"><div class="l1">{{HC:codex}}<span class="type">pr.opened</span><span class="seq">4801</span></div><div class="t">Draft PR #48 · rakuen/t-0191-totp-api</div></div>
+    <a class="more-link" href="#">Show all events{{ICON:chev-right:icon icon-sm}}</a>
+  </section>
+</main>
+{{BNAV:trees}}
+{{MORE}}
+</div>
+</body>

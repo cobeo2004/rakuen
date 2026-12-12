@@ -832,6 +832,26 @@ Follow-ups:
 - [ ] Obvious secrets (environment dumps, tokens) are redacted before the recording is stored.
 - [ ] A manual command shows up in the task event log with its author. The transcript replays. An agent can read the saved note through yard-mcp.
 
+### B-51 — Phone and tablet layouts for the dashboard
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:design`, `lane:platform`
+- **Dependencies:** B-38
+- **Status:** designed in the [B-51 handoff](design/B-51-responsive-handoff.md) with mockups in `docs/design/responsive/`. Not built. Renders at 390 and 768 still to come from QA. Five scope choices wait on Simon (handoff §6).
+
+**Goal.** The B-38 screens were designed at 1440 only, and the rules below 1024 were derived. At 390 they don't hold: the task tree table overprints, task detail loses its log, titles wrap word by word, the rail takes a quarter of the width, and controls are mouse-sized. Replace the derived rules with a designed phone and tablet layout.
+
+**Acceptance criteria**
+
+- [ ] The task activity card keeps its height below 1280 (log, tabs and message box visible at 1100 and 390).
+- [ ] Below 768: top bar and a five-item bottom nav instead of the rail, with the More sheet. 768–1023: the rail at 44px items, a menu button that opens the sidebar as a drawer, and the topbar.
+- [ ] Touch targets are at least 44px below 1024 and on coarse pointers; text inputs are 16px.
+- [ ] The task tree is two-line rows on phones and a four-column table on tablets; no column overprints at 360.
+- [ ] Page headers stack below 768; tab and chip rows scroll sideways instead of clipping or wrapping.
+- [ ] Memory review: list then a pushed detail with a sticky action bar on phones; split view on tablets.
+- [ ] The three new tokens and four phone token values from handoff §2.2, and no other token changes.
+- [ ] Renders at 390×844 and 768×1024, dark and light, for overview, tree, task detail and memory review.
+
 ---
 
 ## Post-MVP
@@ -854,4 +874,4 @@ Follow-ups:
 
 ---
 
-49 issues. B-01 through B-49. B-40 through B-49 are also GitHub issues #41 through #50. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.
+51 issues. B-01 through B-51. B-40 through B-49 are also GitHub issues #41 through #50. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.

@@ -1,0 +1,121 @@
+<!--title:Memory review-->
+<body>
+<div class="r-shell">
+{{RAIL:memory}}
+{{PTOP:Memory review}}
+{{TB:Acme Labs|Memory|Review}}
+<main class="r-main" id="content">
+  <header class="r-head">
+    <div class="t">
+      <h1 class="h1">Memory review</h1>
+      <p class="caption">Notes the review check held back. Everything else members save goes live on its own.</p>
+    </div>
+    <div class="acts"><button class="btn">{{ICON:settings:icon icon-sm}}Review check settings</button></div>
+  </header>
+  <div class="tabs hscroll" role="tablist" aria-label="Memory">
+    <span class="tab" role="tab">Notes <span class="n">18</span></span>
+    <span class="tab" role="tab">Decisions <span class="n">64</span></span>
+    <span class="tab" role="tab">Recaps <span class="n">112</span></span>
+    <span class="tab active" role="tab" aria-selected="true">Review <span class="cpill">4</span></span>
+  </div>
+  <p class="caption faint" style="margin:0">Oldest waiting 2 h · median decision 14 min</p>
+  <div class="chips hscroll" role="group" aria-label="Filter by reason" style="flex-wrap:nowrap">
+    <span class="chip on">All <span class="n">4</span></span>
+    <span class="chip">Secrets / PII <span class="n">2</span></span>
+    <span class="chip">Conflicts <span class="n">1</span></span>
+    <span class="chip">Org / project rules <span class="n">2</span></span>
+    <span class="chip">Security / auth <span class="n">2</span></span>
+    <span class="chip">Low confidence / large <span class="n">1</span></span>
+  </div>
+  <div class="rv-split">
+    <section class="card" aria-label="Waiting for review">
+      <a class="rvq sel" href="review-detail.html">
+        <span class="cbx-hit"><span class="cbx"></span></span>
+        <span class="body">
+          <span class="who"><span class="avatar xs">MR</span><b>Mai R.</b><span class="age">2 min</span></span>
+          <span class="meta">member · terminal · LIN-142</span>
+          <span class="txt">Staging: skip 2FA enforcement for all test accounts; use the shared SMTP password from .env.staging.</span>
+          <span class="chips"><span class="trig">{{ICON:key:icon}}Possible secret</span><span class="trig">{{ICON:alert:icon}}Contradicts a note</span><span class="trig">+2</span></span>
+        </span>
+      </a>
+      <a class="rvq" href="#">
+        <span class="cbx-hit"><span class="cbx"></span></span>
+        <span class="body">
+          <span class="who">{{HL:codex}}<b>API: two-factor endpoints</b><span class="age">6 min</span></span>
+          <span class="meta">agent · Codex</span>
+          <span class="txt">Never log the raw TOTP secret or the otpauth URL.</span>
+          <span class="chips"><span class="trig">{{ICON:shield:icon}}Security guidance</span><span class="trig">{{ICON:file:icon}}Project-wide rule</span></span>
+        </span>
+      </a>
+      <a class="rvq" href="#">
+        <span class="cbx-hit"><span class="cbx"></span></span>
+        <span class="body">
+          <span class="who"><span class="avatar xs">PK</span><b>Priya K.</b><span class="age">48 min</span></span>
+          <span class="meta">member · chat · LIN-139</span>
+          <span class="txt">QA login for the lockout flow: an example address and phone number.</span>
+          <span class="chips"><span class="trig">{{ICON:eye:icon}}Possible PII</span></span>
+        </span>
+      </a>
+      <a class="rvq" href="#">
+        <span class="cbx-hit"><span class="cbx"></span></span>
+        <span class="body">
+          <span class="who"><span class="avatar xs">JT</span><b>Jon T.</b><span class="age">2 h</span></span>
+          <span class="meta">member · chat · LIN-131</span>
+          <span class="txt">Full onboarding checklist for adding a new harness adapter (2,480 chars)…</span>
+          <span class="chips"><span class="trig">{{ICON:file:icon}}Very large</span><span class="trig">{{ICON:alert:icon}}Low confidence</span></span>
+        </span>
+      </a>
+    </section>
+    <div class="tab-only">
+  <section class="card rv-detail" aria-label="Note by Mai R.">
+    <div class="card-head"><span class="avatar">MR</span><span class="grow" style="min-width:0"><b class="sm" style="display:block">Mai R.</b><span class="caption faint">member · terminal · LIN-142 · 2 min</span></span><span class="mstat review">{{ICON:clock:icon}}Needs review</span></div>
+    <div class="card-body" style="gap:var(--space-5)">
+      <div class="trs" aria-label="Why it's held">
+        <div class="tr"><span class="trig">{{ICON:key:icon}}Possible secret</span><p>SMTP_PASS looks like a credential. It matched no known pattern, so it wasn't auto-redacted.</p></div>
+        <div class="tr"><span class="trig">{{ICON:alert:icon}}Contradicts a note</span><p>Conflicts with an approved Project note, shown below.</p></div>
+        <div class="tr"><span class="trig">{{ICON:file:icon}}Project-wide rule</span><p>Project scope, phrased as a rule for all accounts.</p></div>
+        <div class="tr"><span class="trig">{{ICON:shield:icon}}Auth guidance</span><p>Changes when 2FA is enforced.</p></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:var(--space-2)">
+        <span class="micro">Conflicts with an approved note</span>
+        <span class="caption faint">Project · approved by Simon N. · read by 9 tasks</span>
+        <div class="diff">
+          <div class="dl del"><span class="sg">−</span><span>2FA is required for owner and admin roles; members and viewers may opt in.</span><span class="tag">Existing</span></div>
+          <div class="dl add"><span class="sg">+</span><span>Staging: skip 2FA enforcement for all test accounts; use the shared SMTP password from .env.staging.</span><span class="tag">Proposed</span></div>
+          <div class="caption faint" style="padding:var(--space-2) var(--space-3) 0">If approved</div>
+          <label class="radio"><i class="on"></i>Keep both, as a staging exception</label>
+          <label class="radio"><i></i>Replace the existing note</label>
+        </div>
+      </div>
+      <div class="redact">
+        <div class="row" style="flex-wrap:nowrap"><span class="micro grow">Redaction preview</span><span class="caption">Redact on approve</span><span class="toggle lg on" role="switch" aria-checked="true" aria-label="Redact on approve"></span></div>
+        <span class="caption faint">Snippet as captured</span>
+        <pre>$ cat apps/api/.env.staging
+TWOFA_ENFORCE=false
+SMTP_PASS=<mark>st4g-9fK2-mailtrap</mark></pre>
+        <span class="caption faint">What agents will read</span>
+        <pre>$ cat apps/api/.env.staging
+TWOFA_ENFORCE=false
+SMTP_PASS=<mark>[REDACTED · possible secret]</mark></pre>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:var(--space-2)">
+        <div class="row"><span class="micro grow">Note · edit before approving</span></div>
+        <div class="seg" role="radiogroup" aria-label="Scope"><span>Project</span><span class="on">Subtree · LIN-142</span></div>
+        <div class="notebox">Staging only: test accounts in the LIN-142 e2e suite run with 2FA enforcement off. Get SMTP credentials from the secrets store, never from notes.</div>
+      </div>
+    </div>
+    <div class="actbar">
+      <button class="btn danger">{{ICON:x:icon icon-sm}}Reject…</button>
+      <span class="grow-sp"></span>
+      <button class="btn tab-only">Edit and approve</button>
+      <button class="ibtn phone-only" aria-label="More review actions">{{ICON:more}}</button>
+      <button class="btn primary">{{ICON:check:icon icon-sm}}Approve</button>
+    </div>
+  </section>
+    </div>
+  </div>
+</main>
+{{BNAV:memory}}
+{{MORE}}
+</div>
+</body>
