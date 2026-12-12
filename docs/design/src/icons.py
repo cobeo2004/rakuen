@@ -1,4 +1,4 @@
-"""24-grid stroke icons used by the mockups (copied from the pass-5 builds; sort, grid, list and chev-right are new for B-50)."""
+"""24-grid stroke icons used by the mockups (copied from the pass-5 builds; sort, grid, list and chev-right are new for B-52)."""
 
 ICONS = {
     'alert': '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.2v.3"/>',

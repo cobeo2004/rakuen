@@ -799,12 +799,12 @@ Follow-ups:
 - [x] Colours, type, spacing, and radii come from `apps/web/src/styles/tokens.css`. No second palette.
 - [x] Empty, running, waiting-on-the-user, and pull-request-with-evidence states from B-06 are represented where that design note exists. _`?state=empty|running|waiting|pr`._
 
-### B-50 — Task trees and Evidence screens
+### B-52 — Task trees and Evidence screens
 
 - **Milestone:** MVP W5: evidence
 - **Labels:** `lane:design`, `lane:platform`
 - **Dependencies:** B-28, B-33, B-34, B-35, B-36, B-38
-- **Status:** designed in the [B-50 handoff](design/B-50-handoff.md) (mockups `docs/design/trees.html` and `evidence.html`). Not built.
+- **Status:** designed in the [B-52 handoff](design/B-52-handoff.md) (mockups `docs/design/trees.html` and `evidence.html`). Not built.
 
 **Goal.** Give the two sidebar items that have no page after B-38 wave 1 a screen: Task trees, a list of every tree in the org or project, and Evidence, an index of screenshots, recordings and test logs grouped by pull request with the criteria each proves.
 
@@ -871,4 +871,4 @@ Follow-ups:
 
 ---
 
-50 issues. B-01 through B-50. B-40 through B-49 are also GitHub issues #41 through #50. B-50 is not filed on GitHub yet. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.
+B-01 through B-50, and B-52. B-51 is taken by an open pull request (#66). B-40 through B-49 are also GitHub issues #41 through #50. B-52 is not filed on GitHub yet. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.

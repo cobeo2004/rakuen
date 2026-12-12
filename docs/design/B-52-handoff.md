@@ -1,6 +1,6 @@
-# B-50 Task trees and Evidence screens: implementation handoff
+# B-52 Task trees and Evidence screens: implementation handoff
 
-Product design, 12 Dec 2026. Covers backlog B-50. Adds two screens to the B-38 set: **g · Task trees** (the org's list of trees) and **h · Evidence** (the org's evidence index). Built on design pass 5 and the [B-38 handoff](B-38-handoff.md).
+Product design, 12 Dec 2026. Covers backlog B-52. Adds two screens to the B-38 set: **g · Task trees** (the org's list of trees) and **h · Evidence** (the org's evidence index). Built on design pass 5 and the [B-38 handoff](B-38-handoff.md).
 
 **Sources read:** `docs/design/SPEC.md` (pass 5), [B-38 handoff](B-38-handoff.md) with its wave 1 implementation notes, the mockups `docs/design/*.html`, `docs/design/src/{tokens,components}.css`, the renders in `docs/design/screens/`, `docs/backlog.md` (B-33 to B-36, B-38), `docs/areas/web.md`, `apps/web/src` (router, `AppShell`, `data/types.ts`, `fixtures/acme.ts`), and `packages/core/src/store.ts`.
 
@@ -34,7 +34,7 @@ Add to the B-38 route map (`apps/web/src/router/routes.ts`):
 
 **Sidebar and rail targets** (`useNavEntries` in `shell/AppShell.tsx`):
 
-| Entry | Today | After B-50 |
+| Entry | Today | After B-52 |
 |---|---|---|
 | Task trees | `${base}/trees/${latestTree}`, count = running trees | `/o/:org/trees`, count unchanged (active trees) |
 | Evidence | disabled, "Evidence browser: not designed yet" | `/o/:org/evidence`, no count |
@@ -160,7 +160,7 @@ Groups (`role="list"`, each group a `listitem` section, `border-subtle` between)
   - Screenshot: the image (`object-fit: cover`, top-aligned).
   - Recording: the poster frame, play disc (scrim, 32) and duration chip "0:42" bottom right, as task detail.
   - Test log: a `bg-inset` tile with the terminal icon top left and, bottom-aligned in mono: the result line in `text-mono` ("4 passed" `status-succeeded`, or "2 failed" `status-failed`), the other counts ("1 pending · 0 failed"), and the file name.
-  - Other (coverage, trace, HAR): the same tile with the file icon, the headline value ("87.4%", "trace.zip") and a one-line description ("lines · auth/totp", "Playwright trace · 3.1 MB"). Decided 12 Dec: simple file tiles only. Selecting one shows the facts and "Open full size" downloads the file through a signed link. A trace or HAR viewer is a later backlog item, not part of B-50.
+  - Other (coverage, trace, HAR): the same tile with the file icon, the headline value ("87.4%", "trace.zip") and a one-line description ("lines · auth/totp", "Playwright trace · 3.1 MB"). Decided 12 Dec: simple file tiles only. Selecting one shows the facts and "Open full size" downloads the file through a signed link. A trace or HAR viewer is a later backlog item, not part of B-52.
   - **Stale:** evidence whose commit is not the PR head. The thumb drops to 60% opacity and carries a `status-cancelled` "Stale" pill top right; the tile's second line says "on 9f1c0d2, 2 commits behind" *(draft)*.
   - **Selected:** 2px `accent` ring (`box-shadow`, no layout shift); `aria-selected="true"`.
 
