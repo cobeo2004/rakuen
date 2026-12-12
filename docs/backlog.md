@@ -275,6 +275,11 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 **Proposal.** Migration `0002_task_lease` adds `claimed_by text NULL` and `lease_until timestamptz NULL` to `task`, plus an index on `(status, lease_until)`. `claimNextTask` sets both (lease default 5 minutes). The running worker extends `lease_until` while the turn runs (a heartbeat). A sweep, or the claim statement itself, also takes `running` rows whose `lease_until` has passed, and bumps an attempt count so a task that keeps crashing ends `failed` instead of looping. Both columns are nullable, so existing rows and `claimNext()` callers do not change.
 
+**Alternatives with no migration** (raised in B-10 review, for the owner to weigh against the columns above):
+
+- *Requeue on startup.* When yardd starts, set every `running` task back to `queued`. Only safe while one yardd process owns the queue; with two, a restart would steal the other's live tasks.
+- *`updated_at` heartbeat and a sweeper.* The worker touches `task.updated_at` every N seconds while a turn runs, and a sweeper requeues `running` rows older than the timeout. Works across processes with no new column, but it reuses a column other writes also bump, has no attempt count (so no give-up after N crashes), and the sweep is a full scan unless an index on `(status, updated_at)` is added, which is itself a migration.
+
 **Acceptance criteria**
 
 - [ ] A task whose worker stops heartbeating is claimable again after its lease runs out.

@@ -21,6 +21,8 @@ const hub = new PtyHub(provider, undefined, (taskId, data) => {
 // worker claims from it yet: `yard run` (B-13) starts a SchedulerWorker with a runner.
 const queue = schedulerFromEnv(process.env);
 console.log(`yardd scheduler: ${queue.kind}`);
+const queueProblem = await queue.check();
+if (queueProblem) console.error(queueProblem);
 const chat = await createWorkspaceApp({ seed: true });
 const app = createApp({ recording, memory });
 app.route("/", chat);

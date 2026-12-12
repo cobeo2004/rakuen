@@ -29,6 +29,22 @@ describe.skipIf(!url)("yardd scheduler on Postgres", () => {
     await store.close();
   });
 
+  it("boot check flags a schema that was never migrated", async () => {
+    const empty = `yardd_empty_${randomUUID().replaceAll("-", "")}`;
+    await admin.query(`CREATE SCHEMA "${empty}"`);
+    const picked = schedulerFromEnv({
+      DATABASE_URL: `${url}${url?.includes("?") ? "&" : "?"}options=-c%20search_path%3D${empty}`,
+    });
+    try {
+      const problem = await picked.check();
+      expect(problem).toContain("(42P01)");
+      expect(problem).toContain("Run pnpm db:migrate");
+    } finally {
+      await picked.close();
+      await admin.query(`DROP SCHEMA "${empty}" CASCADE`);
+    }
+  });
+
   afterAll(async () => {
     await admin?.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
     await admin?.end();
@@ -37,6 +53,7 @@ describe.skipIf(!url)("yardd scheduler on Postgres", () => {
   it("a task queued before a restart is claimed after it", async () => {
     const first = schedulerFromEnv({ DATABASE_URL: databaseUrl });
     expect(first.kind).toBe("postgres");
+    expect(await first.check()).toBeNull();
     for (const id of ["before-1", "before-2"]) {
       await first.scheduler.enqueue({
         id: taskId(id),

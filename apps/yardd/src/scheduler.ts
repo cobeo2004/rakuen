@@ -1,4 +1,4 @@
-import type { NewTask, Store, Task } from "@rakuen/core";
+import type { NewTask, Store, Task, TaskId, TaskStatus } from "@rakuen/core";
 
 /**
  * Queue of tasks waiting for a harness turn (B-10).
@@ -8,7 +8,11 @@ import type { NewTask, Store, Task } from "@rakuen/core";
 export interface Scheduler {
   enqueue(task: NewTask): Promise<Task>;
   claimNext(): Promise<Task | null>;
+  /** Record how a claimed task ended. */
+  finish(id: TaskId, status: FinalStatus): Promise<void>;
 }
+
+export type FinalStatus = Extract<TaskStatus, "succeeded" | "failed" | "cancelled">;
 
 /**
  * Durable scheduler over the `Store` port. With `PgStore` the queue is the
@@ -25,6 +29,10 @@ export class StoreScheduler implements Scheduler {
   claimNext(): Promise<Task | null> {
     return this.store.claimNextTask();
   }
+
+  finish(id: TaskId, status: FinalStatus): Promise<void> {
+    return this.store.updateTaskStatus(id, status);
+  }
 }
 
 /**
@@ -33,6 +41,8 @@ export class StoreScheduler implements Scheduler {
  */
 export class InMemoryScheduler implements Scheduler {
   private readonly queue: Task[] = [];
+  /** How claimed tasks ended, for test assertions. */
+  readonly finished = new Map<TaskId, FinalStatus>();
 
   async enqueue(task: NewTask): Promise<Task> {
     if (task.id.length === 0) {
@@ -46,6 +56,10 @@ export class InMemoryScheduler implements Scheduler {
   async claimNext(): Promise<Task | null> {
     const next = this.queue.shift();
     return next ? { ...next, status: "running" } : null;
+  }
+
+  async finish(id: TaskId, status: FinalStatus): Promise<void> {
+    this.finished.set(id, status);
   }
 
   pending(): number {
@@ -65,7 +79,8 @@ export interface SchedulerWorkerOptions {
 /**
  * Poll loop: claim a task, hand it to `handler`, repeat. When the queue is
  * empty it sleeps `idleMs`. One task at a time; run more workers for more.
- * The handler owns what happens next (the turn, and the final status).
+ * The handler owns the turn and the final status. If the handler throws,
+ * the worker marks the task `failed` so it is not left `running`.
  */
 export class SchedulerWorker {
   readonly #scheduler: Scheduler;
@@ -104,11 +119,24 @@ export class SchedulerWorker {
       let task: Task | null = null;
       try {
         task = await this.#scheduler.claimNext();
-        if (task) await this.#handler(task);
       } catch (err) {
-        this.#onError(err, task);
+        this.#onError(err, null);
       }
+      if (task) await this.#handle(task);
       if (!task && this.#running) await this.#sleep();
+    }
+  }
+
+  async #handle(task: Task): Promise<void> {
+    try {
+      await this.#handler(task);
+    } catch (err) {
+      this.#onError(err, task);
+      try {
+        await this.#scheduler.finish(task.id, "failed");
+      } catch (finishErr) {
+        this.#onError(finishErr, task);
+      }
     }
   }
 

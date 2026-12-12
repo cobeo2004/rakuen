@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type Budget, type NewTask, orgId, projectId, type Task, taskId } from "@rakuen/core";
+import { sql } from "kysely";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PgStore } from "../src/index.js";
@@ -48,6 +49,7 @@ describe.skipIf(!url)("PgStore.claimNextTask against Postgres", () => {
 
   function pool(): pg.Pool {
     const p = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}`, max: 4 });
+    p.on("error", () => {}); // tests kill backends on purpose
     pools.push(p);
     return p;
   }
@@ -116,6 +118,40 @@ describe.skipIf(!url)("PgStore.claimNextTask against Postgres", () => {
       `SELECT status, count(*)::text AS n FROM "${schema}".task GROUP BY status`,
     );
     expect(rows).toEqual([{ status: "running", n: String(total) }]);
+  });
+
+  it("survives the server killing an idle client of its own pool", async () => {
+    const seen: string[] = [];
+    const owned = new PgStore(schemaUrl(), {
+      onPoolError: (err) => seen.push((err as { code?: string }).code ?? err.message),
+    });
+    try {
+      const { rows } = await sql<{ pid: number }>`SELECT pg_backend_pid() AS pid`.execute(owned.db);
+      const pid = rows[0]?.pid;
+      await admin.query("SELECT pg_terminate_backend($1)", [pid]);
+      for (let i = 0; i < 100 && seen.length === 0; i++)
+        await new Promise((r) => setTimeout(r, 10));
+      expect(seen).toEqual(["57P01"]);
+      // The pool drops the dead client and the next query gets a fresh one.
+      await owned.insertTask(root("after-kill"));
+      expect((await owned.claimNextTask())?.id).toBe("after-kill");
+    } finally {
+      await owned.close();
+    }
+  });
+
+  it("checkSchema passes on a migrated schema and fails on an empty one", async () => {
+    await expect(store.checkSchema()).resolves.toBeUndefined();
+    const empty = `claim_empty_${randomUUID().replaceAll("-", "")}`;
+    await admin.query(`CREATE SCHEMA "${empty}"`);
+    const barePool = new pg.Pool({ connectionString: url, options: `-c search_path=${empty}` });
+    pools.push(barePool);
+    const bare = new PgStore(barePool);
+    try {
+      await expect(bare.checkSchema()).rejects.toMatchObject({ code: "42P01" });
+    } finally {
+      await admin.query(`DROP SCHEMA "${empty}" CASCADE`);
+    }
   });
 
   it("keeps queued rows across a new connection pool (restart)", async () => {

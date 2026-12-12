@@ -66,6 +66,23 @@ const TASK_COLUMNS = [
   "prompt",
 ] as const;
 
+export interface PgStoreOptions {
+  /**
+   * Called when an idle client of a store-owned pool errors. Defaults to a
+   * console line with the error code and message only (never the connection
+   * string). An injected pool is the caller's to listen on.
+   */
+  onPoolError?: (err: Error) => void;
+}
+
+/** Default pool error log: code and message only. */
+export function logPoolError(err: Error): void {
+  const code = (err as { code?: unknown }).code;
+  console.error(
+    `store-pg: idle client error${typeof code === "string" ? ` ${code}` : ""}: ${err.message}`,
+  );
+}
+
 /**
  * The B-10 claim as one statement, exported so tests can check the SQL
  * without a database. See `PgStore.claimNextTask`.
@@ -108,9 +125,13 @@ export class PgStore implements Store {
   readonly #ownsPool: boolean;
   #closed = false;
 
-  constructor(poolOrConnectionString: pg.Pool | string) {
+  constructor(poolOrConnectionString: pg.Pool | string, options: PgStoreOptions = {}) {
     if (typeof poolOrConnectionString === "string") {
       this.#pool = new pg.Pool({ connectionString: poolOrConnectionString });
+      // An idle client that the server drops (restart, pg_terminate_backend)
+      // emits 'error' on the pool. Without a listener Node exits. The pool
+      // discards that client and opens a new one on the next query.
+      this.#pool.on("error", options.onPoolError ?? logPoolError);
       this.#ownsPool = true;
     } else {
       this.#pool = poolOrConnectionString;
@@ -122,6 +143,14 @@ export class PgStore implements Store {
   /** Apply pending migrations on this store's connection. */
   migrate(options?: MigrateOptions): Promise<MigrateOutcome> {
     return migrate(this.db, options);
+  }
+
+  /**
+   * Fail fast when the database is unreachable or not migrated: runs
+   * `SELECT 1 FROM task LIMIT 0`, which reads no rows.
+   */
+  async checkSchema(): Promise<void> {
+    await sql`SELECT 1 FROM task LIMIT 0`.execute(this.db);
   }
 
   /** Release the pool if this store created it. An injected pool stays open for its owner. */

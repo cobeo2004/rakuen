@@ -103,6 +103,8 @@ describe("SchedulerWorker", () => {
     await worker.stop();
     expect(seen).toEqual(["a", "boom", "c"]);
     expect(errors).toEqual(["boom"]);
+    // A throwing handler leaves the task failed, not running.
+    expect([...scheduler.finished]).toEqual([["boom", "failed"]]);
   });
 
   it("picks up a task enqueued while idle, and stop() ends the loop", async () => {
@@ -133,6 +135,7 @@ describe("SchedulerWorker", () => {
         if (calls === 1) throw new Error("db down");
         return null;
       },
+      finish: async () => {},
     };
     const errors: string[] = [];
     const worker = new SchedulerWorker(flaky, async () => {}, {
@@ -166,11 +169,56 @@ describe("SchedulerWorker", () => {
   });
 });
 
+describe("SchedulerWorker with a store", () => {
+  it("marks the task failed in the store when the handler throws", async () => {
+    const store = new MemoryStore();
+    const scheduler = new StoreScheduler(store);
+    await scheduler.enqueue(newTask("crash"));
+    let handled = false;
+    const worker = new SchedulerWorker(
+      scheduler,
+      async () => {
+        handled = true;
+        throw new Error("turn failed");
+      },
+      { idleMs: 5, onError: () => {} },
+    );
+    worker.start();
+    await waitFor(() => handled);
+    await worker.stop();
+    expect((await store.getTask(taskId("crash")))?.status).toBe("failed");
+  });
+
+  it("reports a finish() failure too, and keeps going", async () => {
+    const scheduler = new InMemoryScheduler();
+    await scheduler.enqueue(newTask("x"));
+    await scheduler.enqueue(newTask("y"));
+    scheduler.finish = async () => {
+      throw new Error("finish failed");
+    };
+    const errors: string[] = [];
+    const seen: string[] = [];
+    const worker = new SchedulerWorker(
+      scheduler,
+      async (task) => {
+        seen.push(task.id);
+        if (task.id === "x") throw new Error("handler failed");
+      },
+      { idleMs: 5, onError: (err) => errors.push((err as Error).message) },
+    );
+    worker.start();
+    await waitFor(() => seen.length === 2);
+    await worker.stop();
+    expect(errors).toEqual(["handler failed", "finish failed"]);
+  });
+});
+
 describe("schedulerFromEnv", () => {
   it("uses the in-memory queue without DATABASE_URL", async () => {
     const picked = schedulerFromEnv({});
     expect(picked.kind).toBe("memory");
     expect(picked.scheduler).toBeInstanceOf(InMemoryScheduler);
+    expect(await picked.check()).toBeNull();
     await picked.close();
   });
 
@@ -180,5 +228,17 @@ describe("schedulerFromEnv", () => {
     expect(picked.kind).toBe("postgres");
     expect(picked.scheduler).toBeInstanceOf(StoreScheduler);
     await picked.close();
+  });
+
+  it("boot check says to run db:migrate when Postgres is unreachable", async () => {
+    const picked = schedulerFromEnv({ DATABASE_URL: "postgres://nobody@127.0.0.1:1/none" });
+    try {
+      const problem = await picked.check();
+      expect(problem).toMatch(/^yardd scheduler: Postgres task table is not reachable/);
+      expect(problem).toContain("Run pnpm db:migrate");
+      expect(problem).not.toContain("nobody@");
+    } finally {
+      await picked.close();
+    }
   });
 });
