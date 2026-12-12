@@ -816,25 +816,6 @@ Follow-ups:
 
 **Known bug, for B-52 (task trees and evidence, design PR #64).** On main and on the TanStack Router branch alike, the task page's link to its own row in the tree (for example `#task-verifier`) does nothing: the tree renders no element with that id. Give each tree row an `id` of its task when B-52 rebuilds the tree, so the link scrolls to it. Found by QA during the router move.
 
-### B-52 — Task trees and Evidence screens
-
-- **Milestone:** MVP W5: evidence
-- **Labels:** `lane:design`, `lane:platform`
-- **Dependencies:** B-28, B-33, B-34, B-35, B-36, B-38
-- **Status:** designed in the [B-52 handoff](design/B-52-handoff.md) (mockups `docs/design/trees.html` and `evidence.html`). Not built.
-
-**Goal.** Give the two sidebar items that have no page after B-38 wave 1 a screen: Task trees, a list of every tree in the org or project, and Evidence, an index of screenshots, recordings and test logs grouped by pull request with the criteria each proves.
-
-**Acceptance criteria**
-
-- [ ] `/o/:org/trees` and `/o/:org/p/:project/trees` list trees with status, node counts, pull request and criteria, usage, and last activity, grouped Needs you, In progress, Finished, with Finished collapsed by default. The sidebar's Task trees item and each project item go there, and the live tree route is unchanged.
-- [ ] `/o/:org/evidence` and `/o/:org/p/:project/evidence` show evidence grouped by pull request, with kind, project, unmet-criteria and stale filters, and a detail panel with the task, tree, commit, sha256, the criteria it proves, and a signed link. The sidebar's Evidence item is enabled. Coverage, trace and HAR show as file tiles; a trace or HAR viewer is a later item.
-- [ ] Any role can copy a signed link. Members, owners and admins can request a re-capture of a stale item. Only owners and admins see Delete, which asks for confirmation, removes the file and writes an audit event. The server enforces all three.
-- [ ] Loading, empty, empty-filter and error states match the handoff, and viewers see no New task button and only granted projects.
-- [ ] yardd serves `GET /api/orgs/:org/trees` and `GET /api/orgs/:org/evidence` from the store (root-task and evidence listings by org and project, `createdAt` on tasks and evidence). Until then the screens run on fixtures behind `DashboardData`.
-- [ ] Each live tree row has `id="task-<taskId>"`, and the task page's link to its row expands its ancestors, scrolls it into view, selects it and focuses it, as the handoff's §3b says. This fixes the known bug under B-38.
-- [ ] Dark and light screenshots at 1440, 1100 and 390 are the PR evidence, and `docs/areas/web.md` lists the routes.
-
 ### B-40 — Click-through live desktop control from the dashboard
 
 - **Milestone:** MVP W5: evidence
@@ -868,6 +849,46 @@ Follow-ups:
 - [ ] Obvious secrets (environment dumps, tokens) are redacted before the recording is stored.
 - [ ] A manual command shows up in the task event log with its author. The transcript replays. An agent can read the saved note through yard-mcp.
 
+### B-51 — Phone and tablet layouts for the dashboard
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:design`, `lane:platform`
+- **Dependencies:** B-38
+- **Status:** designed in the [B-51 handoff](design/B-51-responsive-handoff.md) with mockups in `docs/design/responsive/`. Not built. QA renders in `docs/design/responsive/screens/`. Simon decided full parity on 12 Dec: everything desktop can do works on phones and tablets (handoff §6).
+
+**Goal.** The B-38 screens were designed at 1440 only, and the rules below 1024 were derived. At 390 they don't hold: the task tree table overprints, task detail loses its log, titles wrap word by word, the rail takes a quarter of the width, and controls are mouse-sized. Replace the derived rules with a designed phone and tablet layout.
+
+**Acceptance criteria**
+
+- [ ] The task activity card keeps its height below 1280 (log, tabs and message box visible at 1100 and 390).
+- [ ] Below 768: top bar and a five-item bottom nav instead of the rail, with the More sheet. 768–1023: the rail at 44px items, a menu button that opens the sidebar as a drawer, and the topbar.
+- [ ] Touch targets are at least 44px below 1024 and on coarse pointers; text inputs are 16px.
+- [ ] The task tree is two-line rows on phones and a four-column table on tablets; no column overprints at 360.
+- [ ] Page headers stack below 768; tab and chip rows scroll sideways instead of clipping or wrapping.
+- [ ] Memory review: list then a pushed detail with a sticky action bar on phones; split view on tablets.
+- [ ] Full parity on touch: approve merge with the 2FA step-up as a full-screen sheet, Pause and Stop a tree from the overflow, and the workspace (terminal input with the extra-keys row, chat, Take control with touchpad mode, the input bar and Release control) all work on phones.
+- [ ] The three new tokens and four phone token values from handoff §2.2, and no other token changes.
+- [ ] Renders at 390×844 and 768×1024, dark and light, for overview, tree, task detail, memory review, the workspace and the step-up.
+
+### B-52 — Task trees and Evidence screens
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:design`, `lane:platform`
+- **Dependencies:** B-28, B-33, B-34, B-35, B-36, B-38
+- **Status:** designed in the [B-52 handoff](design/B-52-handoff.md) (mockups `docs/design/trees.html` and `evidence.html`). Not built.
+
+**Goal.** Give the two sidebar items that have no page after B-38 wave 1 a screen: Task trees, a list of every tree in the org or project, and Evidence, an index of screenshots, recordings and test logs grouped by pull request with the criteria each proves.
+
+**Acceptance criteria**
+
+- [ ] `/o/:org/trees` and `/o/:org/p/:project/trees` list trees with status, node counts, pull request and criteria, usage, and last activity, grouped Needs you, In progress, Finished, with Finished collapsed by default. The sidebar's Task trees item and each project item go there, and the live tree route is unchanged.
+- [ ] `/o/:org/evidence` and `/o/:org/p/:project/evidence` show evidence grouped by pull request, with kind, project, unmet-criteria and stale filters, and a detail panel with the task, tree, commit, sha256, the criteria it proves, and a signed link. The sidebar's Evidence item is enabled. Coverage, trace and HAR show as file tiles; a trace or HAR viewer is a later item.
+- [ ] Any role can copy a signed link. Members, owners and admins can request a re-capture of a stale item. Only owners and admins see Delete, which asks for confirmation, removes the file and writes an audit event. The server enforces all three.
+- [ ] Loading, empty, empty-filter and error states match the handoff, and viewers see no New task button and only granted projects.
+- [ ] yardd serves `GET /api/orgs/:org/trees` and `GET /api/orgs/:org/evidence` from the store (root-task and evidence listings by org and project, `createdAt` on tasks and evidence). Until then the screens run on fixtures behind `DashboardData`.
+- [ ] Each live tree row has `id="task-<taskId>"`, and the task page's link to its row expands its ancestors, scrolls it into view, selects it and focuses it, as the handoff's §3b says. This fixes the known bug under B-38.
+- [ ] Dark and light screenshots at 1440, 1100 and 390 are the PR evidence, and `docs/areas/web.md` lists the routes.
+
 ---
 
 ## Post-MVP
@@ -890,4 +911,4 @@ Follow-ups:
 
 ---
 
-B-01 through B-50, and B-52. B-51 is taken by an open pull request (#66). B-40 through B-49 are also GitHub issues #41 through #50. B-52 is not filed on GitHub yet. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.
+52 issues. B-01 through B-52. B-40 through B-49 are also GitHub issues #41 through #50. B-51 and B-52 are not filed on GitHub yet. Do not file Phase 2 (GitHub App webhooks, Linear, Slack, the Cloudflare app, the verifier sub-worker) until this list is done.
