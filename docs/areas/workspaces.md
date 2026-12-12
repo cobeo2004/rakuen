@@ -13,7 +13,7 @@
 
 ## Docker provider (B-11)
 
-`DockerWorkspaceProvider` drives the `docker` CLI, the same way the PTY does, rather than dockerode. ADR 0005 names dockerode; the CLI keeps the package free of a new dependency and every call is a plain argv that the unit tests check without a daemon.
+`DockerWorkspaceProvider` drives the `docker` CLI, the same way the PTY does, rather than dockerode (see the 12 Dec note on ADR 0005). The CLI keeps the package free of a new dependency and every call is a plain argv that the unit tests check without a daemon.
 
 - `create(spec)` runs `docker run -d --init` with `--user yard`, `--workdir /workspace`, `--security-opt no-new-privileges`, and labels `dev.rakuen.task` and `dev.rakuen.project` plus `spec.labels`. The container idles on `tail -f /dev/null`. A fixed setup command then creates the workdir and gives it to the workspace user, because Docker creates `--workdir` as root. The workspace id is the container name, `rakuen-ws-<task>-<8 hex>`.
 - Image: `spec.image`, else the `image` option, else `yard-ws-headless`. That image does not exist until B-02, so set `image` (or `spec.image`) to a local image for now. The image needs `sh`, `tail`, `cat`, `mkdir`, `chown`, and the workspace user.
