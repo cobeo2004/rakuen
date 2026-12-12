@@ -277,8 +277,8 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 **Alternatives with no migration** (raised in B-10 review, for the owner to weigh against the columns above):
 
-- *Requeue on startup.* When yardd starts, set every `running` task back to `queued`. Only safe while one yardd process owns the queue; with two, a restart would steal the other's live tasks.
-- *`updated_at` heartbeat and a sweeper.* The worker touches `task.updated_at` every N seconds while a turn runs, and a sweeper requeues `running` rows older than the timeout. Works across processes with no new column, but it reuses a column other writes also bump, has no attempt count (so no give-up after N crashes), and the sweep is a full scan unless an index on `(status, updated_at)` is added, which is itself a migration.
+- _Requeue on startup._ When yardd starts, set every `running` task back to `queued`. Only safe while one yardd process owns the queue; with two, a restart would steal the other's live tasks.
+- _`updated_at` heartbeat and a sweeper._ The worker touches `task.updated_at` every N seconds while a turn runs, and a sweeper requeues `running` rows older than the timeout. Works across processes with no new column, but it reuses a column other writes also bump, has no attempt count (so no give-up after N crashes), and the sweep is a full scan unless an index on `(status, updated_at)` is added, which is itself a migration.
 
 **Acceptance criteria**
 
