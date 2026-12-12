@@ -41,6 +41,7 @@ import {
   parseRuntimes,
   prepareWorkdirArgs,
   readFileArgs,
+  streamExecArgs,
   workspaceName,
   writeFileArgs,
 } from "./workspace-args.js";
@@ -89,6 +90,35 @@ export interface DockerWorkspaceOptions {
   warn?: (message: string) => void;
   /** Suffix for container names. Default: 8 random hex characters. */
   nameSuffix?: () => string;
+  /**
+   * Starts the host process behind `spawnExec`. Tests inject a fake. The
+   * default spawns it in its own process group, so `kill` reaches `docker`
+   * through the `sh -c 'cat | exec docker …'` wrapper too.
+   */
+  execSpawn?: (file: string, args: readonly string[]) => ChildProcess;
+}
+
+/** How a `spawnExec` process ended. `error` is set when it could not start. */
+export interface ExecStreamExit {
+  code: number | null;
+  signal: string | null;
+  error?: Error;
+}
+
+/** A running `docker exec`, read as it prints. */
+export interface ExecStream {
+  readonly stdout: AsyncIterable<Buffer>;
+  readonly stderr: AsyncIterable<Buffer>;
+  readonly exited: Promise<ExecStreamExit>;
+  /** Stops the `docker exec` client. See the note on `spawnExec`. */
+  kill(signal?: NodeJS.Signals): void;
+}
+
+export interface SpawnExecOptions {
+  /** Absolute directory inside the container. Default: the workdir. */
+  cwd?: string;
+  /** Exactly the variables the program gets on top of the image's own. Sent over stdin. */
+  env?: Readonly<Record<string, string>>;
 }
 
 class ProcPty implements PtySession {
@@ -352,6 +382,72 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
     };
   }
 
+  /**
+   * Starts `command args` in the workspace as the workspace user and streams
+   * its output (B-13: a harness CLI's stream-json). No shell is involved. Env
+   * goes over stdin as an env file, under the same name rules as `create`.
+   * The exit code is the program's own. `kill` stops the `docker exec`
+   * client; the program inside the container may outlive it (the B-11
+   * follow-up on timeouts), so callers destroy the workspace when done.
+   */
+  spawnExec(
+    workspace: WorkspaceId,
+    command: string,
+    args: readonly string[],
+    options: SpawnExecOptions = {},
+  ): ExecStream {
+    this.known(workspace);
+    const cwd = options.cwd ?? this.workdir;
+    const envFile = envFileContents(options.env ?? {});
+    const argv = streamExecArgs(workspace, this.user, cwd, command, args, envFile.length > 0);
+    const launch = this.options.execSpawn ?? defaultExecSpawn;
+    const child =
+      envFile.length > 0
+        ? launch("sh", ["-c", 'cat | exec "$0" "$@"', "docker", ...argv])
+        : launch("docker", argv);
+    const exited = new Promise<ExecStreamExit>((resolve) => {
+      let settled = false;
+      child.once("error", (error) => {
+        if (settled) return;
+        settled = true;
+        resolve({ code: null, signal: null, error });
+      });
+      child.once("close", (code, signal) => {
+        if (settled) return;
+        settled = true;
+        resolve({ code, signal });
+      });
+    });
+    // A program that exits before docker reads stdin makes the write fail
+    // with EPIPE. The exit code already says what happened.
+    child.stdin?.on("error", () => {});
+    if (envFile.length > 0) child.stdin?.end(envFile);
+    else child.stdin?.end();
+    const stdout = child.stdout;
+    const stderr = child.stderr;
+    if (!stdout || !stderr)
+      throw new Error("docker exec was started without stdout or stderr pipes");
+    return {
+      stdout,
+      stderr,
+      exited,
+      kill(signal: NodeJS.Signals = "SIGTERM") {
+        if (child.exitCode !== null || child.signalCode !== null) return;
+        // The default spawn makes the child a process-group leader; signal
+        // the group so `cat` and `docker` behind `sh` stop too.
+        if (child.pid !== undefined && isGroupLeader(child)) {
+          try {
+            process.kill(-child.pid, signal);
+            return;
+          } catch {
+            // fall through to the child itself
+          }
+        }
+        child.kill(signal);
+      },
+    };
+  }
+
   override async writeFile(
     workspace: WorkspaceId,
     file: string,
@@ -453,6 +549,18 @@ export class DockerWorkspaceProvider extends UnimplementedWorkspaceProvider {
   }
 }
 
+const groupLeaders = new WeakSet<ChildProcess>();
+
+function isGroupLeader(child: ChildProcess): boolean {
+  return groupLeaders.has(child);
+}
+
+function defaultExecSpawn(file: string, args: readonly string[]): ChildProcess {
+  const child = spawn(file, [...args], { stdio: ["pipe", "pipe", "pipe"], detached: true });
+  groupLeaders.add(child);
+  return child;
+}
+
 function defaultSuffix(): string {
   return randomUUID().replaceAll("-", "").slice(0, 8);
 }
@@ -476,5 +584,6 @@ export {
   DEFAULT_WORKSPACE_IMAGE,
   PROVIDER_LABEL,
   parseRuntimes,
+  streamExecArgs,
   WORKSPACE_NAME_PREFIX,
 } from "./workspace-args.js";

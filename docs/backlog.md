@@ -105,7 +105,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - [ ] A second entry runs the same cases inside `yard-ws` and is documented. It skips a harness whose key is unset.
 - [x] Adding an adapter is a registration, not a copy of the suite.
 
-**Status.** Partly landed as `packages/adapters/conformance` (`@rakuen/adapter-conformance`, issue #6). The fake, Claude Code on fixture streams, and the stream-json base pass it in `pnpm test` and `pnpm test:conformance`. The suite takes a whole-registration `skip` reason for a live entry. Still open: the live entry inside `yard-ws`, which waits on the image (B-02), Docker-exec streaming (B-11), and real-harness conformance on a self-hosted runner (B-43), where live credentials follow the [auth design](harnesses/auth.md). See [harness adapters](areas/harness-adapters.md#conformance-suite).
+**Status.** Partly landed as `packages/adapters/conformance` (`@rakuen/adapter-conformance`, issue #6). The fake, Claude Code on fixture streams, and the stream-json base pass it in `pnpm test` and `pnpm test:conformance`. The suite takes a whole-registration `skip` reason for a live entry. Still open: the live entry inside `yard-ws`, which waits on the image (B-02) and real-harness conformance on a self-hosted runner (B-43), where live credentials follow the [auth design](harnesses/auth.md). See [harness adapters](areas/harness-adapters.md#conformance-suite).
 
 ### B-06 — Dashboard design
 
@@ -208,7 +208,7 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 - **Milestone:** MVP W1: core + Claude Code
 - **Labels:** `lane:platform`
 - **Dependencies:** B-08
-- **Status:** merged on main in PR #65: `Store.claimNextTask`, `PgStore`'s `FOR UPDATE SKIP LOCKED` claim, `StoreScheduler` and `SchedulerWorker` in yardd, no new migration. Nothing claims in the running process until B-13 starts a worker with a runner. A task left `running` by a crash is not requeued yet; the lease column for that is proposed as B-50. Its DB tests run in `CI / postgres pgvector` beside B-08's.
+- **Status:** merged on main in PR #65: `Store.claimNextTask`, `PgStore`'s `FOR UPDATE SKIP LOCKED` claim, `StoreScheduler` and `SchedulerWorker` in yardd, no new migration. `yard run` (B-13) claims through `SchedulerWorker` on its own in-process queue; the yardd process itself still starts no worker. A task left `running` by a crash is not requeued yet; the lease column for that is proposed as B-50. Its DB tests run in `CI / postgres pgvector` beside B-08's.
 
 **Goal.** Replace `InMemoryScheduler` with a scheduler that claims queued tasks from Postgres and survives a process restart.
 
@@ -239,9 +239,9 @@ Where the plan's §4–§6 disagree with §0.1 and §7–§14, follow §0.1 and 
 
 Follow-ups:
 
-- Exec timeouts, and streaming exec output (B-12's live turn needs streaming).
+- Exec timeouts. Streaming exec landed with B-13 as `spawnExec`.
 - When an exec passes the output cap, the provider kills the `docker exec` client, but the process inside the container may keep running. Fix it with the timeouts work (kill the process in the container too).
-- B-13's wiring must pass `runtime: "require-runsc"` in production, so a host without gVisor refuses to run workspaces instead of falling back.
+- Done in B-13: `yard run` passes `runtime: "require-runsc"` by default, so a host without gVisor refuses to run workspaces; `--runtime auto` is the local-dev opt-out. Whoever wires yardd's own worker must do the same.
 - Default `memory` and `cpus` limits for workspaces (settings exist, no default yet).
 - `snapshot` is still unimplemented.
 - Run the daemon suite in CI (a `.github` change, needs Simon's approval).
@@ -262,7 +262,7 @@ Follow-ups:
 - [ ] A live turn inside `yard-ws` passes when `ANTHROPIC_API_KEY` (or a Claude subscription path the spike documented) is set, and skips when it is not.
 - [x] `usage()` maps the CLI's token counts into `Usage`.
 
-**Status.** Partly landed (issue #13). `ClaudeCodeAdapter` runs on the B-21 base against hand-written fixture streams in CI: argv, mapping, usage, interrupt, and the env rule are tested. The conformance suite (B-05) passes on fixture streams. Still open: the live `yard-ws` turn (needs a key and B-11's Docker streaming), and mid-turn `steer`.
+**Status.** Partly landed (issue #13). `ClaudeCodeAdapter` runs on the B-21 base against hand-written fixture streams in CI: argv, mapping, usage, interrupt, and the env rule are tested. The conformance suite (B-05) passes on fixture streams. Still open: the live `yard-ws` turn (needs the image, B-02, and a login path from the auth design; `yard run --harness claude-code` already streams the CLI out of the container through `spawnExec`), and mid-turn `steer`.
 
 ### B-13 — `yard run` CLI
 
@@ -274,9 +274,19 @@ Follow-ups:
 
 **Acceptance criteria**
 
-- [ ] `yard run --harness fake` exits 0 and prints a `turn.completed` event.
-- [ ] `--harness claude-code` reaches `ClaudeCodeAdapter`.
-- [ ] The README documents the command and the keys it does not embed.
+- [x] `yard run --harness fake` exits 0 and prints a `turn.completed` event.
+- [x] `--harness claude-code` reaches `ClaudeCodeAdapter`.
+- [x] The README documents the command and the keys it does not embed.
+
+**Status.** Built on a branch for issue #14, not merged. `apps/yardd` has the `yard` bin (`pnpm yard run …`), `createTurnRunner` (create a workspace, run one turn, stream events, destroy, record the status), and `DockerWorkspaceProvider.spawnExec`, the streaming `docker exec` that `ClaudeCodeAdapter` runs through. See [yardd](areas/yardd.md#yard-run-b-13).
+
+Follow-ups:
+
+- Submit to a running yardd or the shared Postgres queue. Today `yard run` uses its own in-process `InMemoryScheduler`, so it never claims someone else's task; the Postgres path needs an org and project row to exist.
+- Start a `SchedulerWorker` in the yardd process with this runner (with `require-runsc`). After B-50 merges, the worker records the outcome from whether the handler throws; the runner then throws on a failed turn instead of calling `finish`.
+- A login for `claude` inside the container, per the [auth design](harnesses/auth.md). Until then a live claude-code turn stops at the CLI's own auth error.
+- Codex, Cursor, Gemini, and OpenCode in `yard run` once their adapters run.
+- A network for harness turns: a live turn needs `--network` set to a Docker network with egress; the default is `none`.
 
 ### B-50 — Requeue tasks a dead scheduler worker left `running`
 

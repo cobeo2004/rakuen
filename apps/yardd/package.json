@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "yard": "./dist/yard.js"
+  },
   "scripts": {
     "build": "tsc -b tsconfig.json",
     "typecheck": "tsc -b tsconfig.json --pretty false",
@@ -10,6 +13,8 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.19.6",
+    "@rakuen/adapter-claude": "workspace:*",
+    "@rakuen/adapter-cli-base": "workspace:*",
     "@rakuen/adapter-fake": "workspace:*",
     "@rakuen/core": "workspace:*",
     "@rakuen/memory": "workspace:*",

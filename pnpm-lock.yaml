@@ -66,6 +66,12 @@ importers:
       '@hono/node-server':
         specifier: ^1.19.6
         version: 1.19.19(hono@4.13.23)
+      '@rakuen/adapter-claude':
+        specifier: workspace:*
+        version: link:../../packages/adapters/claude
+      '@rakuen/adapter-cli-base':
+        specifier: workspace:*
+        version: link:../../packages/adapters/cli-base
       '@rakuen/adapter-fake':
         specifier: workspace:*
         version: link:../../packages/adapters/fake

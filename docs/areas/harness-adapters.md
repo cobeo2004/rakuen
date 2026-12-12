@@ -51,7 +51,7 @@ The base owns the rest:
 - `nodeSpawner` runs a local child process with exactly the env it was given. It is the default.
 - `fixtureSpawner` replays a JSONL file, an array of lines, or raw chunks, with an exit code, a per-chunk delay, `chunkSize` re-cutting (to split lines across chunks), stderr lines, and `holdOpen`. `kill` ends the replay with signal SIGTERM and code 143. Later adapters use it for offline tests.
 - `fixtureSequence(steps)` replays one fixture per spawn, in order, for multi-turn cases such as resume. A spawn past the last step fails the turn with reason `spawn`.
-- Docker-exec streaming (B-11) is not built. It plugs in here as another `Spawner`.
+- Docker-exec streaming is `DockerWorkspaceProvider.spawnExec`. yardd's `dockerSpawner(provider, ws)` wraps it as a `Spawner`, and `yard run` builds `ClaudeCodeAdapter` with it and `hostEnv: {}`, so nothing from the host shell reaches the container.
 
 ### Env rule
 
@@ -96,7 +96,7 @@ Line mapping:
 
 `usage()` reads the `result` line: `usage.input_tokens` / `output_tokens` (or the `modelUsage` sum when `usage` is missing), `total_cost_usd`, and the model with the most output tokens in `modelUsage` (else the init model).
 
-Fixtures are hand-written under `packages/adapters/claude/test/fixtures/` with placeholder session ids. The conformance suite runs against these fixtures (see below). Not done here: the live turn inside `yard-ws` (it needs a key or a subscription token; B-12's live criterion stays open), mid-turn `steer`, and Docker streaming (B-11).
+Fixtures are hand-written under `packages/adapters/claude/test/fixtures/` with placeholder session ids. The conformance suite runs against these fixtures (see below). Not done here: the live turn inside `yard-ws` (it needs a key or a subscription token; B-12's live criterion stays open), and mid-turn `steer`.
 
 CI does not call the real CLIs. See ADR 0003. One base test spawns a tiny `node -e` child to prove kill and exit handling; no test spawns a harness binary.
 
@@ -145,4 +145,4 @@ A registration can also set `unsupported` (reasons, only for the capability-gate
 
 Fixtures for Claude Code's cases include `interrupt.jsonl` (init and partial output, held open until killed), `spawn-subtasks.jsonl`, and `resume-first-session.jsonl`.
 
-Not built yet: the live entry that runs the same cases against a real CLI inside `yard-ws` and skips a harness whose key is unset (B-05's third criterion). It waits on the `yard-ws` image (B-02), Docker-exec streaming (B-11), and real-harness conformance on a self-hosted runner (B-43); how that run gets credentials follows the [auth design](../harnesses/auth.md). CI never calls a live harness.
+Not built yet: the live entry that runs the same cases against a real CLI inside `yard-ws` and skips a harness whose key is unset (B-05's third criterion). It waits on the `yard-ws` image (B-02) and real-harness conformance on a self-hosted runner (B-43); how that run gets credentials follows the [auth design](../harnesses/auth.md). CI never calls a live harness.

@@ -235,6 +235,37 @@ export function execArgs(
   return argv;
 }
 
+/**
+ * Streaming `docker exec` for a long-running program such as a harness CLI.
+ * Always program plus arguments, never `sh -c`. With `envFromStdin` the call
+ * reads `NAME=value` lines from stdin (`--env-file /dev/stdin`), so values stay
+ * out of the argv and the `docker` client's own environment. Stdin is not
+ * forwarded to the container (no `-i`).
+ */
+export function streamExecArgs(
+  name: string,
+  user: string,
+  workdir: string,
+  command: string,
+  args: readonly string[],
+  envFromStdin: boolean,
+): string[] {
+  assertNonRootUser(user);
+  assertWorkdir(workdir);
+  if (command.trim() === "") throw new Error("command is required");
+  return [
+    "exec",
+    ...(envFromStdin ? ["--env-file", "/dev/stdin"] : []),
+    "-u",
+    user,
+    "-w",
+    workdir,
+    name,
+    command,
+    ...args,
+  ];
+}
+
 /** Reads stdin into `path`, creating parent folders. Relative paths resolve against the workdir. */
 export function writeFileArgs(name: string, user: string, workdir: string, path: string): string[] {
   assertFilePath(path);

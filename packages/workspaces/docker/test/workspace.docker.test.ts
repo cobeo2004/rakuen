@@ -142,6 +142,34 @@ describe.skipIf(!image)("DockerWorkspaceProvider against a Docker daemon", () =>
     }
   });
 
+  it("streams a program's output through spawnExec, with env over stdin", async () => {
+    if (!workspace) throw new Error("create failed");
+    const run = provider.spawnExec(
+      workspace.id,
+      "sh",
+      ["-c", 'for i in 1 2 3; do echo "line $i $RAKUEN_STREAM"; done; id -u >&2; exit 5'],
+      { env: { RAKUEN_STREAM: "with spaces" } },
+    );
+    const lines: string[] = [];
+    for await (const chunk of run.stdout) lines.push(chunk.toString("utf8"));
+    const stderr: string[] = [];
+    for await (const chunk of run.stderr) stderr.push(chunk.toString("utf8"));
+    expect(lines.join("")).toBe("line 1 with spaces\nline 2 with spaces\nline 3 with spaces\n");
+    expect(stderr.join("").trim()).not.toBe("0");
+    await expect(run.exited).resolves.toEqual({ code: 5, signal: null });
+  });
+
+  it("kill stops a long spawnExec", async () => {
+    if (!workspace) throw new Error("create failed");
+    const run = provider.spawnExec(workspace.id, "sleep", ["30"], { env: { A: "1" } });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const started = Date.now();
+    run.kill();
+    const exit = await run.exited;
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(exit.code === null || exit.code !== 0).toBe(true);
+  });
+
   it("destroys the container, and a second destroy is a no-op", async () => {
     if (!workspace) throw new Error("create failed");
     const { id } = workspace;

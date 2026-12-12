@@ -27,7 +27,7 @@ export interface SpawnOptions {
 /**
  * The seam between an adapter and the place its CLI runs. Today that is a
  * local process (`nodeSpawner`) or a replayed fixture (`fixtureSpawner`).
- * Docker-exec streaming (B-11) plugs in here as another implementation.
+ * yardd adapts `DockerWorkspaceProvider.spawnExec` into one for `yard run` (B-13).
  */
 export interface Spawner {
   spawn(cmd: string, args: readonly string[], opts: SpawnOptions): ChildHandle;

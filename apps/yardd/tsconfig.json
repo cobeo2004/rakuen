@@ -9,6 +9,8 @@
   "include": ["src"],
   "references": [
     { "path": "../../packages/core" },
+    { "path": "../../packages/adapters/claude" },
+    { "path": "../../packages/adapters/cli-base" },
     { "path": "../../packages/adapters/fake" },
     { "path": "../../packages/memory" },
     { "path": "../../packages/store-pg" },

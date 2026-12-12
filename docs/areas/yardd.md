@@ -24,9 +24,30 @@ The queue is the `task` table. A task is queued when it is inserted (`status = '
 - `InMemoryScheduler` is the same interface over an array, for unit tests. A restart drops it.
 - `SchedulerWorker(scheduler, handler, { idleMs, onError })` is the poll loop: claim, `await handler(task)`, repeat, and sleep `idleMs` (default 1s) when the queue is empty. It handles one task at a time. A throwing claim or handler goes to `onError` and the loop keeps going; when the handler throws, the worker also calls `scheduler.finish(id, "failed")` so the task is not left `running`. `stop()` resolves once the task in hand finishes. Otherwise the handler owns the turn and calls `finish` with the final status. `finish` goes through `Store.finishRunningTask`, which only changes a task that is still `running` and returns `false` otherwise, so a task cancelled or finished mid-turn keeps that status.
 - `schedulerFromEnv(env)` picks the process scheduler: `StoreScheduler` on `PgStore` when `DATABASE_URL` is set, else `InMemoryScheduler`. yardd logs `yardd scheduler: postgres` or `yardd scheduler: memory` at startup, then runs a boot check (`PgStore.checkSchema`, `SELECT 1 FROM task LIMIT 0`). If the table is missing or Postgres is down it logs `yardd scheduler: Postgres task table is not reachable (<code>): <message>. Run pnpm db:migrate with DATABASE_URL set.` and keeps serving. yardd does not migrate on boot.
-- Not done yet: the process builds the scheduler but starts no worker, because nothing runs a claimed task until `yard run` (B-13). A task left `running` when a process dies stays `running`; requeueing it needs a lease column, proposed in [B-50](../backlog.md), which is a migration and waits for the owner.
+- Not done yet: the yardd process builds the scheduler but starts no worker. `yard run` (B-13, below) is the first thing that claims and runs a task, on its own in-process queue. A task left `running` when a process dies stays `running`; requeueing it needs a lease column, proposed in [B-50](../backlog.md), which is a migration and waits for the owner.
 
 `apps/yardd/test/scheduler.test.ts` covers the interface, the worker, and the env pick with no database. `packages/store-pg/test/claim.test.ts` checks the compiled claim SQL. `packages/store-pg/test/claim.db.test.ts` (FIFO, skip non-queued, 40 tasks across two pools with no duplicate, a new pool after close) and `apps/yardd/test/scheduler.db.test.ts` (enqueue, close, a fresh `schedulerFromEnv` claims the same rows) run with `TEST_DATABASE_URL`.
+
+## `yard run` (B-13)
+
+`yard run` runs one prompt as one harness turn in a fresh Docker workspace and prints each event as one JSON line on stdout. Status lines, the runtime choice, and warnings go to stderr.
+
+```sh
+pnpm build
+pnpm yard run --harness fake "say hello"             # node apps/yardd/dist/yard.js run …
+pnpm yard run --harness claude-code --network rakuen-egress -- "fix the failing test"
+```
+
+- Code: `src/yard.ts` is the bin (`yard` in `apps/yardd/package.json`), `src/yard-run.ts` parses the arguments and wires the run, and `src/turn-runner.ts` is the scheduler handler.
+- Flags: `--harness fake|claude-code` (default `fake`), `--image` (default `yard-ws-headless`, never pulled), `--runtime require-runsc|auto|<name>` (default `require-runsc`), `--network` (default `none`), `--user` (default `yard`, root refused), `--project` (default `local`). A prompt that starts with `-` goes after `--`. Codex, Cursor, Gemini, and OpenCode are refused with exit 2 until their adapters run.
+- Exit status: 0 when the turn completes, 1 when it fails (including a workspace that could not be created, such as no gVisor under `require-runsc`), 2 for bad usage, 130 when interrupted. The first Ctrl-C interrupts the turn through the adapter and still removes the workspace; a second exits at once.
+- Flow: build a `NewTask` (org `local`), enqueue it on an in-process `InMemoryScheduler`, and start a `SchedulerWorker` whose handler is `createTurnRunner`. The runner creates the workspace (`level: "container"`), asks for the adapter bound to it, runs `startTurn` with no MCP servers and an empty `env`, prints every event through `redactSecrets`, removes the workspace in a `finally`, and calls `scheduler.finish` with `succeeded`, `failed`, or `cancelled` (an `interrupted` failure). The queue is the process's own, so `yard run` never claims anyone else's task, and a repeated turn runs in a new container.
+- gVisor: the default `require-runsc` is the B-11 follow-up; a host without `runsc` fails the run before any container starts. `--runtime auto` falls back to the daemon default with the provider's warning, for local development only.
+- Harnesses: `fake` is `FakeHarness`, in process; the container is still created and removed. `claude-code` is `ClaudeCodeAdapter` with `dockerSpawner(provider, ws)`, which runs `claude -p …` inside the container through `spawnExec`, and `hostEnv: {}`.
+- Keys: `yard run` reads no harness key or token from the shell and embeds none. Not `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CONFIG_DIR`, `OPENAI_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`, `CURSOR_API_KEY`, and no GitHub, Linear, or Slack token. Neither the workspace nor the CLI gets the host's `PATH` or `HOME`. So a live claude-code turn has no login inside the container and stops at the CLI's auth error until the [auth design](../harnesses/auth.md) is built; that and a network with egress are B-13's follow-ups.
+- `createTurnRunner` also accepts the claim context B-50's worker passes (`{ signal }`) and interrupts the turn when that signal aborts.
+
+Tests: `test/yard-run.test.ts` drives `runYard` against a scripted `docker` (fake harness, `require-runsc`, `--runtime auto`, flags, failed and interrupted turns, redaction, usage errors) and runs claude-code on the recorded stream in `packages/adapters/claude/test/fixtures`, both through an injected `Spawner` and through `spawnExec` with a stand-in for `docker`. `test/turn-runner.test.ts` covers create and destroy failures. `test/yard-run.docker.test.ts` runs the real CLI path against a daemon when `TEST_DOCKER_IMAGE` is set, like the workspace suite; CI does not set it.
 
 ## `store-pg`
 
