@@ -1,6 +1,7 @@
 import type { Readable, Writable } from "node:stream";
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { createYardMcpServer, type YardMcpServerOptions } from "./server.js";
 
 export interface YardMcpStdioOptions extends YardMcpServerOptions {
@@ -19,6 +20,25 @@ export async function serveYardMcpStdio(options: YardMcpStdioOptions = {}): Prom
     transport: "stdio",
     token: options.token ?? process.env.YARD_TASK_TOKEN,
   });
-  await server.connect(new StdioServerTransport(options.stdin, options.stdout));
+  const transport = new StdioServerTransport(options.stdin, options.stdout);
+  await server.connect(transport);
+  answerUnreadableLines(transport);
   return server;
+}
+
+/**
+ * The SDK's stdio transport drops a line it cannot read and only reports it
+ * to `onerror`. JSON-RPC wants an answer: -32700 for text that is not JSON,
+ * -32600 for JSON that is not a JSON-RPC message. The id is unknown, so null.
+ */
+function answerUnreadableLines(transport: StdioServerTransport): void {
+  const previous = transport.onerror;
+  transport.onerror = (error) => {
+    previous?.(error);
+    const code = error instanceof SyntaxError ? -32700 : error?.name === "ZodError" ? -32600 : 0;
+    if (!code) return;
+    const message = code === -32700 ? "Parse error" : "Invalid Request";
+    const reply = { jsonrpc: "2.0", id: null, error: { code, message } };
+    void transport.send(reply as unknown as JSONRPCMessage).catch(() => {});
+  };
 }

@@ -1,11 +1,12 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
-  CallToolRequestSchema,
+  type CallToolRequest,
   type CallToolResult,
   ErrorCode,
   ListToolsRequestSchema,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
 import { toolByName, YARD_TOOLS } from "./catalogue.js";
 import { type ToolCallContext, YardToolRegistry, type YardTransport } from "./registry.js";
 import { allowAllTokens, denyUnconfiguredTokens, type TokenCheck } from "./token-check.js";
@@ -78,6 +79,22 @@ function okResult(value: unknown): CallToolResult {
   return result;
 }
 
+/**
+ * Registered for `tools/call` in place of the SDK's strict schema. The SDK's
+ * own `tools/call` wrapper still validates the request with the strict schema,
+ * and answers a bad one with -32602 (InvalidParams). Registering the strict
+ * schema here would fail first, outside that wrapper, as -32603.
+ */
+const LooseCallToolRequest = z.looseObject({
+  method: z.literal("tools/call"),
+  params: z.unknown().optional(),
+});
+
+/** Unknown names are echoed back, so cap them; a caller can send any length. */
+function shortName(name: string): string {
+  return name.length > 64 ? `${name.slice(0, 64)}…` : name;
+}
+
 function bearerToken(headers: Record<string, string | string[] | undefined> | undefined) {
   const raw = headers?.authorization;
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -104,13 +121,15 @@ export function createYardMcpServer(options: YardMcpSessionOptions): Server {
     tools: YARD_TOOLS.map((tool) => toMcpTool(tool.name)),
   }));
 
-  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+  server.setRequestHandler(LooseCallToolRequest, async (loose, extra) => {
+    // The SDK's wrapper has already checked this against CallToolRequestSchema.
+    const request = loose as unknown as CallToolRequest;
     const name = request.params.name;
     const tool = toolByName(name);
     if (!tool) {
       // A plain Error with a code, so the JSON-RPC message is not prefixed twice
       // ("MCP error -32602: MCP error -32602: …") once the client wraps it.
-      throw Object.assign(new Error(`unknown yard-mcp tool: ${name}`), {
+      throw Object.assign(new Error(`unknown yard-mcp tool: ${shortName(name)}`), {
         code: ErrorCode.InvalidParams,
       });
     }

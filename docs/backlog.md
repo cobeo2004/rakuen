@@ -649,6 +649,7 @@ Follow-ups:
 - [ ] The signing key is a yardd secret, not a harness API key, and it is not written into the workspace image.
 - [ ] `tools/list` also checks the token, or the PR says why listing stays open.
 - [ ] Where yardd mounts `createYardMcpFetchHandler`, it caps the request body size and listens on an internal address only.
+- [ ] A request with two `Authorization` headers (joined into one value) is rejected.
 
 ### B-42 — Harness onboarding page in the web app
 

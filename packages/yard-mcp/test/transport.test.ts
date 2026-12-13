@@ -292,3 +292,90 @@ describe("YardToolRegistry", () => {
     expect(() => registry.register("not_a_tool", () => ({}))).toThrow(/unknown yard-mcp tool/);
   });
 });
+
+describe("malformed input", () => {
+  /** Raw stdio: write lines, read reply lines. */
+  async function rawStdio() {
+    const toServer = new PassThrough();
+    const toClient = new PassThrough();
+    const server = await serveYardMcpStdio({ ...quiet, stdin: toServer, stdout: toClient });
+    open.push(() => server.close());
+    // Plain JSON.parse per line: the SDK's reader rejects `id: null`, which a
+    // parse-error reply has to carry.
+    const replies: Array<Record<string, unknown>> = [];
+    let pending = "";
+    toClient.on("data", (chunk: Buffer) => {
+      pending += chunk.toString("utf8");
+      let index = pending.indexOf("\n");
+      while (index !== -1) {
+        replies.push(JSON.parse(pending.slice(0, index)));
+        pending = pending.slice(index + 1);
+        index = pending.indexOf("\n");
+      }
+    });
+    const send = async (line: string) => {
+      const before = replies.length;
+      toServer.write(`${line}\n`);
+      for (let i = 0; i < 50 && replies.length === before; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      return replies.at(-1) as { id: unknown; error?: { code: number; message: string } };
+    };
+    await send(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 0,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "raw", version: "0" },
+        },
+      }),
+    );
+    toServer.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+    return send;
+  }
+
+  it("answers badly typed tools/call params with -32602, not -32603", async () => {
+    const send = await rawStdio();
+    const numeric = await send(
+      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: 5 } }),
+    );
+    expect(numeric.error?.code).toBe(-32602);
+    const stringArgs = await send(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "ask_user", arguments: "oops" },
+      }),
+    );
+    expect(stringArgs.error?.code).toBe(-32602);
+  });
+
+  it("answers a line that is not JSON with a -32700 parse error on stdio", async () => {
+    const send = await rawStdio();
+    const reply = await send("{not json");
+    expect(reply).toEqual({
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32700, message: "Parse error" },
+    });
+  });
+
+  it("answers JSON that is not JSON-RPC with -32600 on stdio", async () => {
+    const send = await rawStdio();
+    const reply = await send(JSON.stringify({ hello: "world" }));
+    expect(reply.error?.code).toBe(-32600);
+  });
+
+  it("does not echo a very long unknown tool name in full", async () => {
+    const client = await stdioClient();
+    const long = "x".repeat(5000);
+    const error = await client.callTool({ name: long, arguments: {} }).catch((e: Error) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message.length).toBeLessThan(200);
+    expect((error as Error).message).toContain(`${"x".repeat(64)}…`);
+  });
+});
