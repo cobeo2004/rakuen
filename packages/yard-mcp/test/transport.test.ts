@@ -228,6 +228,30 @@ describe("token check hook", () => {
     expect(no.structuredContent).toMatchObject({ error: "unauthorized" });
   });
 
+  it.each([
+    ["{ ok: 1 }", { ok: 1 }],
+    ['{ ok: "false" }', { ok: "false" }],
+    ["{}", {}],
+    ["undefined", undefined],
+    ["null", null],
+  ])("refuses the call when the check answers %s", async (_label, answer) => {
+    let ran = false;
+    const registry = new YardToolRegistry().register("report_status", () => {
+      ran = true;
+      return { ok: true };
+    });
+    const checkToken = (() => answer) as unknown as TokenCheck;
+    const client = await httpClient({ registry, checkToken }, "t");
+    const result = await client.callTool({ name: "report_status", arguments: {} });
+    expect(result.structuredContent).toEqual({
+      ok: false,
+      error: "unauthorized",
+      tool: "report_status",
+      reason: "token check failed",
+    });
+    expect(ran).toBe(false);
+  });
+
   it("does not let a handler run when the check says no", async () => {
     let ran = false;
     const registry = new YardToolRegistry().register("message_parent", () => {

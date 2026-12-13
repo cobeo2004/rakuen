@@ -15,12 +15,10 @@ export {
   type YardTransport,
 } from "./registry.js";
 export {
-  createYardMcpServer,
   toMcpTool,
   YARD_MCP_SERVER_NAME,
   YARD_MCP_SERVER_VERSION,
   type YardMcpServerOptions,
-  type YardMcpSessionOptions,
   type YardToolError,
   YardToolPublicError,
 } from "./server.js";

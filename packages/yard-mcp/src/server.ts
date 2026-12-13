@@ -9,7 +9,7 @@ import {
 import { z } from "zod";
 import { toolByName, YARD_TOOLS } from "./catalogue.js";
 import { type ToolCallContext, YardToolRegistry, type YardTransport } from "./registry.js";
-import { allowAllTokens, denyUnconfiguredTokens, type TokenCheck } from "./token-check.js";
+import { denyUnconfiguredTokens, type TokenCheck } from "./token-check.js";
 
 export const YARD_MCP_SERVER_NAME = "rakuen-yard";
 export const YARD_MCP_SERVER_VERSION = "0.0.0";
@@ -17,8 +17,9 @@ export const YARD_MCP_SERVER_VERSION = "0.0.0";
 export interface YardMcpServerOptions {
   registry?: YardToolRegistry;
   /**
-   * Runs before every tool call. Defaults to `allowAllTokens` on stdio and
-   * `denyUnconfiguredTokens` on HTTP.
+   * Runs before every tool call. With none, every call is refused
+   * (`denyUnconfiguredTokens`), except that `serveYardMcpStdio` passes
+   * `allowAllTokens` for the process that spawned it.
    */
   checkToken?: TokenCheck;
   /** Server-side log for a token check or handler that throws. Defaults to `console.error`. */
@@ -105,8 +106,9 @@ function bearerToken(headers: Record<string, string | string[] | undefined> | un
 /** One MCP server for one connection (stdio) or one request (stateless HTTP). */
 export function createYardMcpServer(options: YardMcpSessionOptions): Server {
   const registry = options.registry ?? new YardToolRegistry();
-  const checkToken =
-    options.checkToken ?? (options.transport === "http" ? denyUnconfiguredTokens : allowAllTokens);
+  // Deny unless the caller passed a check. The stdio wrapper passes
+  // allowAllTokens itself; the transport label never turns allow-all on.
+  const checkToken = options.checkToken ?? denyUnconfiguredTokens;
   const onError =
     options.onError ??
     ((error, context) => {
@@ -135,15 +137,24 @@ export function createYardMcpServer(options: YardMcpSessionOptions): Server {
     }
     const token =
       options.transport === "http" ? bearerToken(extra.requestInfo?.headers) : options.token;
-    let decision: Awaited<ReturnType<TokenCheck>>;
+    // Only a literal `{ ok: true }` lets the call through. Anything else, a
+    // throw, or a malformed answer (`{ ok: 1 }`, `undefined`) is a refusal.
+    let refusal: string | undefined;
     try {
-      decision = await checkToken({ token, tool, transport: options.transport });
+      const decision: unknown = await checkToken({ token, tool, transport: options.transport });
+      const answer = decision as { ok?: unknown; reason?: unknown } | null | undefined;
+      if (answer?.ok !== true) {
+        refusal =
+          answer?.ok === false && typeof answer.reason === "string"
+            ? answer.reason
+            : "token check failed";
+      }
     } catch (error) {
       onError(error, { tool: name, stage: "token_check" });
-      decision = { ok: false, reason: "token check failed" };
+      refusal = "token check failed";
     }
-    if (!decision.ok) {
-      return errorResult({ ok: false, error: "unauthorized", tool: name, reason: decision.reason });
+    if (refusal !== undefined) {
+      return errorResult({ ok: false, error: "unauthorized", tool: name, reason: refusal });
     }
     const handler = registry.handlerFor(name);
     if (!handler) {

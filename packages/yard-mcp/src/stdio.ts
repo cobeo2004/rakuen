@@ -3,6 +3,7 @@ import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { createYardMcpServer, type YardMcpServerOptions } from "./server.js";
+import { allowAllTokens } from "./token-check.js";
 
 export interface YardMcpStdioOptions extends YardMcpServerOptions {
   /** Defaults to `process.env.YARD_TASK_TOKEN`. */
@@ -15,7 +16,8 @@ export interface YardMcpStdioOptions extends YardMcpServerOptions {
 export async function serveYardMcpStdio(options: YardMcpStdioOptions = {}): Promise<Server> {
   const server = createYardMcpServer({
     registry: options.registry,
-    checkToken: options.checkToken,
+    // Only the spawning process can reach a stdio server; B-31 replaces this.
+    checkToken: options.checkToken ?? allowAllTokens,
     onError: options.onError,
     transport: "stdio",
     token: options.token ?? process.env.YARD_TASK_TOKEN,

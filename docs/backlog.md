@@ -650,6 +650,7 @@ Follow-ups:
 - [ ] `tools/list` also checks the token, or the PR says why listing stays open.
 - [ ] Where yardd mounts `createYardMcpFetchHandler`, it caps the request body size and listens on an internal address only.
 - [ ] A request with two `Authorization` headers (joined into one value) is rejected.
+- [ ] The token check's errors and refusal reasons never contain the token, since they reach the server log and the agent.
 
 ### B-42 — Harness onboarding page in the web app
 
