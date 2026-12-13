@@ -206,8 +206,9 @@ export function readPktLines(
   const lines: Uint8Array[] = [];
   let at = start;
   while (at + 4 <= bytes.length) {
-    const length = Number.parseInt(decoder.decode(bytes.subarray(at, at + 4)), 16);
-    if (!Number.isInteger(length)) throw new GitPushError("malformed pkt-line");
+    const prefix = decoder.decode(bytes.subarray(at, at + 4));
+    if (!/^[0-9a-f]{4}$/i.test(prefix)) throw new GitPushError("malformed pkt-line");
+    const length = Number.parseInt(prefix, 16);
     if (length === 0) return { lines, end: at + 4 };
     if (length < 4 || at + length > bytes.length) throw new GitPushError("malformed pkt-line");
     lines.push(bytes.subarray(at + 4, at + length));

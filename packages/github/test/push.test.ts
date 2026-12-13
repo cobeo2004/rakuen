@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { GitPush, GitPushError } from "../src/index.js";
+import { GitPush, GitPushError, readPktLines } from "../src/index.js";
 
 const REPO = { owner: "acme", name: "widgets" };
 const TOKEN = "ghs_pushfixturetoken000000000000000000";
@@ -209,5 +209,11 @@ describe("GitPush against git http-backend", () => {
     expect(seen[0]?.url).not.toContain(TOKEN);
     expect(seen[0]?.headers.authorization).toBe(BASIC);
     expect(seen[0]?.headers["user-agent"]).toMatch(/^git\//);
+  });
+
+  it("refuses pkt-lines whose length is not four hex digits", () => {
+    const bytes = new TextEncoder().encode("00zz0000");
+    expect(() => readPktLines(bytes, 0)).toThrow(/malformed pkt-line/);
+    expect(readPktLines(new TextEncoder().encode("0008abcd0000"), 0).lines).toHaveLength(1);
   });
 });

@@ -575,6 +575,41 @@ describe("TaskRepo.openPullRequest", () => {
     expect(host.created).toEqual([]);
   });
 
+  it("refuses to push over the base branch", async () => {
+    const seed = path.join(box.root, "seed");
+    git(seed, box.home, "checkout", "-q", "-b", "rakuen/main");
+    git(seed, box.home, "push", "-q", box.remote, "rakuen/main");
+    const onIt = new TaskRepo({
+      host,
+      repo: REPO,
+      run: localRun(box, calls),
+      baseRef: "rakuen/main",
+    });
+    const base = await onIt.checkout(box.ws);
+    writeFileSync(path.join(box.workdir, "x.txt"), "x\n");
+    await expect(onIt.openPullRequest(box.ws, asTask(newTask("main")), base)).rejects.toThrow(
+      /is the base branch/,
+    );
+    expect(host.pushes).toEqual([]);
+  });
+
+  it("stops before the pull request when interrupted after the push", async () => {
+    const base = await checkedOut();
+    const stop = new AbortController();
+    const pushPack = host.pushPack.bind(host);
+    host.pushPack = async (...args) => {
+      const result = await pushPack(...args);
+      stop.abort();
+      return result;
+    };
+    writeFileSync(path.join(box.workdir, "i.txt"), "i\n");
+    await expect(
+      repo.openPullRequest(box.ws, asTask(newTask("t-int")), base, stop.signal),
+    ).rejects.toThrow(/interrupted after pushing rakuen\/t-int, before the pull request/);
+    expect(host.created).toEqual([]);
+    expect(host.minted.map((m) => m.purpose)).toEqual(["push"]);
+  });
+
   it("makes a branch name git accepts from any task id, and one per id", () => {
     const short = (id: string) => createHash("sha256").update(id).digest("hex").slice(0, 8);
     expect(repo.branchFor({ id: taskId("yard-run-1a2b") })).toBe("rakuen/yard-run-1a2b");
@@ -586,6 +621,11 @@ describe("TaskRepo.openPullRequest", () => {
     expect(
       () => new TaskRepo({ host, repo: REPO, run: localRun(box, calls), baseRef: "-x" }),
     ).toThrow(/invalid git ref/);
+    for (const branchPrefix of ["", "x", "/x/", "-x/", "a//"]) {
+      expect(
+        () => new TaskRepo({ host, repo: REPO, run: localRun(box, calls), branchPrefix }),
+      ).toThrow(/invalid branch prefix/);
+    }
   });
 });
 

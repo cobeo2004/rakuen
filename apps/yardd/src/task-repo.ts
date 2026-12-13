@@ -73,7 +73,7 @@ export interface TaskRepoOptions {
   run: WorkspaceRun;
   /** Branch or tag to start from. Default: the repository's default branch. */
   baseRef?: string;
-  /** Default `rakuen/`. The task branch is this plus the task id. */
+  /** Default `rakuen/`. Must end with `/`. The task branch is this plus the task id. */
   branchPrefix?: string;
   /** Who the control plane commits leftover changes as. */
   author?: { name: string; email: string };
@@ -83,7 +83,7 @@ export interface TaskRepoOptions {
   onWarning?(message: string): void;
   /** Per step in the workspace (clone, commit). Default 10 minutes. */
   stepTimeoutMs?: number;
-  /** Largest pack the control plane takes from the workspace. Default 512 MiB. */
+  /** Largest pack the control plane takes from the workspace. Default 256 MiB. */
   maxPackBytes?: number;
 }
 
@@ -190,8 +190,10 @@ export class TaskRepo {
     this.options = options;
     this.repo = options.repo;
     const prefix = options.branchPrefix ?? "rakuen/";
-    if (!/^[A-Za-z0-9._/-]*$/.test(prefix) || /\.\.|\/\/|^\/|^-/.test(prefix)) {
-      throw new Error(`invalid branch prefix ${JSON.stringify(prefix)}`);
+    // Non-empty and ending in `/`, so a task branch can never be `main` or
+    // another branch outside the prefix.
+    if (!/^[A-Za-z0-9_][A-Za-z0-9._/-]*\/$/.test(prefix) || /\.\.|\/\//.test(prefix)) {
+      throw new Error(`invalid branch prefix ${JSON.stringify(prefix)}; it must end with /`);
     }
     if (options.baseRef !== undefined) assertRef(options.baseRef);
   }
@@ -242,7 +244,12 @@ export class TaskRepo {
    * task (at-least-once delivery): the branch is force-pushed and an open
    * pull request from that branch is reused, not duplicated.
    */
-  async openPullRequest(ws: Workspace, task: Task, base: CheckedOut): Promise<PullRequestOutcome> {
+  async openPullRequest(
+    ws: Workspace,
+    task: Task,
+    base: CheckedOut,
+    signal?: AbortSignal,
+  ): Promise<PullRequestOutcome> {
     const { host, repo } = this.options;
     const author = this.options.author ?? DEFAULT_AUTHOR;
     const title = pullRequestTitle(task.title, `Rakuen task ${task.id}`);
@@ -261,9 +268,14 @@ export class TaskRepo {
       return { kind: "no-changes", baseRef: base.baseRef, baseSha: base.baseSha };
     }
     const branch = this.branchFor(task);
+    if (branch === base.baseRef) {
+      throw new Error(`task branch ${branch} is the base branch; refusing to push over it`);
+    }
+    interrupted(signal, "before the push");
     await this.withToken("push", (token) =>
       host.pushPack(repo, token, { branch, newSha: headSha, pack }),
     );
+    interrupted(signal, `after pushing ${branch}, before the pull request`);
     return this.withToken("api", async (token) => {
       let existing = await host.findOpenPull(repo, token, branch);
       if (!existing) {
@@ -415,7 +427,19 @@ async function collect(
 }
 
 const DEFAULT_STEP_TIMEOUT_MS = 10 * 60_000;
-const DEFAULT_MAX_PACK_BYTES = 512 * 1024 * 1024;
+const DEFAULT_MAX_PACK_BYTES = 256 * 1024 * 1024;
+
+/** Thrown when a Ctrl-C lands between the steps after the turn. */
+export class InterruptedError extends Error {
+  constructor(when: string) {
+    super(`interrupted ${when}`);
+    this.name = "InterruptedError";
+  }
+}
+
+function interrupted(signal: AbortSignal | undefined, when: string): void {
+  if (signal?.aborted) throw new InterruptedError(when);
+}
 const MAX_STDERR_BYTES = 64 * 1024;
 
 /**

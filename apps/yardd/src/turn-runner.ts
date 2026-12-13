@@ -7,7 +7,12 @@ import type {
   WorkspaceProvider,
 } from "@rakuen/core";
 import { type ClaimHandler, LeftForSweepError, type Scheduler } from "./scheduler.js";
-import { type CheckedOut, pullRequestPayload, type TaskRepo } from "./task-repo.js";
+import {
+  type CheckedOut,
+  InterruptedError,
+  pullRequestPayload,
+  type TaskRepo,
+} from "./task-repo.js";
 
 /** How one claimed task ended, as `yard run` reports it. */
 export interface TurnOutcome {
@@ -250,7 +255,7 @@ async function openPullRequest(
   const repo = options.repo;
   if (!repo) return outcome;
   try {
-    const result = await repo.openPullRequest(ws, task, checkedOut);
+    const result = await repo.openPullRequest(ws, task, checkedOut, options.signal);
     if (result.kind === "no-changes") {
       options.onWarning?.(
         `task ${task.id} changed nothing in ${checkedOut.baseRef}; no pull request opened`,
@@ -266,6 +271,9 @@ async function openPullRequest(
     });
     return outcome;
   } catch (error) {
+    if (error instanceof InterruptedError) {
+      return { ...outcome, status: "cancelled", reason: error.message };
+    }
     return { ...outcome, status: "failed", reason: `pull request: ${message(error)}` };
   }
 }
