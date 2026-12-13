@@ -357,7 +357,7 @@ Follow-ups:
 - **Milestone:** MVP W2: yard-mcp + Captain
 - **Labels:** `lane:platform`
 - **Dependencies:** B-08, B-09, B-14
-- **Status:** built with B-15 in `registerOrchestrationTools`. `message_parent` writes a `subtask.message` event on the parent, `ask_user` uses `Store.setTaskWaiting`, `report_status` writes a `status` event with `source: "worker"`. Recording the human's answer and resuming the task is not built yet. Not mounted for workers until B-31.
+- **Status:** built with B-15 in `registerOrchestrationTools`. `message_parent` writes a `subtask.message` event on the parent, `ask_user` uses `Store.setTaskWaiting`, `report_status` writes a `status` event with `source: "worker"`. Recording the human's answer and resuming the task is B-55. Not mounted for workers until B-31.
 
 **Goal.** Workers talk upward through the control plane. They never see a Slack, Linear, or GitHub token.
 
@@ -367,6 +367,22 @@ Follow-ups:
 - [x] `ask_user` sets the task to `waiting` and stores the question.
 - [x] `report_status` appends a `status` event.
 - [x] A test shows the tool handler's environment does not include integration tokens.
+
+### B-55 — Answer an `ask_user` question and resume the task
+
+- **Milestone:** MVP W2: yard-mcp + Captain
+- **Labels:** `lane:platform`
+- **Dependencies:** B-16, B-28
+
+**Goal.** B-16 parks a task in `waiting` with a `question` event. Nothing records the human's answer or starts the task again yet.
+
+**Acceptance criteria**
+
+- [ ] yardd has a route to answer a waiting task's open question. Owners, admins and the member who started the tree can answer; a viewer gets 403.
+- [ ] The answer is stored as an event on the task that names the question's `seq`, and the task goes from `waiting` back to `queued` in the same transaction. A second answer to the same question is refused.
+- [ ] When the task runs again, the harness resumes the same session with the answer as the next prompt, so the worker sees its question answered rather than a fresh start.
+- [ ] Answering a task that is not `waiting`, or a question that is not the task's latest, is refused and changes nothing.
+- [ ] The Captain wake for a question (B-19) and the dashboard's waiting state (B-38) are named in the PR as the places that read this, even if they are built later.
 
 ### B-17 — Memory: notes and the decision log
 
