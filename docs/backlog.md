@@ -382,7 +382,36 @@ Follow-ups:
 - [ ] The answer is stored as an event on the task that names the question's `seq`, and the task goes from `waiting` back to `queued` in the same transaction. A second answer to the same question is refused.
 - [ ] When the task runs again, the harness resumes the same session with the answer as the next prompt, so the worker sees its question answered rather than a fresh start.
 - [ ] Answering a task that is not `waiting`, or a question that is not the task's latest, is refused and changes nothing.
+- [ ] `ask_user` ends the lease, so the asking turn is stopped as a lost lease today. The PR checks that this stop leaves the harness session resumable and records no failure.
 - [ ] The Captain wake for a question (B-19) and the dashboard's waiting state (B-38) are named in the PR as the places that read this, even if they are built later.
+
+### B-56 — One way to number task events
+
+- **Milestone:** MVP W2: yard-mcp + Captain
+- **Labels:** `lane:platform`
+- **Dependencies:** B-16
+
+**Goal.** Writers that choose their own `seq` with `appendEvent` can clash with the yard-mcp tools, which take the next one with `appendNextEvent`. Review saw 27 clashes in 420 mixed writes.
+
+**Acceptance criteria**
+
+- [ ] Every writer of task events outside a harness's own numbered stream uses `appendNextEvent`. That includes the chat API in `apps/yardd/src/chat.ts`, which sends `seq: 0` and so writes a literal 0 on `PgStore`.
+- [ ] `MemoryStore.appendEvent` and `appendNextEvent` agree on where numbering starts (today `seq: 0` auto-numbers from 1, and `appendNextEvent` from 0).
+- [ ] A test mixes the remaining explicit-seq writer with `appendNextEvent` on one task with no clash, or the PR says why the explicit path stays.
+
+### B-57 — Give a finished child's unused budget back to its parent
+
+- **Milestone:** MVP W2: yard-mcp + Captain
+- **Labels:** `lane:platform`
+- **Dependencies:** B-15
+
+**Goal.** `spawn_subtasks` takes a child's grant out of the parent. When the child finishes, what it did not spend stays lost to the tree.
+
+**Acceptance criteria**
+
+- [ ] When a child reaches `succeeded`, `failed` or `cancelled`, its grant minus what it spent goes back to the parent's remainder, once, in the same transaction as the status change.
+- [ ] Spend is read from the turns' usage. A child with no usage recorded returns its whole grant.
+- [ ] A parent that already finished gets nothing back, and a test covers a child finishing after its parent.
 
 ### B-17 — Memory: notes and the decision log
 
@@ -670,6 +699,7 @@ Follow-ups:
 - [ ] A request with two `Authorization` headers (joined into one value) is rejected.
 - [ ] The token check's errors and refusal reasons never contain the token, since they reach the server log and the agent.
 - [ ] yardd mounts `registerOrchestrationTools` with a `resolveCaller` that takes the task from the token, and worker turns get the yard-mcp server instead of `mcp: []`.
+- [ ] A token is bound to the claim it was issued for (holder and attempt), so a worker whose lease was taken over cannot keep calling tools as that task.
 
 ### B-42 — Harness onboarding page in the web app
 

@@ -21,6 +21,14 @@ export const DEFAULT_MAX_DEPTH = 3;
 /** Phase 1 MVP: `spawn_subtasks` refuses anything deeper than this. */
 export const MVP_MAX_DEPTH = 2;
 
+/**
+ * Dollars to whole micro-dollars, so a grant of $0.10 + $0.20 fits a $0.30
+ * remainder. Binary floats would make that `0.30000000000000004 > 0.3`.
+ */
+export function toMicroUsd(usd: number): number {
+  return Math.round(usd * 1_000_000);
+}
+
 function assertNonNegative(budget: Budget): void {
   if (
     budget.inputTokens < 0 ||
@@ -47,11 +55,14 @@ export function handDownBudget(parent: Budget, requested: Budget): Budget {
   if (requested.outputTokens > parent.outputTokens) {
     throw new BudgetError("child outputTokens exceed the parent remainder");
   }
-  if (requested.costUsd > parent.costUsd) {
+  if (toMicroUsd(requested.costUsd) > toMicroUsd(parent.costUsd)) {
     throw new BudgetError("child costUsd exceeds the parent remainder");
   }
   if (requested.maxDepth > parent.maxDepth) {
     throw new BudgetError("child maxDepth exceeds the parent maxDepth");
+  }
+  if (requested.maxFanout > parent.maxFanout) {
+    throw new BudgetError("child maxFanout exceeds the parent maxFanout");
   }
   return { ...requested };
 }
@@ -63,7 +74,7 @@ export function debitBudget(parent: Budget, child: Budget): Budget {
   return {
     inputTokens: parent.inputTokens - child.inputTokens,
     outputTokens: parent.outputTokens - child.outputTokens,
-    costUsd: parent.costUsd - child.costUsd,
+    costUsd: (toMicroUsd(parent.costUsd) - toMicroUsd(child.costUsd)) / 1_000_000,
     maxDepth: parent.maxDepth,
     maxFanout: parent.maxFanout,
   };

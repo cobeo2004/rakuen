@@ -20,6 +20,8 @@ import { YardToolPublicError } from "./server.js";
 export const MAX_SPAWN_PER_CALL = 8;
 export const MAX_TITLE_LENGTH = 200;
 export const MAX_PROMPT_LENGTH = 100_000;
+/** All prompts in one `spawn_subtasks` call together. */
+export const MAX_SPAWN_PROMPT_TOTAL = 200_000;
 export const MAX_MESSAGE_LENGTH = 10_000;
 export const MAX_QUESTION_LENGTH = 4_000;
 export const MAX_CHOICES = 10;
@@ -69,8 +71,18 @@ const childSchema = z.strictObject({
 });
 
 const spawnSchema = z.strictObject({
-  tasks: z.array(childSchema).min(1).max(MAX_SPAWN_PER_CALL),
+  tasks: z
+    .array(childSchema)
+    .min(1)
+    .max(MAX_SPAWN_PER_CALL)
+    .refine(
+      (tasks) => tasks.reduce((sum, task) => sum + task.prompt.length, 0) <= MAX_SPAWN_PROMPT_TOTAL,
+      { message: `prompts add up to more than ${MAX_SPAWN_PROMPT_TOTAL} characters` },
+    ),
 });
+
+/** Statuses after which a task takes no more messages. */
+const FINISHED = new Set<Task["status"]>(["succeeded", "failed", "cancelled"]);
 
 const messageSchema = z.strictObject({ body: text(MAX_MESSAGE_LENGTH) });
 
@@ -89,7 +101,9 @@ function parse<T>(schema: z.ZodType<T>, tool: string, args: unknown): T {
   if (result.success) return result.data;
   const issue = result.error.issues[0];
   const where = issue && issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
-  throw new YardToolPublicError(`${tool}: ${where}${issue?.message ?? "invalid arguments"}`);
+  throw new YardToolPublicError(`${tool}: ${where}${issue?.message ?? "invalid arguments"}`, {
+    code: "invalid_arguments",
+  });
 }
 
 /**
@@ -113,10 +127,21 @@ export function registerOrchestrationTools(
       console.error(`yard-mcp: bus publish failed for ${event.type} on ${event.taskId}`, error);
     });
 
-  async function caller(context: ToolCallContext): Promise<Task> {
+  /**
+   * The calling task, which has to be `running`: a cancelled, finished or
+   * waiting worker has no turn to speak from. `spawn_subtasks` and `ask_user`
+   * check this again inside the store's lock; for `message_parent` and
+   * `report_status` this read is the check.
+   */
+  async function caller(context: ToolCallContext, tool: string): Promise<Task> {
     const id = await options.resolveCaller(context);
     const task = await store.getTask(id);
-    if (!task) throw new YardToolPublicError("calling task not found");
+    if (!task) throw new YardToolPublicError("calling task not found", { code: "refused" });
+    if (task.status !== "running") {
+      throw new YardToolPublicError(`${tool}: task is ${task.status}, not running`, {
+        code: "refused",
+      });
+    }
     return task;
   }
 
@@ -148,11 +173,13 @@ export function registerOrchestrationTools(
 
   registry.register("spawn_subtasks", async (args, context) => {
     const input = parse(spawnSchema, "spawn_subtasks", args);
-    const parent = await caller(context);
+    const parent = await caller(context, "spawn_subtasks");
     const requests: ChildTaskRequest[] = input.tasks.map((child) => {
       const harness = child.harness ?? parent.harness;
       if (harness !== parent.harness && !(HARNESS_IDS as readonly string[]).includes(harness)) {
-        throw new YardToolPublicError(`spawn_subtasks: unknown harness ${harness.slice(0, 64)}`);
+        throw new YardToolPublicError(`spawn_subtasks: unknown harness ${harness.slice(0, 64)}`, {
+          code: "invalid_arguments",
+        });
       }
       const budget: Budget = {
         inputTokens: child.budget.inputTokens,
@@ -176,7 +203,7 @@ export function registerOrchestrationTools(
       spawned = await store.spawnChildTasks(parent.id, requests);
     } catch (error) {
       if (error instanceof BudgetError) {
-        throw new YardToolPublicError(`spawn_subtasks: ${error.message}`);
+        throw new YardToolPublicError(`spawn_subtasks: ${error.message}`, { code: "refused" });
       }
       throw error;
     }
@@ -196,12 +223,19 @@ export function registerOrchestrationTools(
 
   registry.register("message_parent", async (args, context) => {
     const input = parse(messageSchema, "message_parent", args);
-    const child = await caller(context);
+    const child = await caller(context, "message_parent");
     if (child.parentId === null) {
-      throw new YardToolPublicError("message_parent: this task has no parent");
+      throw new YardToolPublicError("message_parent: this task has no parent", { code: "refused" });
     }
     const parent = await store.getTask(child.parentId);
-    if (!parent) throw new YardToolPublicError("message_parent: parent task not found");
+    if (!parent) {
+      throw new YardToolPublicError("message_parent: parent task not found", { code: "refused" });
+    }
+    if (FINISHED.has(parent.status)) {
+      throw new YardToolPublicError(`message_parent: parent task is ${parent.status}`, {
+        code: "refused",
+      });
+    }
     const event = await store.appendNextEvent(
       draft(parent, "subtask.message", { fromTaskId: child.id, body: input.body }),
     );
@@ -211,20 +245,22 @@ export function registerOrchestrationTools(
 
   registry.register("ask_user", async (args, context) => {
     const input = parse(askSchema, "ask_user", args);
-    const task = await caller(context);
+    const task = await caller(context, "ask_user");
     const payload: Record<string, unknown> = { question: input.question };
     if (input.choices) payload.choices = input.choices;
     const event = await store.setTaskWaiting(task.id, draft(task, "question", payload));
     if (!event) {
-      throw new YardToolPublicError(`ask_user: task is ${task.status}, not running`);
+      throw new YardToolPublicError("ask_user: task is no longer running", { code: "refused" });
     }
     await publish([event]);
     return { ok: true, status: "waiting", seq: event.seq };
   });
 
+  // `state: "done"` is the worker's own word and only an event. The task
+  // finishes when its turn ends and the scheduler records the outcome.
   registry.register("report_status", async (args, context) => {
     const input = parse(statusSchema, "report_status", args);
-    const task = await caller(context);
+    const task = await caller(context, "report_status");
     const payload: Record<string, unknown> = { source: "worker", message: input.message };
     if (input.state) payload.state = input.state;
     const event = await store.appendNextEvent(draft(task, "status", payload));

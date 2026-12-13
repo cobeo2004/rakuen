@@ -10,6 +10,8 @@ import {
 import {
   allowAllTokens,
   createYardMcpFetchHandler,
+  MAX_PROMPT_LENGTH,
+  MAX_SPAWN_PROMPT_TOTAL,
   registerOrchestrationTools,
   type ToolCallContext,
   YardToolPublicError,
@@ -189,7 +191,7 @@ describe("spawn_subtasks (B-15)", () => {
     expect(result).toMatchObject({
       isError: true,
       structuredContent: {
-        error: "handler_failed",
+        error: "refused",
         message: "spawn_subtasks: depth 3 exceeds maxDepth 2",
       },
     });
@@ -254,18 +256,71 @@ describe("spawn_subtasks (B-15)", () => {
       { tasks: [{ title: "a", prompt: "a", harness: "rm -rf", budget: grant }] },
       "worker",
     );
-    expect(harness.structuredContent?.message).toBe("spawn_subtasks: unknown harness rm -rf");
+    expect(harness.structuredContent).toMatchObject({
+      error: "invalid_arguments",
+      message: "spawn_subtasks: unknown harness rm -rf",
+    });
     const negative = await call(
       "spawn_subtasks",
       { tasks: [{ title: "a", prompt: "a", budget: { ...grant, inputTokens: -1 } }] },
       "worker",
     );
+    expect(negative.structuredContent?.error).toBe("invalid_arguments");
     expect(negative.structuredContent?.message).toMatch(
       /^spawn_subtasks: tasks\.0\.budget\.inputTokens: /,
     );
     const extra = await call("spawn_subtasks", { tasks: [], depth: 0 }, "worker");
     expect(extra.isError).toBe(true);
     expect(await store.listChildTasks(taskId("worker"))).toEqual([]);
+  });
+
+  it("refuses a child that asks for more fan-out than its parent, so a tree cannot grow past it", async () => {
+    const result = await call(
+      "spawn_subtasks",
+      { tasks: [{ title: "a", prompt: "a", budget: { ...grant, maxFanout: 1_000_000 } }] },
+      "worker",
+    );
+    expect(result.structuredContent).toMatchObject({
+      error: "refused",
+      message: "spawn_subtasks: child maxFanout exceeds the parent maxFanout",
+    });
+    expect(await store.listChildTasks(taskId("worker"))).toEqual([]);
+  });
+
+  it("refuses a child with a zero budget", async () => {
+    const result = await call(
+      "spawn_subtasks",
+      { tasks: [{ title: "a", prompt: "a", budget: { ...grant, inputTokens: 0 } }] },
+      "worker",
+    );
+    expect(result.structuredContent?.message).toBe(
+      "spawn_subtasks: child budget needs tokens and cost above zero",
+    );
+  });
+
+  it("splits cost exactly, so $0.30 covers $0.10 and $0.20", async () => {
+    await running(newTask("cheap", { id: "captain", depth: 0 }, { ...budget, costUsd: 0.3 }));
+    const result = await call(
+      "spawn_subtasks",
+      {
+        tasks: [
+          { title: "a", prompt: "a", budget: { ...grant, costUsd: 0.1 } },
+          { title: "b", prompt: "b", budget: { ...grant, costUsd: 0.2 } },
+        ],
+      },
+      "cheap",
+    );
+    expect(result.structuredContent).toMatchObject({ ok: true, remaining: { costUsd: 0 } });
+  });
+
+  it("refuses prompts that add up to more than the per-call cap", async () => {
+    const prompt = "x".repeat(MAX_PROMPT_LENGTH);
+    const tasks = [1, 2, 3].map((n) => ({ title: `t${n}`, prompt, budget: grant }));
+    const result = await call("spawn_subtasks", { tasks }, "worker");
+    expect(result.structuredContent).toMatchObject({
+      error: "invalid_arguments",
+      message: `spawn_subtasks: tasks: prompts add up to more than ${MAX_SPAWN_PROMPT_TOTAL} characters`,
+    });
   });
 
   it("answers ok when the bus fails after the write, so a retry cannot spawn twice", async () => {
@@ -322,7 +377,10 @@ describe("message_parent, ask_user, report_status (B-16)", () => {
   it("ask_user on a task that is not running is refused and stores nothing", async () => {
     await call("ask_user", { question: "first?" }, "leaf");
     const again = await call("ask_user", { question: "second?" }, "leaf");
-    expect(again.structuredContent?.message).toBe("ask_user: task is waiting, not running");
+    expect(again.structuredContent).toMatchObject({
+      error: "refused",
+      message: "ask_user: task is waiting, not running",
+    });
     expect(await store.listEvents(taskId("leaf"))).toHaveLength(1);
   });
 
@@ -338,6 +396,40 @@ describe("message_parent, ask_user, report_status (B-16)", () => {
       type: "status",
       payload: { source: "worker", message: "Halfway through the parser", state: "working" },
     });
+  });
+
+  it.each([
+    ["message_parent", { body: "hi" }],
+    ["report_status", { message: "hi" }],
+    ["ask_user", { question: "hi?" }],
+    ["spawn_subtasks", { tasks: [{ title: "a", prompt: "a", budget: grant }] }],
+  ])("%s from a cancelled task is refused and writes nothing", async (tool, args) => {
+    await store.updateTaskStatus(taskId("leaf"), "cancelled");
+    const result = await call(tool, args, "leaf");
+    expect(result.structuredContent).toMatchObject({
+      error: "refused",
+      message: `${tool}: task is cancelled, not running`,
+    });
+    expect(await store.listEvents(taskId("leaf"))).toEqual([]);
+    expect(await store.listEvents(taskId("sibling"))).toEqual([]);
+  });
+
+  it("message_parent to a finished parent is refused", async () => {
+    await store.updateTaskStatus(taskId("sibling"), "cancelled");
+    const result = await call("message_parent", { body: "hi" }, "leaf");
+    expect(result.structuredContent?.message).toBe("message_parent: parent task is cancelled");
+    expect(await store.listEvents(taskId("sibling"))).toEqual([]);
+  });
+
+  it("message_parent to a waiting parent is kept, so the answer to its question can use it", async () => {
+    await call("ask_user", { question: "which?" }, "sibling");
+    const result = await call("message_parent", { body: "done" }, "leaf");
+    expect(result.structuredContent?.ok).toBe(true);
+  });
+
+  it("report_status done is only an event; the task stays running until its turn ends", async () => {
+    await call("report_status", { message: "finished", state: "done" }, "leaf");
+    expect((await store.getTask(taskId("leaf")))?.status).toBe("running");
   });
 
   it("refuses a call with no token through the caller check", async () => {

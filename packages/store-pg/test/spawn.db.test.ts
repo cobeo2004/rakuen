@@ -162,6 +162,25 @@ describe.skipIf(!url)("PgStore spawn, next-seq events and ask_user (B-15, B-16)"
     expect((await store.getTask(taskId("w1")))?.budget.inputTokens).toBe(500);
   });
 
+  it("a spawn under the root does not block a spawn in another subtree", async () => {
+    // Hold the root's row with the lock a spawn under the captain takes, mid-transaction.
+    const client = await admin.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`SELECT id FROM "${schema}".task WHERE id = 'cap' FOR NO KEY UPDATE`);
+      const spawn = store.spawnChildTasks(taskId("w1"), [child("c1")]);
+      const timeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("spawn waited on the root lock")), 2_000),
+      );
+      await expect(Promise.race([spawn, timeout])).resolves.toMatchObject({
+        children: [{ id: "c1", rootId: "cap" }],
+      });
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  });
+
   it("appendNextEvent numbers a task's events from 0 even when writers race", async () => {
     const stored = await Promise.all(
       Array.from({ length: 20 }, (_, i) => store.appendNextEvent(note("w1", "status", `n${i}`))),

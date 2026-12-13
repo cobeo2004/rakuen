@@ -23,6 +23,7 @@ export {
   debitBudget,
   handDownBudget,
   MVP_MAX_DEPTH,
+  toMicroUsd,
 } from "./budget.js";
 export { type Bus, type BusFilter, type BusSubscription, UnimplementedBus } from "./bus.js";
 export { BudgetError, NotImplementedError } from "./errors.js";

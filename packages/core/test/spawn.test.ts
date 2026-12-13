@@ -125,6 +125,41 @@ describe("planChildSpawn (B-15)", () => {
     );
   });
 
+  it("refuses a child that asks for more fan-out than the parent has", () => {
+    expect(() => planChildSpawn(parentAt(0), 0, [child("c1", { maxFanout: 4 })])).toThrow(
+      new BudgetError("child maxFanout exceeds the parent maxFanout"),
+    );
+    expect(planChildSpawn(parentAt(0), 0, [child("c1", { maxFanout: 3 })]).children).toHaveLength(
+      1,
+    );
+  });
+
+  it.each([
+    ["inputTokens", { inputTokens: 0 }],
+    ["outputTokens", { outputTokens: 0 }],
+    ["costUsd", { costUsd: 0 }],
+    ["costUsd under a micro-dollar", { costUsd: 0.0000001 }],
+  ])("refuses a child with no %s", (_, grant) => {
+    expect(() => planChildSpawn(parentAt(0), 0, [child("c1", grant)])).toThrow(
+      new BudgetError("child budget needs tokens and cost above zero"),
+    );
+  });
+
+  it("splits cost exactly: $0.30 covers $0.10 and $0.20", () => {
+    const parent = parentAt(0, { budget: { ...budget, costUsd: 0.3 } });
+    const plan = planChildSpawn(parent, 0, [
+      child("c1", { costUsd: 0.1 }),
+      child("c2", { costUsd: 0.2 }),
+    ]);
+    expect(plan.parentBudget.costUsd).toBe(0);
+    expect(() =>
+      planChildSpawn(parent, 0, [
+        child("c1", { costUsd: 0.1 }),
+        child("c2", { costUsd: 0.200001 }),
+      ]),
+    ).toThrow(new BudgetError("child costUsd exceeds the parent remainder"));
+  });
+
   it("does not change the parent it was given", () => {
     const parent = parentAt(0);
     planChildSpawn(parent, 0, [child("c1")]);

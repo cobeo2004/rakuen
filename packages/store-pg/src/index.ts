@@ -169,6 +169,19 @@ export function claimNextTaskQuery(db: Kysely<Database>, claim: TaskClaim) {
     .returning(TASK_COLUMNS);
 }
 
+/**
+ * The parent-row lock a spawn takes (B-15), exported so tests can check the
+ * lock mode without a database. `FOR NO KEY UPDATE` queues spawns under one
+ * parent but leaves the key-share locks that inserts elsewhere in the tree
+ * take (through `root_id` and `parent_id`) free.
+ */
+export function lockSpawnParentQuery(
+  db: Kysely<Database> | Transaction<Database>,
+  parentId: TaskId,
+) {
+  return db.selectFrom("task").select(TASK_COLUMNS).where("id", "=", parentId).forNoKeyUpdate();
+}
+
 /** Build a Kysely instance over a pool. The caller owns the pool. */
 export function createDb(pool: pg.Pool): Kysely<Database> {
   return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
@@ -430,9 +443,11 @@ export class PgStore implements Store {
   }
 
   /**
-   * B-15: one transaction that locks the parent row (`FOR UPDATE`), so two
-   * spawns under the same parent run one after the other and the second sees
-   * the first one's children and debit. `appendNextEvent` takes the same row
+   * B-15: one transaction that locks the parent row (`FOR NO KEY UPDATE`), so
+   * two spawns under the same parent run one after the other and the second
+   * sees the first one's children and debit. `NO KEY` leaves the key-share
+   * locks that inserts elsewhere in the tree take (through `root_id` and
+   * `parent_id`) free, so a spawn never blocks a sibling subtree. `appendNextEvent` takes the same row
    * lock, so a child's `message_parent` waits its turn instead of racing.
    */
   async spawnChildTasks(
@@ -441,12 +456,7 @@ export class PgStore implements Store {
   ): Promise<SpawnedChildren> {
     return retryOnSeqConflict(() =>
       this.db.transaction().execute(async (trx) => {
-        const row = await trx
-          .selectFrom("task")
-          .select(TASK_COLUMNS)
-          .where("id", "=", parentId)
-          .forUpdate()
-          .executeTakeFirst();
+        const row = await lockSpawnParentQuery(trx, parentId).executeTakeFirst();
         if (!row) throw new Error(`task ${parentId} not found`);
         const parent = taskFromRow(row);
         const { count } = await trx

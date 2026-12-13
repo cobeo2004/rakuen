@@ -4,6 +4,7 @@ import {
   debitBudget,
   handDownBudget,
   MVP_MAX_DEPTH,
+  toMicroUsd,
 } from "./budget.js";
 import { BudgetError } from "./errors.js";
 import type { TaskEvent } from "./events.js";
@@ -47,7 +48,13 @@ export interface ChildSpawnPlan {
  * - the parent has to be `running` (it is the worker calling the tool);
  * - the child depth stays within the parent's `maxDepth` and `MVP_MAX_DEPTH`;
  * - existing plus new children stay within the parent's `maxFanout`;
- * - each grant fits in what is left after the grants before it.
+ * - each grant is above zero on tokens and cost, so a tree cannot fill up
+ *   with children that can do nothing;
+ * - each grant fits in what is left after the grants before it, and hands
+ *   down no more depth or fan-out than the parent has.
+ *
+ * With depth capped at 2 and fan-out never growing on the way down, one root
+ * can have at most `maxFanout + maxFanout²` tasks under it.
  */
 export function planChildSpawn(
   parent: Task,
@@ -69,6 +76,10 @@ export function planChildSpawn(
   let remainder = parent.budget;
   const children: NewTask[] = [];
   for (const request of requests) {
+    const asked = request.budget;
+    if (asked.inputTokens <= 0 || asked.outputTokens <= 0 || toMicroUsd(asked.costUsd) <= 0) {
+      throw new BudgetError("child budget needs tokens and cost above zero");
+    }
     const granted = handDownBudget(remainder, request.budget);
     remainder = debitBudget(remainder, granted);
     children.push({

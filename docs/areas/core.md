@@ -13,8 +13,8 @@
 
 Also in core, and tested:
 
-- `handDownBudget`, `debitBudget`, `assertCanSpawn`. MVP max depth is 2 (`MVP_MAX_DEPTH`).
-- `planChildSpawn(parent, existingChildren, requests)` is the B-15 spawn check that every store runs inside its own lock: parent `running`, depth within `min(maxDepth, MVP_MAX_DEPTH)`, fan-out within `maxFanout` counting existing children, each grant out of the remainder the earlier ones left. It returns the child rows and the parent's new budget, or throws `BudgetError`.
+- `handDownBudget`, `debitBudget`, `assertCanSpawn`. MVP max depth is 2 (`MVP_MAX_DEPTH`). A child gets no more `maxDepth` or `maxFanout` than its parent. Cost is compared and debited in whole micro-dollars (`toMicroUsd`), so float rounding never refuses an exact split.
+- `planChildSpawn(parent, existingChildren, requests)` is the B-15 spawn check that every store runs inside its own lock: parent `running`, depth within `min(maxDepth, MVP_MAX_DEPTH)`, fan-out within `maxFanout` counting existing children, each grant above zero on tokens and cost and out of the remainder the earlier ones left. It returns the child rows and the parent's new budget, or throws `BudgetError`.
 - `Store.spawnChildTasks`, `Store.appendNextEvent` (the store picks `max(seq) + 1`, or 0) and `Store.setTaskWaiting` (`running` to `waiting` with a `question` event) back the yard-mcp orchestration tools. A task's stored `budget` is what it still has to hand down.
 - `dedupeBySeq` keeps the first event for each `seq`.
 - `EVENT_TYPES` includes `subtask.message` for a worker's `message_parent` line on its parent, and `chat.message` for a task-bound chat line (who spoke, the target, and whether it was queued or steered). Harness replies stay `turn.delta` and the other `turn.*` types.
