@@ -1,8 +1,8 @@
 import { type ReactNode, useState } from "react";
 import { useFixtures, useMe, useOverview } from "../data/DashboardData";
 import { isOwnerOrAdmin, projectTone } from "../data/status";
-import { Link, navigate, useLocationState } from "../router/Router";
-import { type NavKey, navKeyFor } from "../router/routes";
+import { Link, navigate, stepBackFromPushedView, useLocationState } from "../router/Router";
+import { listPath, type NavKey, navKeyFor } from "../router/routes";
 import { Avatar, ExampleTag, ToneDot } from "../ui/primitives";
 import { Sheet } from "../ui/responsive";
 import { Icon } from "../workspace/icons";
@@ -48,7 +48,26 @@ export function PhoneTopBar({
   return (
     <header className={`ptop ${back ? "has-back" : ""} ${className}`}>
       {back ? (
-        <Link to={back.href} className="ibtn" aria-label={`Back to ${back.label}`}>
+        <Link
+          to={back.href}
+          className="ibtn"
+          aria-label={`Back to ${back.label}`}
+          onClick={(event) => {
+            // Back from a view this page pushed (an evidence item) steps the
+            // history back to the entry it came from, so the phone's own back
+            // gesture doesn't reopen it. Otherwise the link navigates as usual.
+            if (
+              event.button !== 0 ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey
+            )
+              return;
+            const targetPath = back.href.split(/[?#]/, 1)[0];
+            if (stepBackFromPushedView(targetPath ? { targetPath } : {})) event.preventDefault();
+          }}
+        >
           <Icon name="back" />
         </Link>
       ) : (
@@ -102,13 +121,11 @@ function MoreSheet({
   onClose,
   org,
   project,
-  latestTree,
 }: {
   open: boolean;
   onClose: () => void;
   org: string;
   project: string;
-  latestTree: string;
 }) {
   const { search, route } = useLocationState();
   const principal = principalFrom(search);
@@ -168,7 +185,7 @@ function MoreSheet({
         type="button"
         className="sheet-row"
         aria-current={key === "trees" ? "page" : undefined}
-        onClick={() => go(`${base}/trees/${latestTree}`)}
+        onClick={() => go(listPath(org, null, "trees"))}
       >
         <Icon name="tree" />
         <span className="flex-1">Task trees</span>
@@ -179,8 +196,8 @@ function MoreSheet({
       <button
         type="button"
         className="sheet-row"
-        aria-disabled="true"
-        title="Evidence browser: not designed yet"
+        aria-current={key === "evidence" ? "page" : undefined}
+        onClick={() => go(listPath(org, null, "evidence"))}
       >
         <Icon name="image" />
         Evidence
@@ -200,7 +217,7 @@ function MoreSheet({
           key={item.slug}
           type="button"
           className="sheet-row"
-          onClick={() => go(`/o/${org}/p/${item.slug}/trees/${item.latestTree ?? "LIN-142"}`)}
+          onClick={() => go(listPath(org, item.slug, "trees"))}
         >
           <ToneDot tone={projectTone(item)} label={`${item.name}: ${projectTone(item)}`} />
           {item.name}
@@ -272,14 +289,11 @@ export function BottomNav({ org, project }: { org: string; project: string }) {
   const stats = overview.data?.stats;
   const memoryItem = overview.data?.needsYou.find((item) => item.kind === "memory");
   const reviewCount = memoryItem && memoryItem.kind === "memory" ? memoryItem.count : 0;
-  const latestTree =
-    overview.data?.projects.find((item) => item.slug === project)?.latestTree ?? "LIN-142";
   const base = `/o/${org}/p/${project}`;
   const active = bottomKeyFor(route, hash);
   const items: BottomItem[] = [
     { key: "overview", label: "Overview", icon: "home", to: `/o/${org}` },
-    // Until B-52 adds the trees list, Trees opens the latest tree, as the rail does.
-    { key: "trees", label: "Trees", icon: "tree", to: `${base}/trees/${latestTree}` },
+    { key: "trees", label: "Trees", icon: "tree", to: listPath(org, null, "trees") },
     {
       key: "needs-you",
       label: "Needs you",
@@ -349,13 +363,7 @@ export function BottomNav({ org, project }: { org: string; project: string }) {
           );
         })}
       </nav>
-      <MoreSheet
-        open={more}
-        onClose={() => setMore(false)}
-        org={org}
-        project={project}
-        latestTree={latestTree}
-      />
+      <MoreSheet open={more} onClose={() => setMore(false)} org={org} project={project} />
     </>
   );
 }

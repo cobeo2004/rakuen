@@ -76,16 +76,119 @@ export function navigate(href: string, options: { replace?: boolean } = {}): voi
  * old value over. The hash is dropped, as before.
  */
 export function setQuery(key: string, value: string | null): void {
+  setQueries({ [key]: value });
+}
+
+/**
+ * `setQuery` for several keys in one history entry (a list's "Clear filters").
+ * It replaces the current entry unless `push` is set: opening a view that Back
+ * should close again (Evidence's item detail on a phone) pushes one.
+ */
+export function setQueries(
+  patch: Record<string, string | null>,
+  options: { push?: boolean } = {},
+): void {
   const router = getAppRouter();
   const { href, searchStr } = router.latestLocation;
   const current = router.options.parseSearch(searchStr);
+  const next = { ...current };
+  for (const [key, value] of Object.entries(patch)) {
+    (next as Record<string, unknown>)[key] = value ?? undefined;
+  }
   void router.navigate({
     // The path as it stands in the URL (still encoded), like an href.
     to: href.split(/[?#]/, 1)[0] ?? "/",
-    search: { ...current, [key]: value ?? undefined },
-    replace: true,
+    search: next,
+    replace: !options.push,
     resetScroll: false,
   } as Parameters<typeof router.navigate>[0]);
+}
+
+/** The current location as the router sees it (path and search string). */
+export function currentLocation(): { pathname: string; search: string } {
+  const { pathname, searchStr } = getAppRouter().latestLocation;
+  return { pathname, search: searchStr };
+}
+
+/** One step back in the browser's history, as the Back button would. */
+export function goBack(): void {
+  getAppRouter().history.back();
+}
+
+/**
+ * Whether two search strings name the same filters once `key` is dropped from
+ * both. Order doesn't matter. Evidence uses it to tell whether closing an item
+ * can step Back to the gallery it was opened from, or must replace the entry
+ * because the filters changed since.
+ */
+export function sameSearchExcept(a: string, b: string, key: string): boolean {
+  const norm = (search: string) => {
+    const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+    params.delete(key);
+    return [...params.entries()]
+      .map(([name, value]) => `${name}=${value}`)
+      .sort()
+      .join("&");
+  };
+  return norm(a) === norm(b);
+}
+
+/**
+ * Whether closing a view opened with `setQueries(..., { push: true })` can step
+ * Back to the entry it was opened from: only when this page pushed it (`from`
+ * is set) and nothing but `key` changed since. A page loaded straight onto the
+ * view (no `from`), or one whose filters changed meanwhile, clears `key` in
+ * place instead, so closing never leaves the page.
+ */
+export function closeStepsBack(
+  from: { pathname: string; search: string } | null,
+  now: { pathname: string; search: string },
+  key: string,
+): boolean {
+  return (
+    from !== null &&
+    from.pathname === now.pathname &&
+    sameSearchExcept(from.search, now.search, key)
+  );
+}
+
+/** Whether a search string already holds `key` (the router's own, not React's lagging copy). */
+export function searchHas(search: string, key: string): boolean {
+  return new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).has(key);
+}
+
+/**
+ * The view last opened with `setQueries(..., { push: true })`: its query key
+ * and the entry it was pushed from. One at a time; Evidence's item is the only
+ * one today. Kept here, not in the screen, so the phone top bar's Back can step
+ * back to the same entry the screen's own close does.
+ */
+let pushedView: { key: string; from: { pathname: string; search: string } } | null = null;
+
+export function rememberPushedView(key: string, from: { pathname: string; search: string }): void {
+  pushedView = { key, from };
+}
+
+export function forgetPushedView(key: string): void {
+  if (pushedView?.key === key) pushedView = null;
+}
+
+/**
+ * Close the pushed view by stepping Back, when `closeStepsBack` allows it and,
+ * if `targetPath` is given, Back would land on that path. Returns whether it
+ * stepped back; otherwise the caller clears the view or navigates itself. The
+ * view is forgotten either way, except when `key` names another view.
+ */
+export function stepBackFromPushedView(
+  options: { key?: string; targetPath?: string } = {},
+): boolean {
+  const view = pushedView;
+  if (!view || (options.key !== undefined && view.key !== options.key)) return false;
+  pushedView = null;
+  if (options.targetPath !== undefined && options.targetPath !== view.from.pathname) return false;
+  if (!closeStepsBack(view.from, currentLocation(), view.key)) return false;
+  goBack();
+  return true;
 }
 
 type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & { to: string };

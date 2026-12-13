@@ -12,6 +12,8 @@ import {
   DEFAULT_ORG,
   DEFAULT_PROJECT,
   DEFAULT_TASK,
+  type EvidenceKindFilter,
+  listPath,
   type MemoryFilter,
   type MemoryTab,
   type MemoryView,
@@ -19,6 +21,8 @@ import {
   type Route,
   type SignInStep,
   type TaskTab,
+  type TreeSort,
+  type TreeState,
 } from "./routes";
 
 export type ScreenName =
@@ -26,6 +30,8 @@ export type ScreenName =
   | "signin"
   | "overview"
   | "tree"
+  | "trees"
+  | "evidence"
   | "task"
   | "workspace"
   | "memory"
@@ -108,6 +114,32 @@ export function routeFor(
         project,
         treeKey: params.treeKey ?? "",
         view: search.view === "timeline" ? "timeline" : "tree",
+      };
+    case "trees":
+      return {
+        name: "trees",
+        org,
+        project: params.project ?? null,
+        status: (str(search.status) as TreeState | null) ?? "all",
+        needs: search.needs === "1",
+        projectFilter: params.project ? null : str(search.project),
+        by: search.by === "me" ? "me" : null,
+        q: str(search.q),
+        sort: (str(search.sort) as TreeSort | null) ?? "activity",
+      };
+    case "evidence":
+      return {
+        name: "evidence",
+        org,
+        project: params.project ?? null,
+        kind: (str(search.kind) as EvidenceKindFilter | null) ?? "all",
+        projectFilter: params.project ? null : str(search.project),
+        pr: str(search.pr),
+        task: str(search.task),
+        unmet: search.unmet === "1",
+        stale: search.stale === "1",
+        q: str(search.q),
+        item: str(search.item),
       };
     case "task":
       return {
@@ -254,8 +286,28 @@ export const reviewParent: ParentResolver = ({ route }) => {
   return route.empty ? `${queue}?empty=1` : queue;
 };
 
-/** The live tree goes back to the project overview until B-52 adds the trees list. */
+/**
+ * An evidence item opened as its own view (below 1024, `?item=`) goes back to
+ * the gallery with the same filters; the gallery falls back to the file-tree
+ * parent (the org or project overview).
+ */
+export const evidenceParent: ParentResolver = ({ route }) => {
+  if (route.name !== "evidence" || route.item === null) return null;
+  const params = new URLSearchParams();
+  if (route.kind !== "all") params.set("kind", route.kind);
+  if (route.projectFilter !== null) params.set("project", route.projectFilter);
+  if (route.pr !== null) params.set("pr", route.pr);
+  if (route.task !== null) params.set("task", route.task);
+  if (route.unmet) params.set("unmet", "1");
+  if (route.stale) params.set("stale", "1");
+  if (route.q !== null) params.set("q", route.q);
+  const query = params.toString();
+  const gallery = pathFor(route);
+  return query ? `${gallery}?${query}` : gallery;
+};
+
+/** The live tree goes back to its project's list of trees (B-52). */
 export const treeParent: ParentResolver = ({ route }) => {
   if (route.name !== "tree") return null;
-  return pathFor({ name: "overview", org: route.org, project: route.project });
+  return listPath(route.org, route.project, "trees");
 };

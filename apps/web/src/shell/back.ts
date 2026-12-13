@@ -17,6 +17,8 @@ const LABEL: Record<ScreenName, string> = {
   signin: "sign-in",
   overview: "Overview",
   tree: "task tree",
+  trees: "Task trees",
+  evidence: "Evidence",
   task: "task",
   workspace: "task",
   memory: "Memory",
@@ -30,16 +32,19 @@ export function labelFor(router: AnyRouter, href: string): string {
   const [, , leaf] = router.getMatchedRoutes(pathname);
   const screen = leaf?.options.staticData?.screen;
   if (screen === "review" && !new URLSearchParams(query).has("note")) return "review queue";
+  if (screen === "evidence" && new URLSearchParams(query).has("item")) return "evidence item";
   return screen ? LABEL[screen] : "previous page";
 }
 
 /**
  * Top-level pages, reached from the bottom nav, show the brand. Everything
- * below a list shows Back (handoff §3.1). The live tree keeps Back to its
- * parent because the Trees list (B-52) is its real top.
+ * below a list shows Back (handoff §3.1). The live tree goes Back to the Trees
+ * list (B-52), which the bottom nav opens. Evidence, opened from More, keeps
+ * Back.
  */
 export function showsBack(route: Route): boolean {
   if (route.name === "overview") return false;
+  if (route.name === "trees") return false;
   if (route.name === "memory") return false;
   return route.name !== "signin" && route.name !== "not-found" && route.name !== "legacy-pane";
 }

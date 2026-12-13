@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useFixtures, useMe, useOverview } from "../data/DashboardData";
 import { isOwnerOrAdmin, projectTone } from "../data/status";
 import { Link, navigate, useLocationState } from "../router/Router";
-import { DEFAULT_PROJECT, type NavKey, navKeyFor } from "../router/routes";
+import { DEFAULT_PROJECT, listPath, type NavKey, navKeyFor } from "../router/routes";
 import { Avatar, ExampleTag, Kbd, ToneDot } from "../ui/primitives";
 import { RAIL_QUERY, Sheet, useMediaQuery } from "../ui/responsive";
 import { Icon, type IconName } from "../workspace/icons";
@@ -159,8 +159,6 @@ export function useNavEntries(org: string, project: string): NavEntry[] {
   const stats = overview.data?.stats;
   const memoryItem = overview.data?.needsYou.find((item) => item.kind === "memory");
   const reviewCount = memoryItem && memoryItem.kind === "memory" ? memoryItem.count : 0;
-  const latest =
-    overview.data?.projects.find((item) => item.slug === project)?.latestTree ?? "LIN-142";
   const base = `/o/${org}/p/${project}`;
   return [
     { key: "overview", label: "Overview", icon: "home", to: `/o/${org}` },
@@ -168,7 +166,7 @@ export function useNavEntries(org: string, project: string): NavEntry[] {
       key: "trees",
       label: "Task trees",
       icon: "tree",
-      to: `${base}/trees/${latest}`,
+      to: listPath(org, null, "trees"),
       count: stats ? { value: stats.runningTrees, className: "" } : undefined,
     },
     {
@@ -183,8 +181,7 @@ export function useNavEntries(org: string, project: string): NavEntry[] {
       key: "evidence",
       label: "Evidence",
       icon: "image",
-      to: null,
-      disabledTitle: "Evidence browser: not designed yet",
+      to: listPath(org, null, "evidence"),
     },
     {
       key: "memory",
@@ -304,11 +301,7 @@ function SidebarContent({
       <p className="mt-4 px-2 text-micro uppercase text-fg-tertiary">Projects</p>
       <nav aria-label="Projects" className="flex flex-col gap-1">
         {(overview.data?.projects ?? []).map((item) => (
-          <Link
-            key={item.slug}
-            to={`/o/${org}/p/${item.slug}/trees/${item.latestTree ?? "LIN-142"}`}
-            className="nav-item"
-          >
+          <Link key={item.slug} to={listPath(org, item.slug, "trees")} className="nav-item">
             <ToneDot tone={projectTone(item)} label={`${item.name}: ${projectTone(item)}`} />
             {item.name}
           </Link>

@@ -1,7 +1,18 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { describeMatches, type ParentLookup, parentPath } from "../src/router/describe.ts";
-import { setQuery } from "../src/router/Router.tsx";
+import {
+  closeStepsBack,
+  currentLocation,
+  forgetPushedView,
+  goBack,
+  rememberPushedView,
+  sameSearchExcept,
+  searchHas,
+  setQueries,
+  setQuery,
+  stepBackFromPushedView,
+} from "../src/router/Router.tsx";
 import { createAppRouter } from "../src/router/router.ts";
 import {
   legacyPaneOf,
@@ -37,6 +48,34 @@ async function open(href: string) {
   const { matches, location } = router.state;
   return { router, route: describeMatches(matches, location.pathname), location };
 }
+
+const trees = (over: Partial<Extract<Route, { name: "trees" }>> = {}): Route => ({
+  name: "trees",
+  org: O,
+  project: null,
+  status: "all",
+  needs: false,
+  projectFilter: null,
+  by: null,
+  q: null,
+  sort: "activity",
+  ...over,
+});
+
+const evidence = (over: Partial<Extract<Route, { name: "evidence" }>> = {}): Route => ({
+  name: "evidence",
+  org: O,
+  project: null,
+  kind: "all",
+  projectFilter: null,
+  pr: null,
+  task: null,
+  unmet: false,
+  stale: false,
+  q: null,
+  item: null,
+  ...over,
+});
 
 async function routeAt(pathname: string, search = ""): Promise<Route> {
   return (await open(`${pathname}${search}`)).route;
@@ -127,6 +166,41 @@ describe("route table against TanStack Router", () => {
       "",
       { name: "settings", org: O, section: "recording-memory" },
     ],
+    ["/o/acme-labs/trees", "", trees()],
+    [
+      "/o/acme-labs/trees",
+      "?status=finished&needs=1&project=docs-site&by=me&q=otp&sort=usage",
+      trees({
+        status: "finished",
+        needs: true,
+        projectFilter: "docs-site",
+        by: "me",
+        q: "otp",
+        sort: "usage",
+      }),
+    ],
+    ["/o/acme-labs/trees", "?status=bogus&sort=bogus&by=you", trees()],
+    ["/o/acme-labs/trees", "?state=empty&status=finished", trees({ status: "finished" })],
+    ["/o/acme-labs/p/rakuen/trees", "?project=docs-site", trees({ project: P })],
+    ["/trees", "", trees()],
+    ["/o/acme-labs/evidence", "", evidence()],
+    [
+      "/o/acme-labs/evidence",
+      "?kind=test-log&project=rakuen&pr=49&task=task-web&unmet=1&stale=1&q=otp&item=log_12",
+      evidence({
+        kind: "test-log",
+        projectFilter: P,
+        pr: "49",
+        task: "task-web",
+        unmet: true,
+        stale: true,
+        q: "otp",
+        item: "log_12",
+      }),
+    ],
+    ["/o/acme-labs/evidence", "?kind=bogus&unmet=yes", evidence()],
+    ["/o/acme-labs/p/rakuen/evidence", "?project=docs-site", evidence({ project: P })],
+    ["/evidence", "", evidence()],
     ["/nope", "", { name: "not-found", path: "/nope" }],
     ["/tasks", "", { name: "not-found", path: "/tasks" }],
     ["/tasks/a/b", "", { name: "not-found", path: "/tasks/a/b" }],
@@ -138,10 +212,17 @@ describe("route table against TanStack Router", () => {
     expect(await routeAt(pathname, search)).toEqual(expected);
   });
 
+  it("keeps the example-data ?state= apart from the trees list's ?status=", async () => {
+    const { route, location } = await open("/o/acme-labs/trees?state=empty&status=finished");
+    expect(route).toEqual(trees({ status: "finished" }));
+    expect(parseGlobalQuery(location.searchStr).state).toBe("empty");
+  });
+
   it("keeps the routes that were never there not found", async () => {
     for (const path of [
       "/o/acme-labs/p",
-      "/o/acme-labs/p/rakuen/trees",
+      "/o/acme-labs/p/rakuen/evidence/x",
+      "/o/acme-labs/trees/LIN-142",
       "/o/acme-labs/p/rakuen/review",
       "/o/acme-labs/p/rakuen/trees/LIN-142/x",
       "/o/acme-labs/p/rakuen/memory/review/x",
@@ -231,6 +312,8 @@ describe("route table against TanStack Router", () => {
     expect(navKeyFor(await routeAt("/memory", "?view=graph"))).toBe("graph");
     expect(navKeyFor(await routeAt("/memory", "?view=split"))).toBe("memory");
     expect(navKeyFor(await routeAt("/review"))).toBe("memory");
+    expect(navKeyFor(await routeAt("/o/acme-labs/trees"))).toBe("trees");
+    expect(navKeyFor(await routeAt("/o/acme-labs/p/rakuen/evidence"))).toBe("evidence");
     expect(navKeyFor(await routeAt("/nope"))).toBeNull();
   });
 });
@@ -388,6 +471,97 @@ describe("sticky switches", () => {
     expect(router.state.location.href).toBe("/tasks/a%2Fb?tab=files");
   });
 
+  it("setQueries can push, so Back closes an evidence item (B-52, phone)", async () => {
+    const { router } = await open(`/o/${O}/evidence?kind=screenshot&role=member`);
+    const from = currentLocation();
+    setQueries({ item: "shot_32" }, { push: true });
+    await router.latestLoadPromise;
+    expect(router.state.location.searchStr).toBe("?kind=screenshot&role=member&item=shot_32");
+    // Moving to another item replaces that entry, it doesn't add one.
+    setQuery("item", "shot_31");
+    await router.latestLoadPromise;
+    expect(sameSearchExcept(from.search, currentLocation().search, "item")).toBe(true);
+    // The history steps back; the router itself follows once React mounts it.
+    goBack();
+    expect(router.history.location.search).toBe("?kind=screenshot&role=member");
+  });
+
+  it("close an evidence item: step back only to the gallery this page pushed from", () => {
+    const at = (search: string, pathname = `/o/${O}/evidence`) => ({ pathname, search });
+    const gallery = at("?kind=screenshot");
+    // Opened from the gallery, nothing else changed: Back.
+    expect(closeStepsBack(gallery, at("?kind=screenshot&item=shot_31"), "item")).toBe(true);
+    // Loaded straight onto ?item= (a shared link): clear in place, stay on Evidence.
+    expect(closeStepsBack(null, at("?item=shot_31"), "item")).toBe(false);
+    // A filter changed while the item was open: clear in place, keep the filter.
+    expect(closeStepsBack(gallery, at("?kind=test-log&item=log_8"), "item")).toBe(false);
+    // Another page (project-level evidence): clear in place.
+    expect(
+      closeStepsBack(
+        gallery,
+        at("?kind=screenshot&item=shot_31", `/o/${O}/p/${P}/evidence`),
+        "item",
+      ),
+    ).toBe(false);
+  });
+
+  it("a second click before React re-renders sees the item already in the URL", async () => {
+    const { router } = await open(`/o/${O}/evidence`);
+    const before = router.history.length;
+    // What openItem does on each click: two different thumbnails, fast. Without
+    // the check the second click pushes a second entry.
+    for (const id of ["shot_32", "shot_31"]) {
+      if (searchHas(currentLocation().search, "item")) setQuery("item", id);
+      else setQueries({ item: id }, { push: true });
+    }
+    await router.latestLoadPromise;
+    expect(router.history.length).toBe(before + 1);
+    expect(router.history.location.search).toBe("?item=shot_31");
+    expect(searchHas("?a=1&item=x", "item")).toBe(true);
+    expect(searchHas("a=1", "item")).toBe(false);
+  });
+
+  it("top-bar Back from a pushed evidence item steps history back, not forward", async () => {
+    const { router } = await open(`/o/${O}/evidence?kind=test-log`);
+    const gallery = `/o/${O}/evidence`;
+    rememberPushedView("item", currentLocation());
+    setQueries({ item: "log_8" }, { push: true });
+    await router.latestLoadPromise;
+    const pushed = router.history.length;
+    // The phone top bar passes the path its Back link goes to.
+    expect(stepBackFromPushedView({ targetPath: gallery })).toBe(true);
+    expect(router.history.location.search).toBe("?kind=test-log");
+    // History stepped back: no new entry that the back gesture would undo.
+    expect(router.history.length).toBe(pushed);
+    // Only once: the view is forgotten after it closes.
+    expect(stepBackFromPushedView({ targetPath: gallery })).toBe(false);
+  });
+
+  it("top-bar Back navigates as usual when it can't step back to the gallery", async () => {
+    const { router } = await open(`/o/${O}/evidence?item=log_8`);
+    // Loaded straight onto the item: nothing pushed.
+    expect(stepBackFromPushedView({ targetPath: `/o/${O}/evidence` })).toBe(false);
+    // A filter changed after the push.
+    rememberPushedView("item", { pathname: `/o/${O}/evidence`, search: "?kind=screenshot" });
+    expect(stepBackFromPushedView({ targetPath: `/o/${O}/evidence` })).toBe(false);
+    // Back would land on another path.
+    rememberPushedView("item", { pathname: `/o/${O}/evidence`, search: "" });
+    expect(stepBackFromPushedView({ targetPath: `/o/${O}` })).toBe(false);
+    // Another view's key, and a view the screen forgot (closed or left).
+    rememberPushedView("item", { pathname: `/o/${O}/evidence`, search: "" });
+    expect(stepBackFromPushedView({ key: "note" })).toBe(false);
+    forgetPushedView("item");
+    expect(stepBackFromPushedView()).toBe(false);
+    expect(router.history.location.search).toBe("?item=log_8");
+  });
+
+  it("compare search strings without one key", () => {
+    expect(sameSearchExcept("?a=1&b=2", "?b=2&a=1&item=x", "item")).toBe(true);
+    expect(sameSearchExcept("a=1", "?a=1", "item")).toBe(true);
+    expect(sameSearchExcept("?a=1&item=y", "?a=2&item=y", "item")).toBe(false);
+    expect(sameSearchExcept("", "?q=bar", "item")).toBe(false);
+  });
+
   it("read the dev principal, theme, picker and fixture state", () => {
     expect(
       parseGlobalQuery(
@@ -473,11 +647,20 @@ describe("parent for Back (B-51)", () => {
     expect(await parentOf("/tasks/task-web", loading)).toBe("/o/acme-labs/p/rakuen");
   });
 
-  it("sends the live tree to the project overview until the trees list exists", async () => {
+  it("sends the live tree to its project's list of trees (B-52)", async () => {
     expect(await parentOf("/o/acme-labs/p/rakuen/trees/LIN-142?view=timeline")).toBe(
+      "/o/acme-labs/p/rakuen/trees",
+    );
+    expect(await parentOf("/trees/LIN-142")).toBe("/o/acme-labs/p/rakuen/trees");
+  });
+
+  it("sends the lists to the overview they belong to", async () => {
+    expect(await parentOf("/o/acme-labs/p/rakuen/trees?status=active")).toBe(
       "/o/acme-labs/p/rakuen",
     );
-    expect(await parentOf("/trees/LIN-142")).toBe("/o/acme-labs/p/rakuen");
+    expect(await parentOf("/o/acme-labs/p/rakuen/evidence")).toBe("/o/acme-labs/p/rakuen");
+    expect(await parentOf("/o/acme-labs/trees")).toBe("/o/acme-labs");
+    expect(await parentOf("/o/acme-labs/evidence?kind=test-log")).toBe("/o/acme-labs");
   });
 
   it("uses the file-tree parent everywhere else", async () => {
@@ -505,6 +688,19 @@ describe("parent for Back (B-51)", () => {
     expect(await parentOf("/o/acme-labs/p/rakuen/memory/review?note=")).toBe(
       "/o/acme-labs/p/rakuen/memory",
     );
+  });
+
+  it("sends an evidence item opened as its own view back to the gallery, filters kept", async () => {
+    expect(await parentOf("/o/acme-labs/evidence?item=log_8")).toBe("/o/acme-labs/evidence");
+    expect(
+      await parentOf("/o/acme-labs/evidence?kind=test-log&stale=1&q=api&project=rakuen&item=log_8"),
+    ).toBe("/o/acme-labs/evidence?kind=test-log&project=rakuen&stale=1&q=api");
+    expect(await parentOf("/o/acme-labs/p/rakuen/evidence?pr=48&item=shot_32")).toBe(
+      "/o/acme-labs/p/rakuen/evidence?pr=48",
+    );
+    // The gallery itself goes to its overview.
+    expect(await parentOf("/o/acme-labs/evidence")).toBe("/o/acme-labs");
+    expect(await parentOf("/o/acme-labs/p/rakuen/evidence")).toBe("/o/acme-labs/p/rakuen");
   });
 
   it("walks the canonical path, so short and /orgs aliases get the same Back", async () => {
@@ -576,6 +772,8 @@ describe("phone top bar and bottom nav (B-51)", () => {
     expect(labelFor(router, "/o/acme-labs/p/rakuen/memory")).toBe("Memory");
     expect(labelFor(router, "/o/acme-labs/p/rakuen")).toBe("Overview");
     expect(labelFor(router, "/o/acme-labs")).toBe("Overview");
+    expect(labelFor(router, "/o/acme-labs/p/rakuen/trees")).toBe("Task trees");
+    expect(labelFor(router, "/o/acme-labs/evidence?kind=test-log")).toBe("Evidence");
   });
 
   it("shows Back below a list and the brand on top-level pages", async () => {
@@ -586,6 +784,10 @@ describe("phone top bar and bottom nav (B-51)", () => {
     expect(showsBack(await routeAt("/o/acme-labs/p/rakuen/trees/LIN-142"))).toBe(true);
     expect(showsBack(await routeAt("/o/acme-labs/p/rakuen/memory/review"))).toBe(true);
     expect(showsBack(await routeAt("/o/acme-labs/settings/recording-memory"))).toBe(true);
+    // B-52: the trees list is the bottom nav's Trees; Evidence opens from More.
+    expect(showsBack(await routeAt("/o/acme-labs/trees"))).toBe(false);
+    expect(showsBack(await routeAt("/o/acme-labs/p/rakuen/trees"))).toBe(false);
+    expect(showsBack(await routeAt("/o/acme-labs/evidence"))).toBe(true);
   });
 
   it("lights the bottom-nav item for the page, and Needs you for its anchor", async () => {

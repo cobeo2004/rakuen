@@ -4,6 +4,7 @@ import { DashboardDataProvider, useTaskDetail } from "./data/DashboardData";
 import { fakeDashboardData } from "./data/fake";
 import { useLocationState } from "./router/Router";
 import { parseGlobalQuery, type Route } from "./router/routes";
+import { EvidenceScreen } from "./screens/Evidence";
 import { MemoryScreen } from "./screens/Memory";
 import { NotFoundScreen } from "./screens/NotFound";
 import { OverviewScreen } from "./screens/Overview";
@@ -12,6 +13,7 @@ import { SettingsScreen } from "./screens/Settings";
 import { SignInScreen } from "./screens/SignIn";
 import { TaskDetailScreen } from "./screens/TaskDetail";
 import { TreeScreen } from "./screens/TaskTree";
+import { TreesScreen } from "./screens/Trees";
 import { Loading } from "./ui/primitives";
 import { Workspace } from "./workspace/Workspace";
 
@@ -52,6 +54,10 @@ function Screen({ route }: { route: Route }) {
           view={route.view}
         />
       );
+    case "trees":
+      return <TreesScreen route={route} />;
+    case "evidence":
+      return <EvidenceScreen route={route} />;
     case "task":
       return <TaskRoute route={route} />;
     case "workspace":

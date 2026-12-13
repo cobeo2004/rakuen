@@ -13,23 +13,29 @@ import { Route as IndexRouteImport } from "./routes/index";
 import { Route as ReviewRouteImport } from "./routes/review";
 import { Route as SignInRouteImport } from "./routes/sign-in";
 import { Route as SigninRouteImport } from "./routes/signin";
+import { Route as EvidenceIndexRouteImport } from "./routes/evidence/index";
 import { Route as MemoryIndexRouteImport } from "./routes/memory/index";
 import { Route as MemoryReviewRouteImport } from "./routes/memory/review";
 import { Route as OOrgRouteRouteImport } from "./routes/o/$org/route";
 import { Route as SettingsIndexRouteImport } from "./routes/settings/index";
 import { Route as SettingsRecordingMemoryRouteImport } from "./routes/settings/recording-memory";
+import { Route as TreesIndexRouteImport } from "./routes/trees/index";
 import { Route as TreesTreeKeyRouteImport } from "./routes/trees/$treeKey";
 import { Route as OOrgIndexRouteImport } from "./routes/o/$org/index";
 import { Route as OrgsOrgIndexRouteImport } from "./routes/orgs/$org/index";
 import { Route as TasksTaskIdIndexRouteImport } from "./routes/tasks/$taskId/index";
 import { Route as TasksTaskIdWorkspaceRouteImport } from "./routes/tasks/$taskId/workspace";
+import { Route as OOrgEvidenceIndexRouteImport } from "./routes/o/$org/evidence/index";
 import { Route as OOrgPProjectRouteRouteImport } from "./routes/o/$org/p/$project/route";
 import { Route as OOrgSettingsIndexRouteImport } from "./routes/o/$org/settings/index";
 import { Route as OOrgSettingsRecordingMemoryRouteImport } from "./routes/o/$org/settings/recording-memory";
+import { Route as OOrgTreesIndexRouteImport } from "./routes/o/$org/trees/index";
 import { Route as OOrgPProjectIndexRouteImport } from "./routes/o/$org/p/$project/index";
 import { Route as OrgsOrgProjectsProjectIndexRouteImport } from "./routes/orgs/$org/projects/$project/index";
+import { Route as OOrgPProjectEvidenceIndexRouteImport } from "./routes/o/$org/p/$project/evidence/index";
 import { Route as OOrgPProjectMemoryIndexRouteImport } from "./routes/o/$org/p/$project/memory/index";
 import { Route as OOrgPProjectMemoryReviewRouteImport } from "./routes/o/$org/p/$project/memory/review";
+import { Route as OOrgPProjectTreesIndexRouteImport } from "./routes/o/$org/p/$project/trees/index";
 import { Route as OOrgPProjectTreesTreeKeyRouteImport } from "./routes/o/$org/p/$project/trees/$treeKey";
 import { Route as OrgsOrgProjectsProjectMemoryIndexRouteImport } from "./routes/orgs/$org/projects/$project/memory/index";
 import { Route as OrgsOrgProjectsProjectMemoryReviewRouteImport } from "./routes/orgs/$org/projects/$project/memory/review";
@@ -59,6 +65,11 @@ const SigninRoute = SigninRouteImport.update({
   path: "/signin",
   getParentRoute: () => rootRouteImport,
 } as any);
+const EvidenceIndexRoute = EvidenceIndexRouteImport.update({
+  id: "/evidence/",
+  path: "/evidence/",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const MemoryIndexRoute = MemoryIndexRouteImport.update({
   id: "/memory/",
   path: "/memory/",
@@ -82,6 +93,11 @@ const SettingsIndexRoute = SettingsIndexRouteImport.update({
 const SettingsRecordingMemoryRoute = SettingsRecordingMemoryRouteImport.update({
   id: "/settings/recording-memory",
   path: "/settings/recording-memory",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const TreesIndexRoute = TreesIndexRouteImport.update({
+  id: "/trees/",
+  path: "/trees/",
   getParentRoute: () => rootRouteImport,
 } as any);
 const TreesTreeKeyRoute = TreesTreeKeyRouteImport.update({
@@ -109,6 +125,11 @@ const TasksTaskIdWorkspaceRoute = TasksTaskIdWorkspaceRouteImport.update({
   path: "/tasks/$taskId/workspace",
   getParentRoute: () => rootRouteImport,
 } as any);
+const OOrgEvidenceIndexRoute = OOrgEvidenceIndexRouteImport.update({
+  id: "/evidence/",
+  path: "/evidence/",
+  getParentRoute: () => OOrgRouteRoute,
+} as any);
 const OOrgPProjectRouteRoute = OOrgPProjectRouteRouteImport.update({
   id: "/p/$project",
   path: "/p/$project",
@@ -125,6 +146,11 @@ const OOrgSettingsRecordingMemoryRoute =
     path: "/settings/recording-memory",
     getParentRoute: () => OOrgRouteRoute,
   } as any);
+const OOrgTreesIndexRoute = OOrgTreesIndexRouteImport.update({
+  id: "/trees/",
+  path: "/trees/",
+  getParentRoute: () => OOrgRouteRoute,
+} as any);
 const OOrgPProjectIndexRoute = OOrgPProjectIndexRouteImport.update({
   id: "/",
   path: "/",
@@ -135,6 +161,12 @@ const OrgsOrgProjectsProjectIndexRoute =
     id: "/orgs/$org/projects/$project/",
     path: "/orgs/$org/projects/$project/",
     getParentRoute: () => rootRouteImport,
+  } as any);
+const OOrgPProjectEvidenceIndexRoute =
+  OOrgPProjectEvidenceIndexRouteImport.update({
+    id: "/evidence/",
+    path: "/evidence/",
+    getParentRoute: () => OOrgPProjectRouteRoute,
   } as any);
 const OOrgPProjectMemoryIndexRoute = OOrgPProjectMemoryIndexRouteImport.update({
   id: "/memory/",
@@ -147,6 +179,11 @@ const OOrgPProjectMemoryReviewRoute =
     path: "/memory/review",
     getParentRoute: () => OOrgPProjectRouteRoute,
   } as any);
+const OOrgPProjectTreesIndexRoute = OOrgPProjectTreesIndexRouteImport.update({
+  id: "/trees/",
+  path: "/trees/",
+  getParentRoute: () => OOrgPProjectRouteRoute,
+} as any);
 const OOrgPProjectTreesTreeKeyRoute =
   OOrgPProjectTreesTreeKeyRouteImport.update({
     id: "/trees/$treeKey",
@@ -205,22 +242,28 @@ export interface FileRoutesByFullPath {
   "/memory/review": typeof MemoryReviewRoute;
   "/settings/recording-memory": typeof SettingsRecordingMemoryRoute;
   "/trees/$treeKey": typeof TreesTreeKeyRoute;
+  "/evidence/": typeof EvidenceIndexRoute;
   "/memory/": typeof MemoryIndexRoute;
   "/settings/": typeof SettingsIndexRoute;
+  "/trees/": typeof TreesIndexRoute;
   "/tasks/$taskId/workspace": typeof TasksTaskIdWorkspaceRoute;
   "/o/$org/": typeof OOrgIndexRoute;
   "/orgs/$org/": typeof OrgsOrgIndexRoute;
   "/tasks/$taskId/": typeof TasksTaskIdIndexRoute;
   "/o/$org/p/$project": typeof OOrgPProjectRouteRouteWithChildren;
   "/o/$org/settings/recording-memory": typeof OOrgSettingsRecordingMemoryRoute;
+  "/o/$org/evidence/": typeof OOrgEvidenceIndexRoute;
   "/o/$org/settings/": typeof OOrgSettingsIndexRoute;
+  "/o/$org/trees/": typeof OOrgTreesIndexRoute;
   "/o/$org/p/$project/": typeof OOrgPProjectIndexRoute;
   "/orgs/$org/projects/$project/": typeof OrgsOrgProjectsProjectIndexRoute;
   "/o/$org/p/$project/memory/review": typeof OOrgPProjectMemoryReviewRoute;
   "/o/$org/p/$project/trees/$treeKey": typeof OOrgPProjectTreesTreeKeyRoute;
   "/orgs/$org/projects/$project/memory/review": typeof OrgsOrgProjectsProjectMemoryReviewRoute;
   "/orgs/$org/projects/$project/trees/$treeKey": typeof OrgsOrgProjectsProjectTreesTreeKeyRoute;
+  "/o/$org/p/$project/evidence/": typeof OOrgPProjectEvidenceIndexRoute;
   "/o/$org/p/$project/memory/": typeof OOrgPProjectMemoryIndexRoute;
+  "/o/$org/p/$project/trees/": typeof OOrgPProjectTreesIndexRoute;
   "/orgs/$org/projects/$project/memory/": typeof OrgsOrgProjectsProjectMemoryIndexRoute;
   "/o/$org/p/$project/tasks/$taskId/workspace": typeof OOrgPProjectTasksTaskIdWorkspaceRoute;
   "/orgs/$org/projects/$project/tasks/$taskId/workspace": typeof OrgsOrgProjectsProjectTasksTaskIdWorkspaceRoute;
@@ -235,21 +278,27 @@ export interface FileRoutesByTo {
   "/memory/review": typeof MemoryReviewRoute;
   "/settings/recording-memory": typeof SettingsRecordingMemoryRoute;
   "/trees/$treeKey": typeof TreesTreeKeyRoute;
+  "/evidence": typeof EvidenceIndexRoute;
   "/memory": typeof MemoryIndexRoute;
   "/settings": typeof SettingsIndexRoute;
+  "/trees": typeof TreesIndexRoute;
   "/tasks/$taskId/workspace": typeof TasksTaskIdWorkspaceRoute;
   "/o/$org": typeof OOrgIndexRoute;
   "/orgs/$org": typeof OrgsOrgIndexRoute;
   "/tasks/$taskId": typeof TasksTaskIdIndexRoute;
   "/o/$org/settings/recording-memory": typeof OOrgSettingsRecordingMemoryRoute;
+  "/o/$org/evidence": typeof OOrgEvidenceIndexRoute;
   "/o/$org/settings": typeof OOrgSettingsIndexRoute;
+  "/o/$org/trees": typeof OOrgTreesIndexRoute;
   "/o/$org/p/$project": typeof OOrgPProjectIndexRoute;
   "/orgs/$org/projects/$project": typeof OrgsOrgProjectsProjectIndexRoute;
   "/o/$org/p/$project/memory/review": typeof OOrgPProjectMemoryReviewRoute;
   "/o/$org/p/$project/trees/$treeKey": typeof OOrgPProjectTreesTreeKeyRoute;
   "/orgs/$org/projects/$project/memory/review": typeof OrgsOrgProjectsProjectMemoryReviewRoute;
   "/orgs/$org/projects/$project/trees/$treeKey": typeof OrgsOrgProjectsProjectTreesTreeKeyRoute;
+  "/o/$org/p/$project/evidence": typeof OOrgPProjectEvidenceIndexRoute;
   "/o/$org/p/$project/memory": typeof OOrgPProjectMemoryIndexRoute;
+  "/o/$org/p/$project/trees": typeof OOrgPProjectTreesIndexRoute;
   "/orgs/$org/projects/$project/memory": typeof OrgsOrgProjectsProjectMemoryIndexRoute;
   "/o/$org/p/$project/tasks/$taskId/workspace": typeof OOrgPProjectTasksTaskIdWorkspaceRoute;
   "/orgs/$org/projects/$project/tasks/$taskId/workspace": typeof OrgsOrgProjectsProjectTasksTaskIdWorkspaceRoute;
@@ -266,22 +315,28 @@ export interface FileRoutesById {
   "/memory/review": typeof MemoryReviewRoute;
   "/settings/recording-memory": typeof SettingsRecordingMemoryRoute;
   "/trees/$treeKey": typeof TreesTreeKeyRoute;
+  "/evidence/": typeof EvidenceIndexRoute;
   "/memory/": typeof MemoryIndexRoute;
   "/settings/": typeof SettingsIndexRoute;
+  "/trees/": typeof TreesIndexRoute;
   "/tasks/$taskId/workspace": typeof TasksTaskIdWorkspaceRoute;
   "/o/$org/": typeof OOrgIndexRoute;
   "/orgs/$org/": typeof OrgsOrgIndexRoute;
   "/tasks/$taskId/": typeof TasksTaskIdIndexRoute;
   "/o/$org/p/$project": typeof OOrgPProjectRouteRouteWithChildren;
   "/o/$org/settings/recording-memory": typeof OOrgSettingsRecordingMemoryRoute;
+  "/o/$org/evidence/": typeof OOrgEvidenceIndexRoute;
   "/o/$org/settings/": typeof OOrgSettingsIndexRoute;
+  "/o/$org/trees/": typeof OOrgTreesIndexRoute;
   "/o/$org/p/$project/": typeof OOrgPProjectIndexRoute;
   "/orgs/$org/projects/$project/": typeof OrgsOrgProjectsProjectIndexRoute;
   "/o/$org/p/$project/memory/review": typeof OOrgPProjectMemoryReviewRoute;
   "/o/$org/p/$project/trees/$treeKey": typeof OOrgPProjectTreesTreeKeyRoute;
   "/orgs/$org/projects/$project/memory/review": typeof OrgsOrgProjectsProjectMemoryReviewRoute;
   "/orgs/$org/projects/$project/trees/$treeKey": typeof OrgsOrgProjectsProjectTreesTreeKeyRoute;
+  "/o/$org/p/$project/evidence/": typeof OOrgPProjectEvidenceIndexRoute;
   "/o/$org/p/$project/memory/": typeof OOrgPProjectMemoryIndexRoute;
+  "/o/$org/p/$project/trees/": typeof OOrgPProjectTreesIndexRoute;
   "/orgs/$org/projects/$project/memory/": typeof OrgsOrgProjectsProjectMemoryIndexRoute;
   "/o/$org/p/$project/tasks/$taskId/workspace": typeof OOrgPProjectTasksTaskIdWorkspaceRoute;
   "/orgs/$org/projects/$project/tasks/$taskId/workspace": typeof OrgsOrgProjectsProjectTasksTaskIdWorkspaceRoute;
@@ -299,22 +354,28 @@ export interface FileRouteTypes {
     | "/memory/review"
     | "/settings/recording-memory"
     | "/trees/$treeKey"
+    | "/evidence/"
     | "/memory/"
     | "/settings/"
+    | "/trees/"
     | "/tasks/$taskId/workspace"
     | "/o/$org/"
     | "/orgs/$org/"
     | "/tasks/$taskId/"
     | "/o/$org/p/$project"
     | "/o/$org/settings/recording-memory"
+    | "/o/$org/evidence/"
     | "/o/$org/settings/"
+    | "/o/$org/trees/"
     | "/o/$org/p/$project/"
     | "/orgs/$org/projects/$project/"
     | "/o/$org/p/$project/memory/review"
     | "/o/$org/p/$project/trees/$treeKey"
     | "/orgs/$org/projects/$project/memory/review"
     | "/orgs/$org/projects/$project/trees/$treeKey"
+    | "/o/$org/p/$project/evidence/"
     | "/o/$org/p/$project/memory/"
+    | "/o/$org/p/$project/trees/"
     | "/orgs/$org/projects/$project/memory/"
     | "/o/$org/p/$project/tasks/$taskId/workspace"
     | "/orgs/$org/projects/$project/tasks/$taskId/workspace"
@@ -329,21 +390,27 @@ export interface FileRouteTypes {
     | "/memory/review"
     | "/settings/recording-memory"
     | "/trees/$treeKey"
+    | "/evidence"
     | "/memory"
     | "/settings"
+    | "/trees"
     | "/tasks/$taskId/workspace"
     | "/o/$org"
     | "/orgs/$org"
     | "/tasks/$taskId"
     | "/o/$org/settings/recording-memory"
+    | "/o/$org/evidence"
     | "/o/$org/settings"
+    | "/o/$org/trees"
     | "/o/$org/p/$project"
     | "/orgs/$org/projects/$project"
     | "/o/$org/p/$project/memory/review"
     | "/o/$org/p/$project/trees/$treeKey"
     | "/orgs/$org/projects/$project/memory/review"
     | "/orgs/$org/projects/$project/trees/$treeKey"
+    | "/o/$org/p/$project/evidence"
     | "/o/$org/p/$project/memory"
+    | "/o/$org/p/$project/trees"
     | "/orgs/$org/projects/$project/memory"
     | "/o/$org/p/$project/tasks/$taskId/workspace"
     | "/orgs/$org/projects/$project/tasks/$taskId/workspace"
@@ -359,22 +426,28 @@ export interface FileRouteTypes {
     | "/memory/review"
     | "/settings/recording-memory"
     | "/trees/$treeKey"
+    | "/evidence/"
     | "/memory/"
     | "/settings/"
+    | "/trees/"
     | "/tasks/$taskId/workspace"
     | "/o/$org/"
     | "/orgs/$org/"
     | "/tasks/$taskId/"
     | "/o/$org/p/$project"
     | "/o/$org/settings/recording-memory"
+    | "/o/$org/evidence/"
     | "/o/$org/settings/"
+    | "/o/$org/trees/"
     | "/o/$org/p/$project/"
     | "/orgs/$org/projects/$project/"
     | "/o/$org/p/$project/memory/review"
     | "/o/$org/p/$project/trees/$treeKey"
     | "/orgs/$org/projects/$project/memory/review"
     | "/orgs/$org/projects/$project/trees/$treeKey"
+    | "/o/$org/p/$project/evidence/"
     | "/o/$org/p/$project/memory/"
+    | "/o/$org/p/$project/trees/"
     | "/orgs/$org/projects/$project/memory/"
     | "/o/$org/p/$project/tasks/$taskId/workspace"
     | "/orgs/$org/projects/$project/tasks/$taskId/workspace"
@@ -391,8 +464,10 @@ export interface RootRouteChildren {
   MemoryReviewRoute: typeof MemoryReviewRoute;
   SettingsRecordingMemoryRoute: typeof SettingsRecordingMemoryRoute;
   TreesTreeKeyRoute: typeof TreesTreeKeyRoute;
+  EvidenceIndexRoute: typeof EvidenceIndexRoute;
   MemoryIndexRoute: typeof MemoryIndexRoute;
   SettingsIndexRoute: typeof SettingsIndexRoute;
+  TreesIndexRoute: typeof TreesIndexRoute;
   TasksTaskIdWorkspaceRoute: typeof TasksTaskIdWorkspaceRoute;
   OrgsOrgIndexRoute: typeof OrgsOrgIndexRoute;
   TasksTaskIdIndexRoute: typeof TasksTaskIdIndexRoute;
@@ -434,6 +509,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SigninRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/evidence/": {
+      id: "/evidence/";
+      path: "/evidence";
+      fullPath: "/evidence/";
+      preLoaderRoute: typeof EvidenceIndexRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/memory/": {
       id: "/memory/";
       path: "/memory";
@@ -467,6 +549,13 @@ declare module "@tanstack/react-router" {
       path: "/settings/recording-memory";
       fullPath: "/settings/recording-memory";
       preLoaderRoute: typeof SettingsRecordingMemoryRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/trees/": {
+      id: "/trees/";
+      path: "/trees";
+      fullPath: "/trees/";
+      preLoaderRoute: typeof TreesIndexRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/trees/$treeKey": {
@@ -504,6 +593,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof TasksTaskIdWorkspaceRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/o/$org/evidence/": {
+      id: "/o/$org/evidence/";
+      path: "/evidence";
+      fullPath: "/o/$org/evidence/";
+      preLoaderRoute: typeof OOrgEvidenceIndexRouteImport;
+      parentRoute: typeof OOrgRouteRoute;
+    };
     "/o/$org/p/$project": {
       id: "/o/$org/p/$project";
       path: "/p/$project";
@@ -525,6 +621,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof OOrgSettingsRecordingMemoryRouteImport;
       parentRoute: typeof OOrgRouteRoute;
     };
+    "/o/$org/trees/": {
+      id: "/o/$org/trees/";
+      path: "/trees";
+      fullPath: "/o/$org/trees/";
+      preLoaderRoute: typeof OOrgTreesIndexRouteImport;
+      parentRoute: typeof OOrgRouteRoute;
+    };
     "/o/$org/p/$project/": {
       id: "/o/$org/p/$project/";
       path: "/";
@@ -539,6 +642,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof OrgsOrgProjectsProjectIndexRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/o/$org/p/$project/evidence/": {
+      id: "/o/$org/p/$project/evidence/";
+      path: "/evidence";
+      fullPath: "/o/$org/p/$project/evidence/";
+      preLoaderRoute: typeof OOrgPProjectEvidenceIndexRouteImport;
+      parentRoute: typeof OOrgPProjectRouteRoute;
+    };
     "/o/$org/p/$project/memory/": {
       id: "/o/$org/p/$project/memory/";
       path: "/memory";
@@ -551,6 +661,13 @@ declare module "@tanstack/react-router" {
       path: "/memory/review";
       fullPath: "/o/$org/p/$project/memory/review";
       preLoaderRoute: typeof OOrgPProjectMemoryReviewRouteImport;
+      parentRoute: typeof OOrgPProjectRouteRoute;
+    };
+    "/o/$org/p/$project/trees/": {
+      id: "/o/$org/p/$project/trees/";
+      path: "/trees";
+      fullPath: "/o/$org/p/$project/trees/";
+      preLoaderRoute: typeof OOrgPProjectTreesIndexRouteImport;
       parentRoute: typeof OOrgPProjectRouteRoute;
     };
     "/o/$org/p/$project/trees/$treeKey": {
@@ -616,7 +733,9 @@ interface OOrgPProjectRouteRouteChildren {
   OOrgPProjectIndexRoute: typeof OOrgPProjectIndexRoute;
   OOrgPProjectMemoryReviewRoute: typeof OOrgPProjectMemoryReviewRoute;
   OOrgPProjectTreesTreeKeyRoute: typeof OOrgPProjectTreesTreeKeyRoute;
+  OOrgPProjectEvidenceIndexRoute: typeof OOrgPProjectEvidenceIndexRoute;
   OOrgPProjectMemoryIndexRoute: typeof OOrgPProjectMemoryIndexRoute;
+  OOrgPProjectTreesIndexRoute: typeof OOrgPProjectTreesIndexRoute;
   OOrgPProjectTasksTaskIdWorkspaceRoute: typeof OOrgPProjectTasksTaskIdWorkspaceRoute;
   OOrgPProjectTasksTaskIdIndexRoute: typeof OOrgPProjectTasksTaskIdIndexRoute;
 }
@@ -625,7 +744,9 @@ const OOrgPProjectRouteRouteChildren: OOrgPProjectRouteRouteChildren = {
   OOrgPProjectIndexRoute: OOrgPProjectIndexRoute,
   OOrgPProjectMemoryReviewRoute: OOrgPProjectMemoryReviewRoute,
   OOrgPProjectTreesTreeKeyRoute: OOrgPProjectTreesTreeKeyRoute,
+  OOrgPProjectEvidenceIndexRoute: OOrgPProjectEvidenceIndexRoute,
   OOrgPProjectMemoryIndexRoute: OOrgPProjectMemoryIndexRoute,
+  OOrgPProjectTreesIndexRoute: OOrgPProjectTreesIndexRoute,
   OOrgPProjectTasksTaskIdWorkspaceRoute: OOrgPProjectTasksTaskIdWorkspaceRoute,
   OOrgPProjectTasksTaskIdIndexRoute: OOrgPProjectTasksTaskIdIndexRoute,
 };
@@ -637,14 +758,18 @@ interface OOrgRouteRouteChildren {
   OOrgIndexRoute: typeof OOrgIndexRoute;
   OOrgPProjectRouteRoute: typeof OOrgPProjectRouteRouteWithChildren;
   OOrgSettingsRecordingMemoryRoute: typeof OOrgSettingsRecordingMemoryRoute;
+  OOrgEvidenceIndexRoute: typeof OOrgEvidenceIndexRoute;
   OOrgSettingsIndexRoute: typeof OOrgSettingsIndexRoute;
+  OOrgTreesIndexRoute: typeof OOrgTreesIndexRoute;
 }
 
 const OOrgRouteRouteChildren: OOrgRouteRouteChildren = {
   OOrgIndexRoute: OOrgIndexRoute,
   OOrgPProjectRouteRoute: OOrgPProjectRouteRouteWithChildren,
   OOrgSettingsRecordingMemoryRoute: OOrgSettingsRecordingMemoryRoute,
+  OOrgEvidenceIndexRoute: OOrgEvidenceIndexRoute,
   OOrgSettingsIndexRoute: OOrgSettingsIndexRoute,
+  OOrgTreesIndexRoute: OOrgTreesIndexRoute,
 };
 
 const OOrgRouteRouteWithChildren = OOrgRouteRoute._addFileChildren(
@@ -660,8 +785,10 @@ const rootRouteChildren: RootRouteChildren = {
   MemoryReviewRoute: MemoryReviewRoute,
   SettingsRecordingMemoryRoute: SettingsRecordingMemoryRoute,
   TreesTreeKeyRoute: TreesTreeKeyRoute,
+  EvidenceIndexRoute: EvidenceIndexRoute,
   MemoryIndexRoute: MemoryIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
+  TreesIndexRoute: TreesIndexRoute,
   TasksTaskIdWorkspaceRoute: TasksTaskIdWorkspaceRoute,
   OrgsOrgIndexRoute: OrgsOrgIndexRoute,
   TasksTaskIdIndexRoute: TasksTaskIdIndexRoute,
