@@ -2,17 +2,22 @@ import {
   type Bus,
   type BusFilter,
   type BusSubscription,
+  type ChildTaskRequest,
   type Evidence,
   type FinishedTaskStatus,
   type NewTask,
+  type NewTaskEvent,
   type Note,
   NotImplementedError,
   type Org,
   type OrgId,
   type Project,
   type ProjectId,
+  planChildSpawn,
   type ReclaimedTasks,
+  type SpawnedChildren,
   type Store,
+  subtaskSpawnedPayload,
   type Task,
   type TaskClaim,
   type TaskEvent,
@@ -102,6 +107,63 @@ export class MemoryStore implements Store {
 
   async listChildTasks(parentId: TaskId): Promise<Task[]> {
     return [...this.tasks.values()].filter((task) => task.parentId === parentId);
+  }
+
+  /** No awaits between the read and the writes, so this is atomic in-process. */
+  async spawnChildTasks(
+    parentId: TaskId,
+    requests: readonly ChildTaskRequest[],
+  ): Promise<SpawnedChildren> {
+    const parent = this.tasks.get(parentId);
+    if (!parent) throw new Error(`unknown task ${parentId}`);
+    const existing = [...this.tasks.values()].filter((task) => task.parentId === parentId).length;
+    const plan = planChildSpawn(parent, existing, requests);
+    for (const child of plan.children) {
+      if (this.tasks.has(child.id)) throw new Error(`task ${child.id} already exists`);
+    }
+    const updated: Task = { ...parent, budget: plan.parentBudget };
+    this.tasks.set(parentId, updated);
+    const children: Task[] = [];
+    const events: TaskEvent[] = [];
+    const ts = new Date().toISOString();
+    for (const child of plan.children) {
+      const task: Task = { ...child, status: "queued" };
+      this.tasks.set(task.id, task);
+      children.push(task);
+      events.push(
+        this.#appendNext({
+          id: `subtask.spawned:${child.id}`,
+          type: "subtask.spawned",
+          ts,
+          taskId: parent.id,
+          rootId: parent.rootId,
+          projectId: parent.projectId,
+          payload: subtaskSpawnedPayload(child),
+        }),
+      );
+    }
+    return { parent: updated, children, events };
+  }
+
+  async appendNextEvent(event: NewTaskEvent): Promise<TaskEvent> {
+    return this.#appendNext(event);
+  }
+
+  async setTaskWaiting(id: TaskId, question: NewTaskEvent): Promise<TaskEvent | null> {
+    const task = this.tasks.get(id);
+    if (task?.status !== "running") return null;
+    this.tasks.set(id, { ...task, status: "waiting" });
+    this.leases.delete(id);
+    return this.#appendNext({ ...question, taskId: id });
+  }
+
+  #appendNext(event: NewTaskEvent): TaskEvent {
+    const list = this.events.get(event.taskId) ?? [];
+    const seq = list.reduce((max, row) => Math.max(max, row.seq), -1) + 1;
+    const stored: TaskEvent = { ...event, seq, payload: { ...event.payload } };
+    list.push(stored);
+    this.events.set(event.taskId, list);
+    return { ...stored, payload: { ...stored.payload } };
   }
 
   async appendEvent(event: TaskEvent): Promise<TaskEvent> {

@@ -71,6 +71,14 @@ export {
   type TimelineGap,
 } from "./recording.js";
 export { redactSecrets } from "./redact.js";
+export {
+  type ChildSpawnPlan,
+  type ChildTaskRequest,
+  type NewTaskEvent,
+  planChildSpawn,
+  type SpawnedChildren,
+  subtaskSpawnedPayload,
+} from "./spawn.js";
 export { type TerminalMode, terminalMode } from "./steer.js";
 export {
   DEFAULT_TASK_LEASE_MS,

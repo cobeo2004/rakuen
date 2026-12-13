@@ -1,23 +1,28 @@
 import { randomUUID } from "node:crypto";
 import {
+  type ChildTaskRequest,
   DEFAULT_TASK_LEASE_MS,
   type Evidence,
   type FinishedTaskStatus,
   type NewTask,
+  type NewTaskEvent,
   type Note,
   type Org,
   type OrgId,
   type Project,
   type ProjectId,
+  planChildSpawn,
   type ReclaimedTasks,
+  type SpawnedChildren,
   type Store,
+  subtaskSpawnedPayload,
   type Task,
   type TaskClaim,
   type TaskEvent,
   type TaskId,
   type TaskStatus,
 } from "@rakuen/core";
-import { Kysely, PostgresDialect, sql } from "kysely";
+import { type InsertObject, Kysely, PostgresDialect, sql, type Transaction } from "kysely";
 import pg from "pg";
 import { isEventSeqConflict, mapAppendEventError } from "./errors.js";
 import {
@@ -58,6 +63,31 @@ export type { Database } from "./schema.js";
 
 /** Tries for one sweep when its failure event loses a seq race (B-50). */
 export const RECLAIM_SEQ_RETRIES = 5;
+
+/**
+ * Tries for a write that takes the task's next seq (B-15, B-16) when another
+ * writer takes the same seq first.
+ */
+export const NEXT_SEQ_RETRIES = 5;
+
+/** Run `attempt` again when it loses a seq race, up to `NEXT_SEQ_RETRIES` tries. */
+async function retryOnSeqConflict<T>(attempt: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await attempt();
+    } catch (err) {
+      if (!isEventSeqConflict(err) || tries >= NEXT_SEQ_RETRIES) throw err;
+    }
+  }
+}
+
+/** An event row whose seq is the task's `max(seq) + 1`, worked out in the insert itself. */
+function nextEventRow(event: NewTaskEvent): InsertObject<Database, "event"> {
+  return {
+    ...eventToRow({ ...event, seq: 0 }),
+    seq: sql<string>`(SELECT COALESCE(max(e.seq), -1) + 1 FROM event AS e WHERE e.task_id = ${event.taskId})`,
+  };
+}
 
 const TASK_COLUMNS = [
   "id",
@@ -397,6 +427,122 @@ export class PgStore implements Store {
       .orderBy("id")
       .execute();
     return rows.map(taskFromRow);
+  }
+
+  /**
+   * B-15: one transaction that locks the parent row (`FOR UPDATE`), so two
+   * spawns under the same parent run one after the other and the second sees
+   * the first one's children and debit. `appendNextEvent` takes the same row
+   * lock, so a child's `message_parent` waits its turn instead of racing.
+   */
+  async spawnChildTasks(
+    parentId: TaskId,
+    requests: readonly ChildTaskRequest[],
+  ): Promise<SpawnedChildren> {
+    return retryOnSeqConflict(() =>
+      this.db.transaction().execute(async (trx) => {
+        const row = await trx
+          .selectFrom("task")
+          .select(TASK_COLUMNS)
+          .where("id", "=", parentId)
+          .forUpdate()
+          .executeTakeFirst();
+        if (!row) throw new Error(`task ${parentId} not found`);
+        const parent = taskFromRow(row);
+        const { count } = await trx
+          .selectFrom("task")
+          .select((eb) => eb.fn.countAll<string>().as("count"))
+          .where("parent_id", "=", parentId)
+          .executeTakeFirstOrThrow();
+        const plan = planChildSpawn(parent, Number(count), requests);
+        const updated = await trx
+          .updateTable("task")
+          .set({ budget: JSON.stringify(plan.parentBudget), updated_at: sql<Date>`now()` })
+          .where("id", "=", parentId)
+          .returning(TASK_COLUMNS)
+          .executeTakeFirstOrThrow();
+        const children = await trx
+          .insertInto("task")
+          .values(plan.children.map(taskToRow))
+          .returning(TASK_COLUMNS)
+          .execute();
+        const ts = new Date().toISOString();
+        const events: TaskEvent[] = [];
+        for (const child of plan.children) {
+          events.push(
+            await this.#insertNextEvent(trx, {
+              id: `subtask.spawned:${child.id}`,
+              type: "subtask.spawned",
+              ts,
+              taskId: parent.id,
+              rootId: parent.rootId,
+              projectId: parent.projectId,
+              payload: subtaskSpawnedPayload(child),
+            }),
+          );
+        }
+        const byId = new Map(children.map((child) => [child.id, taskFromRow(child)]));
+        return {
+          parent: taskFromRow(updated),
+          children: plan.children.map((child) => byId.get(child.id) as Task),
+          events,
+        };
+      }),
+    );
+  }
+
+  /**
+   * Locks the task row first (`FOR NO KEY UPDATE`), so every next-seq write
+   * on one task (this, a spawn on it, `setTaskWaiting`) runs one after the
+   * other instead of racing on `max(seq) + 1`. The retry is a backstop for a
+   * writer that picks its own seq with `appendEvent`.
+   */
+  async appendNextEvent(event: NewTaskEvent): Promise<TaskEvent> {
+    return retryOnSeqConflict(() =>
+      this.db.transaction().execute(async (trx) => {
+        const locked = await trx
+          .selectFrom("task")
+          .select("id")
+          .where("id", "=", event.taskId)
+          .forNoKeyUpdate()
+          .executeTakeFirst();
+        if (!locked) throw new Error(`task ${event.taskId} not found`);
+        return this.#insertNextEvent(trx, event);
+      }),
+    );
+  }
+
+  /**
+   * B-16 `ask_user`: `running` to `waiting` and the `question` event in one
+   * transaction. The lease ends (`lease_until` cleared) so the sweep leaves
+   * the task alone; `claimed_by` stays as a record of who asked.
+   */
+  async setTaskWaiting(id: TaskId, question: NewTaskEvent): Promise<TaskEvent | null> {
+    return retryOnSeqConflict(() =>
+      this.db.transaction().execute(async (trx) => {
+        const moved = await trx
+          .updateTable("task")
+          .set({ status: "waiting", lease_until: null, updated_at: sql<Date>`now()` })
+          .where("id", "=", id)
+          .where("status", "=", "running")
+          .returning("id")
+          .executeTakeFirst();
+        if (!moved) return null;
+        return this.#insertNextEvent(trx, { ...question, taskId: id });
+      }),
+    );
+  }
+
+  async #insertNextEvent(
+    db: Kysely<Database> | Transaction<Database>,
+    event: NewTaskEvent,
+  ): Promise<TaskEvent> {
+    const row = await db
+      .insertInto("event")
+      .values(nextEventRow(event))
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    return eventFromRow(row);
   }
 
   async appendEvent(event: TaskEvent): Promise<TaskEvent> {

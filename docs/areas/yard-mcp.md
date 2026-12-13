@@ -20,6 +20,17 @@
 
 Known gaps, for B-31 and the harness adapters: `tools/list` does not run the token check; the HTTP handler sets no request body limit, so whatever mounts it must, and it should listen on an internal address only; two `Authorization` headers arrive joined into one value, so the token check has to reject a value with a comma. Tool names with a dot (`memory.*`, `cg.*`) may be refused by some model tool APIs, so check how each harness maps MCP tool names before relying on them.
 
+## Orchestration tools (B-15, B-16)
+
+`registerOrchestrationTools(registry, { store, bus, resolveCaller })` registers `spawn_subtasks`, `message_parent`, `ask_user` and `report_status`. `resolveCaller(context)` returns the id of the task that made the call; B-31 will read it from the per-task token. Until then nothing in yardd mounts these tools, and every worker turn still runs with no MCP servers. The handlers get the store, the bus and that id, and nothing else: no Slack, Linear or GitHub credential is passed in or read from the environment, and the handler context is only `{ tool, token, transport }`.
+
+- `spawn_subtasks({ tasks: [{ title, prompt, harness?, needsGui?, budget: { inputTokens, outputTokens, costUsd, maxDepth?, maxFanout? } }] })`, 1 to 8 children a call. `harness` defaults to the parent's and must be one of `HARNESS_IDS` or the parent's own. `maxDepth` defaults to the parent's; `maxFanout` defaults to 0, so a child spawns nothing unless its parent hands it a fan-out. The store runs `planChildSpawn` from core under a lock on the parent: the parent must be `running`, the child depth must stay within the parent's `maxDepth` and `MVP_MAX_DEPTH` (2), existing plus new children must stay within `maxFanout`, and each grant must fit in what the grants before it left. Any break refuses the whole call with the reason and writes nothing. Otherwise the children are inserted as `queued` workers, the grants come out of the parent's stored `budget`, and one `subtask.spawned` event per child is appended on the parent. It answers `{ ok, children, remaining }`.
+- `message_parent({ body })` appends a `subtask.message` event `{ fromTaskId, body }` on the parent and publishes it, so a bus subscription on the parent sees it. A task with no parent is refused.
+- `ask_user({ question, choices? })` moves the task from `running` to `waiting` and appends a `question` event, in one step. The lease ends, so the worker loop's next renewal returns false and it stops the turn, and the sweep leaves the task alone. Recording the answer is the control plane's job and is not built yet. A task that is not running is refused.
+- `report_status({ message, state? })` appends a `status` event `{ source: "worker", message, state }`. `state` is `working`, `blocked` or `done`.
+
+Every event goes to the store first, at the task's next `seq` (`Store.appendNextEvent`), then to the bus. A publish that fails is logged to `onPublishError` and the tool still answers ok, because the write stands and a retry would spawn twice. Bad arguments, a refused spawn and the caller checks come back as `YardToolPublicError` messages the worker can read. Text sizes are capped (title 200, prompt 100,000, message 10,000, question 4,000, up to 10 choices of 200, status 2,000).
+
 `callTool` (no transport) still returns `{ ok: false, error: "not_implemented" }` for a known name and throws for an unknown one.
 
 ## Catalogue

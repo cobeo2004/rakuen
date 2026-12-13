@@ -325,7 +325,7 @@ Follow-ups:
 - **Milestone:** MVP W2: yard-mcp + Captain
 - **Labels:** `lane:platform`
 - **Dependencies:** none
-- **Status:** built in `packages/yard-mcp` on `@modelcontextprotocol/sdk`: `serveYardMcpStdio`, `createYardMcpFetchHandler` (stateless streamable HTTP), `YardToolRegistry`, and the `checkToken` hook. Until B-31, stdio allows every call and HTTP refuses every call unless a check is passed in. yardd does not mount the HTTP handler until B-31 brings the real token check. See [yard-mcp](areas/yard-mcp.md#transport).
+- **Status:** merged on main in PR #76 (issue #15). Built in `packages/yard-mcp` on `@modelcontextprotocol/sdk`: `serveYardMcpStdio`, `createYardMcpFetchHandler` (stateless streamable HTTP), `YardToolRegistry`, and the `checkToken` hook. Until B-31, stdio allows every call and HTTP refuses every call unless a check is passed in. yardd does not mount the HTTP handler until B-31 brings the real token check. See [yard-mcp](areas/yard-mcp.md#transport).
 
 **Goal.** Serve the existing tool catalogue over MCP, stdio and streamable HTTP, with a hook where B-31 will check the per-task token.
 
@@ -341,30 +341,32 @@ Follow-ups:
 - **Milestone:** MVP W2: yard-mcp + Captain
 - **Labels:** `lane:platform`
 - **Dependencies:** B-08, B-10, B-14
+- **Status:** built: `registerOrchestrationTools` in `packages/yard-mcp`, `planChildSpawn` in core, `Store.spawnChildTasks` on `PgStore` (one transaction under a lock on the parent) and `MemoryStore`. No migration: the parent's `budget` column holds its remainder. Not mounted for workers until B-31 maps the token to the calling task. See [yard-mcp](areas/yard-mcp.md#orchestration-tools-b-15-b-16).
 
 **Goal.** The tool creates child tasks at depth ≤ 2. The child's budget is taken out of the parent's with `handDownBudget` and `assertCanSpawn`.
 
 **Acceptance criteria**
 
-- [ ] A worker at depth 1 can spawn a child at depth 2. A worker at depth 2 cannot.
-- [ ] A child that asks for more tokens or cost than the parent has left is rejected, and the parent remainder does not change.
-- [ ] Fan-out above the parent's `maxFanout` is rejected.
-- [ ] The child row stores harness, prompt, and budget. A `subtask.spawned` event is appended on the parent.
+- [x] A worker at depth 1 can spawn a child at depth 2. A worker at depth 2 cannot.
+- [x] A child that asks for more tokens or cost than the parent has left is rejected, and the parent remainder does not change.
+- [x] Fan-out above the parent's `maxFanout` is rejected.
+- [x] The child row stores harness, prompt, and budget. A `subtask.spawned` event is appended on the parent.
 
 ### B-16 — `message_parent`, `ask_user`, `report_status`
 
 - **Milestone:** MVP W2: yard-mcp + Captain
 - **Labels:** `lane:platform`
 - **Dependencies:** B-08, B-09, B-14
+- **Status:** built with B-15 in `registerOrchestrationTools`. `message_parent` writes a `subtask.message` event on the parent, `ask_user` uses `Store.setTaskWaiting`, `report_status` writes a `status` event with `source: "worker"`. Recording the human's answer and resuming the task is not built yet. Not mounted for workers until B-31.
 
 **Goal.** Workers talk upward through the control plane. They never see a Slack, Linear, or GitHub token.
 
 **Acceptance criteria**
 
-- [ ] `message_parent` appends an event the parent's bus subscription receives.
-- [ ] `ask_user` sets the task to `waiting` and stores the question.
-- [ ] `report_status` appends a `status` event.
-- [ ] A test shows the tool handler's environment does not include integration tokens.
+- [x] `message_parent` appends an event the parent's bus subscription receives.
+- [x] `ask_user` sets the task to `waiting` and stores the question.
+- [x] `report_status` appends a `status` event.
+- [x] A test shows the tool handler's environment does not include integration tokens.
 
 ### B-17 — Memory: notes and the decision log
 
@@ -651,6 +653,7 @@ Follow-ups:
 - [ ] Where yardd mounts `createYardMcpFetchHandler`, it caps the request body size and listens on an internal address only.
 - [ ] A request with two `Authorization` headers (joined into one value) is rejected.
 - [ ] The token check's errors and refusal reasons never contain the token, since they reach the server log and the agent.
+- [ ] yardd mounts `registerOrchestrationTools` with a `resolveCaller` that takes the task from the token, and worker turns get the yard-mcp server instead of `mcp: []`.
 
 ### B-42 — Harness onboarding page in the web app
 
