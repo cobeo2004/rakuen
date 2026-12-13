@@ -278,7 +278,7 @@ Follow-ups:
 - [x] `--harness claude-code` reaches `ClaudeCodeAdapter`.
 - [x] The README documents the command and the keys it does not embed.
 
-**Status.** Built on a branch for issue #14, not merged. `apps/yardd` has the `yard` bin (`pnpm yard run …`), `createTurnRunner` (create a workspace, run one turn, stream events, destroy, record the status), and `DockerWorkspaceProvider.spawnExec`, the streaming `docker exec` that `ClaudeCodeAdapter` runs through. See [yardd](areas/yardd.md#yard-run-b-13).
+**Status.** Merged on main in PR #70 (issue #14). `apps/yardd` has the `yard` bin (`pnpm yard run …`), `createTurnRunner` (create a workspace, run one turn, stream events, destroy, record the status), and `DockerWorkspaceProvider.spawnExec`, the streaming `docker exec` that `ClaudeCodeAdapter` runs through. See [yardd](areas/yardd.md#yard-run-b-13).
 
 Follow-ups:
 
@@ -325,15 +325,16 @@ Follow-ups:
 - **Milestone:** MVP W2: yard-mcp + Captain
 - **Labels:** `lane:platform`
 - **Dependencies:** none
+- **Status:** built in `packages/yard-mcp` on `@modelcontextprotocol/sdk`: `serveYardMcpStdio`, `createYardMcpFetchHandler` (stateless streamable HTTP), `YardToolRegistry`, and the `checkToken` hook (allow-all until B-31). yardd does not mount the HTTP handler until B-31 brings the real token check. See [yard-mcp](areas/yard-mcp.md#transport).
 
 **Goal.** Serve the existing tool catalogue over MCP, stdio and streamable HTTP, with a hook where B-31 will check the per-task token.
 
 **Acceptance criteria**
 
-- [ ] An MCP client can list tools and sees every name in `YARD_TOOLS`.
-- [ ] Calling a catalogue tool that has no handler returns a structured not-implemented error, not a transport failure.
-- [ ] An unknown tool name is an error.
-- [ ] A handler can be registered without editing the transport.
+- [x] An MCP client can list tools and sees every name in `YARD_TOOLS`.
+- [x] Calling a catalogue tool that has no handler returns a structured not-implemented error, not a transport failure.
+- [x] An unknown tool name is an error.
+- [x] A handler can be registered without editing the transport.
 
 ### B-15 — `spawn_subtasks`
 
@@ -888,6 +889,40 @@ Follow-ups:
 - [ ] yardd serves `GET /api/orgs/:org/trees` and `GET /api/orgs/:org/evidence` from the store (root-task and evidence listings by org and project, `createdAt` on tasks and evidence). Until then the screens run on fixtures behind `DashboardData`.
 - [x] Each live tree row has `id="task-<taskId>"`, and the task page's link to its row expands its ancestors, scrolls it into view, selects it and focuses it, as the handoff's §3b says. This fixes the known bug under B-38.
 - [ ] Dark and light screenshots at 1440, 1100 and 390 are the PR evidence, and `docs/areas/web.md` lists the routes.
+
+### B-53 — Follow-ups from the B-52 screens (#75)
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:design`
+- **Dependencies:** B-52
+
+**Goal.** Close the small items QA and review left open when the trees and evidence screens merged in #75.
+
+**Acceptance criteria**
+
+- [ ] Evidence thumbnail labels at 390 px wide no longer cut off the part that tells two items apart.
+- [ ] After a delete, focus moves to the next item in the evidence list, or to the list when it is empty.
+- [ ] The org switcher shows the person's role under each org.
+- [ ] A member with no access to a project sees a message that says so, not an empty list.
+- [ ] The crumb overlap QA saw is checked on main and fixed if it is still there.
+- [ ] The top-bar Back on the short `/evidence` alias URLs steps back in history like the long URLs.
+- [ ] A test covers the `PhoneChrome` top-bar click handler.
+
+### B-54 — Server side for task trees and evidence
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:platform`
+- **Dependencies:** B-08, B-09, B-28, B-52
+
+**Goal.** Give the B-52 screens real data. Today they run on fixtures behind `DashboardData`.
+
+**Acceptance criteria**
+
+- [ ] yardd serves `GET /api/orgs/:org/trees` and `GET /api/orgs/:org/evidence` (and the project-scoped forms) from the store, scoped to the projects the caller can see.
+- [ ] Trees and evidence update live over the event stream.
+- [ ] Re-capture of a stale item is an endpoint that members, owners and admins can call. It stores a pending re-capture record, which needs a migration and the owner's approval.
+- [ ] Delete is an endpoint only owners and admins can call. It removes the file and keeps a tombstone with an audit event, which needs a migration and the owner's approval.
+- [ ] Signed links are built in B-33 and the pull request join in B-36. This item wires both into the two routes.
 
 ---
 
