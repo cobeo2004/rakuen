@@ -24,6 +24,7 @@ import {
   withSticky,
 } from "../src/router/routes.ts";
 import { parseSearch, stringifySearch } from "../src/router/search.ts";
+import { closeEvidenceItem, openEvidenceItem } from "../src/screens/evidenceNav.ts";
 import { bottomKeyFor, labelFor, showsBack } from "../src/shell/back.ts";
 
 // The screens pull in xterm, which needs a browser. These tests check which
@@ -576,9 +577,55 @@ describe("sticky switches", () => {
     await open("/evidence?item=log_8");
     rememberPushedView("item", { pathname: "/evidence", search: "" });
     expect(stepBackFromPushedView({ targetPath: `/o/${O}/evidence` })).toBe(false);
-    // The alias path itself still matches, and an unrelated path still doesn't.
+    // An unrelated path still doesn't match.
     rememberPushedView("item", { pathname: "/evidence", search: "" }, `/o/${O}/evidence`);
     expect(stepBackFromPushedView({ targetPath: `/o/${O}` })).toBe(false);
+  });
+
+  it("Back naming the alias path itself still steps back from a pushed item", async () => {
+    const { router } = await open("/evidence");
+    rememberPushedView("item", currentLocation(), `/o/${O}/evidence`);
+    setQueries({ item: "log_8" }, { push: true });
+    await router.latestLoadPromise;
+    expect(stepBackFromPushedView({ targetPath: "/evidence" })).toBe(true);
+    expect(router.history.location.search).toBe("");
+  });
+
+  it("the screen's openItem remembers the full gallery path, org or project (B-53)", async () => {
+    for (const [href, gallery] of [
+      ["/evidence?kind=test-log", { org: O, project: null }],
+      [`/o/${O}/p/${P}/evidence?stale=1`, { org: O, project: P }],
+    ] as const) {
+      const { router } = await open(href);
+      const before = router.history.length;
+      openEvidenceItem("log_8", gallery);
+      await router.latestLoadPromise;
+      expect(router.history.length).toBe(before + 1);
+      // A second open before re-render replaces the item, no second entry.
+      openEvidenceItem("shot_31", gallery);
+      await router.latestLoadPromise;
+      expect(router.history.length).toBe(before + 1);
+      // The top bar's Back names the canonical gallery; it steps back to the entry.
+      const target = gallery.project ? `/o/${O}/p/${P}/evidence` : `/o/${O}/evidence`;
+      expect(stepBackFromPushedView({ targetPath: target })).toBe(true);
+      expect(`${router.history.location.pathname}${router.history.location.search}`).toBe(href);
+    }
+  });
+
+  it("the screen's closeItem steps back when it pushed, and clears item in place otherwise", async () => {
+    const pushed = await open(`/o/${O}/evidence?kind=screenshot`);
+    openEvidenceItem("shot_31", { org: O, project: null });
+    await pushed.router.latestLoadPromise;
+    const length = pushed.router.history.length;
+    closeEvidenceItem();
+    await pushed.router.latestLoadPromise;
+    expect(pushed.router.history.location.search).toBe("?kind=screenshot");
+    expect(pushed.router.history.length).toBe(length);
+    const direct = await open(`/o/${O}/evidence?item=shot_31`);
+    closeEvidenceItem();
+    await direct.router.latestLoadPromise;
+    expect(direct.router.history.location.pathname).toBe(`/o/${O}/evidence`);
+    expect(direct.router.history.location.search).toBe("");
   });
 
   it("compare search strings without one key", () => {

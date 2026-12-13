@@ -28,17 +28,7 @@ import {
   shortSha256,
 } from "../data/lists";
 import type { EvidenceGroup, EvidenceKind, EvidenceSummary, PrState } from "../data/types";
-import {
-  currentLocation,
-  forgetPushedView,
-  Link,
-  rememberPushedView,
-  searchHas,
-  setQueries,
-  setQuery,
-  stepBackFromPushedView,
-  useLocationState,
-} from "../router/Router";
+import { forgetPushedView, Link, setQueries, setQuery, useLocationState } from "../router/Router";
 import { type EvidenceKindFilter, enc, listPath, type Role, type Route } from "../router/routes";
 import { AppShell, type Crumb } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
@@ -53,6 +43,13 @@ import {
   StatusPill,
 } from "../ui/primitives";
 import { Icon, type IconName } from "../workspace/icons";
+import {
+  type AfterDelete,
+  afterDeleteLanding,
+  closeEvidenceItem,
+  focusThumb,
+  openEvidenceItem,
+} from "./evidenceNav";
 
 type EvidenceRoute = Extract<Route, { name: "evidence" }>;
 
@@ -273,12 +270,8 @@ function onThumbKey(event: KeyboardEvent<HTMLDivElement>) {
   if (event.key === "End") next = thumbs.length - 1;
   if (next === index || next < 0 || next >= thumbs.length) return;
   event.preventDefault();
-  for (const thumb of thumbs) thumb.tabIndex = -1;
   const target = thumbs[next];
-  if (target) {
-    target.tabIndex = 0;
-    target.focus();
-  }
+  if (target) focusThumb(target);
 }
 
 function GroupHeader({ group }: { group: EvidenceGroup }) {
@@ -865,9 +858,7 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
   const [message, toast] = useToast();
   // After a delete, focus moves to the next item once the gallery has dropped
   // the deleted one, or to the gallery when nothing is left (B-53).
-  const [afterDelete, setAfterDelete] = useState<{ deleted: string; next: string | null } | null>(
-    null,
-  );
+  const [afterDelete, setAfterDelete] = useState<AfterDelete | null>(null);
   const list = useRef<HTMLElement>(null);
   const clearLanded = (event: FocusEvent<HTMLElement>) => {
     if (event.target === event.currentTarget) delete event.currentTarget.dataset.landed;
@@ -909,40 +900,24 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
     if (route.item === null) forgetPushedView("item");
   }, [route.item]);
   useEffect(() => () => forgetPushedView("item"), []);
-  const openItem = (id: string) => {
-    // Read the router's latest location, not `route`: a fast double-click
-    // lands before React re-renders, and must not push a second entry.
-    const now = currentLocation();
-    if (searchHas(now.search, "item")) {
-      setQuery("item", id);
-      return;
-    }
-    // The gallery's canonical path, so the top bar's Back (which names
-    // `/o/:org/evidence`) can step back from the short `/evidence` alias too.
-    rememberPushedView("item", now, listPath(route.org, route.project, "evidence"));
-    setQueries({ item: id }, { push: true });
-  };
-  const closeItem = () => {
-    if (!stepBackFromPushedView({ key: "item" })) setQuery("item", null);
-  };
+  const openItem = (id: string) => openEvidenceItem(id, route);
+  const closeItem = closeEvidenceItem;
 
   useEffect(() => {
-    if (!afterDelete || route.item !== null || index.isFetching) return;
-    const ids = groups.flatMap((group) => group.items.map((item) => item.id));
-    if (ids.includes(afterDelete.deleted)) return;
+    if (!afterDelete) return;
+    const landing = afterDeleteLanding(afterDelete, {
+      itemOpen: route.item !== null,
+      fetching: index.isFetching,
+      ids: groups.flatMap((group) => group.items.map((item) => item.id)),
+    });
+    if (landing === "wait") return;
     setAfterDelete(null);
-    const next =
-      afterDelete.next && ids.includes(afterDelete.next)
-        ? list.current?.querySelector<HTMLButtonElement>(
-            `[data-thumb="${CSS.escape(afterDelete.next)}"]`,
-          )
-        : null;
-    if (next) {
-      for (const thumb of list.current?.querySelectorAll<HTMLButtonElement>("[data-thumb]") ?? []) {
-        thumb.tabIndex = thumb === next ? 0 : -1;
-      }
-      next.focus();
-    } else if (list.current) {
+    const thumb =
+      landing === "list"
+        ? null
+        : list.current?.querySelector<HTMLElement>(`[data-thumb="${CSS.escape(landing.thumb)}"]`);
+    if (thumb) focusThumb(thumb);
+    else if (list.current) {
       // Mark it so the ring shows after a mouse delete too (`:focus-visible`
       // may not match a programmatic focus); cleared on blur.
       list.current.dataset.landed = "";

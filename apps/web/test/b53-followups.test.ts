@@ -6,6 +6,7 @@ import { isNoAccess, NoAccessError, noAccessTo, retryUnlessNoAccess } from "../s
 import { fakeDashboardData } from "../src/data/fake.ts";
 import { nextAfterDelete } from "../src/data/lists.ts";
 import { MEMBER_PROJECTS } from "../src/fixtures/lists.ts";
+import { afterDeleteLanding, focusThumb } from "../src/screens/evidenceNav.ts";
 import { backStepFor } from "../src/shell/PhoneChrome.tsx";
 import { principalFrom, roleName } from "../src/shell/principal.ts";
 
@@ -59,6 +60,66 @@ describe("focus after deleting evidence (B-53)", () => {
     expect(nextAfterDelete(["a", "b", "c"], "c")).toBe("b");
     expect(nextAfterDelete(["a"], "a")).toBeNull();
     expect(nextAfterDelete(["a", "b"], "zz")).toBeNull();
+  });
+});
+
+/** A thumbnail with just what focusThumb touches; `grid` is its group. */
+interface FakeThumb {
+  tabIndex: number;
+  focused: boolean;
+  grid: FakeThumb[];
+  focus(): void;
+  closest(selector: string): { querySelectorAll(selector: string): FakeThumb[] } | null;
+}
+
+function gallery(...sizes: number[]): FakeThumb[][] {
+  return sizes.map((size) => {
+    const grid: FakeThumb[] = [];
+    for (let at = 0; at < size; at++) {
+      grid.push({
+        tabIndex: at === 0 ? 0 : -1,
+        focused: false,
+        grid,
+        focus() {
+          this.focused = true;
+        },
+        closest(selector) {
+          return selector === ".ev-grid" ? { querySelectorAll: () => this.grid } : null;
+        },
+      });
+    }
+    return grid;
+  });
+}
+
+describe("focus landing after a delete (B-53)", () => {
+  it("waits until the item is closed, the list refetched and the deleted item gone", () => {
+    const pending = { deleted: "b", next: "c" };
+    const ids = ["a", "c"];
+    expect(afterDeleteLanding(pending, { itemOpen: true, fetching: false, ids })).toBe("wait");
+    expect(afterDeleteLanding(pending, { itemOpen: false, fetching: true, ids })).toBe("wait");
+    expect(
+      afterDeleteLanding(pending, { itemOpen: false, fetching: false, ids: ["a", "b", "c"] }),
+    ).toBe("wait");
+    expect(afterDeleteLanding(pending, { itemOpen: false, fetching: false, ids })).toEqual({
+      thumb: "c",
+    });
+  });
+
+  it("lands on the list when nothing is left or the next item went too", () => {
+    const idle = { itemOpen: false, fetching: false };
+    expect(afterDeleteLanding({ deleted: "a", next: null }, { ...idle, ids: [] })).toBe("list");
+    expect(afterDeleteLanding({ deleted: "a", next: "b" }, { ...idle, ids: ["c"] })).toBe("list");
+  });
+
+  it("moves the tab stop within the thumb's own group and leaves other groups theirs", () => {
+    const [first = [], second = []] = gallery(3, 2);
+    const target = first[2] as FakeThumb;
+    focusThumb(target as unknown as HTMLElement);
+    expect(target.focused).toBe(true);
+    expect(first.map((thumb) => thumb.tabIndex)).toEqual([-1, -1, 0]);
+    // The other group keeps its one tab stop, so Tab still reaches it.
+    expect(second.map((thumb) => thumb.tabIndex)).toEqual([0, -1]);
   });
 });
 
