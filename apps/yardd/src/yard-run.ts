@@ -62,8 +62,8 @@ Options:
 
 Exit status: 0 completed, 1 failed, 2 bad usage, 130 interrupted.
 yard run does not read or forward any harness key or token from your shell.
-With --repo, only yard itself reads the GitHub App key; the workspace gets a
-one-repo token for the clone and the push, never the key.`;
+With --repo, only yard itself reads the GitHub App key. The workspace gets a
+one-repo read token for the clone only; yard pushes and opens the PR itself.`;
 
 export interface YardRunOptions {
   harness: YardRunHarness;
@@ -129,7 +129,7 @@ export function parseRunArgs(argv: readonly string[]): YardRunOptions | "help" {
     out.draft = !values.ready;
     if (out.network === "none") {
       throw new UsageError(
-        "--repo needs --network with egress to github.com; the workspace clones and pushes over https",
+        "--repo needs --network with egress to github.com; the workspace clones over https",
       );
     }
   }

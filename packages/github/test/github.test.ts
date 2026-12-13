@@ -11,6 +11,7 @@ import {
   GitHubAppHost,
   GitHubPulls,
   gitAuthHeader,
+  isAlreadyExists,
   PURPOSE_PERMISSIONS,
   parseGitHubRepo,
   pullRef,
@@ -266,6 +267,7 @@ describe("GitHubPulls", () => {
     html_url: "https://github.com/acme/widgets/pull/9",
     draft: true,
     head: { sha: "a".repeat(40) },
+    base: { ref: "main" },
   };
 
   it("finds an open pull request by head branch", async () => {
@@ -276,9 +278,35 @@ describe("GitHubPulls", () => {
       url: pr.html_url,
       draft: true,
       headSha: "a".repeat(40),
+      base: "main",
     });
     expect(gh.calls[0]?.url).toContain("state=open");
     expect(gh.calls[0]?.url).toContain("head=acme%3Arakuen%2Ftask-1");
+  });
+
+  it("moves an open pull request to another base branch", async () => {
+    const gh = scripted({
+      "PATCH /repos/acme/widgets/pulls/9": (call) => ({
+        status: 200,
+        body: { ...pr, base: { ref: (call.body as { base: string }).base } },
+      }),
+    });
+    const pulls = new GitHubPulls({ fetch: gh.fetch });
+    await expect(pulls.setBase(REPO, TOKEN, 9, "release")).resolves.toMatchObject({
+      base: "release",
+    });
+    expect(gh.calls[0]?.body).toEqual({ base: "release" });
+  });
+
+  it("tells a racing create apart from other validation errors", () => {
+    expect(
+      isAlreadyExists(
+        new Error(
+          "GitHub POST … returned 422: Validation Failed; A pull request already exists for acme:b.",
+        ),
+      ),
+    ).toBe(true);
+    expect(isAlreadyExists(new Error("returned 422: Validation Failed"))).toBe(false);
   });
 
   it("opens a draft, and opens it ready when the repo cannot take drafts", async () => {

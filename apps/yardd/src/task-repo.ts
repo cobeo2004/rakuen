@@ -1,8 +1,12 @@
-import { type ExecResult, redactSecrets, type Task, type Workspace } from "@rakuen/core";
+import { createHash } from "node:crypto";
+import { redactSecrets, type Task, type Workspace } from "@rakuen/core";
 import {
   type GitHubRepo,
+  isAlreadyExists,
   type NewPullRequest,
+  type PackUpdate,
   type PullRequestRef,
+  type PushResult,
   pullRequestBody,
   pullRequestTitle,
   type RepoToken,
@@ -19,24 +23,49 @@ import type { DockerWorkspaceProvider } from "@rakuen/workspace-docker";
 export interface TaskRepoHost {
   cloneUrl(repo: GitHubRepo): string;
   token(repo: GitHubRepo, purpose: TokenPurpose): Promise<RepoToken>;
-  /** The `http.extraheader` value git sends to github.com for this token. */
+  /** The `http.extraheader` value git sends to github.com for this token. Clone only. */
   gitAuth(token: RepoToken): string;
   defaultBranch(repo: GitHubRepo, token: RepoToken): Promise<string>;
   findOpenPull(repo: GitHubRepo, token: RepoToken, branch: string): Promise<PullRequestRef | null>;
   createPull(repo: GitHubRepo, token: RepoToken, input: NewPullRequest): Promise<PullRequestRef>;
+  setPullBase(
+    repo: GitHubRepo,
+    token: RepoToken,
+    number: number,
+    base: string,
+  ): Promise<PullRequestRef>;
+  /** Force-pushes from the control plane. The token never enters the workspace. */
+  pushPack(repo: GitHubRepo, token: RepoToken, update: PackUpdate): Promise<PushResult>;
+}
+
+export interface RunOptions {
+  /** Text written to stdin, then closed. The only way a credential reaches the workspace. */
+  input?: string;
+  /** Kill the exec after this long. */
+  timeoutMs?: number;
+  /** Kill the exec once stdout passes this many bytes. */
+  maxStdoutBytes?: number;
+}
+
+export interface RunResult {
+  exitCode: number;
+  stdout: Buffer;
+  stderr: string;
+  /** Set when the exec was killed: `timeout` or `output`. */
+  killed?: "timeout" | "output";
 }
 
 /**
- * Runs a program in the workspace as the workspace user, with optional text
- * on stdin. Credentials only ever travel this way: never in the argv (which
- * `ps` shows), the container's env, a URL, or a file.
+ * Runs a program in the workspace as the workspace user. Credentials only
+ * ever travel on stdin: never in the argv (which `ps` shows), the
+ * container's env, a URL, or a file.
  */
 export type WorkspaceRun = (
   ws: Workspace,
   command: string,
   args: readonly string[],
-  input?: string,
-) => Promise<ExecResult>;
+  options?: RunOptions,
+) => Promise<RunResult>;
 
 export interface TaskRepoOptions {
   host: TaskRepoHost;
@@ -52,6 +81,10 @@ export interface TaskRepoOptions {
   draft?: boolean;
   /** Problems that do not change the outcome, such as a token that would not revoke. */
   onWarning?(message: string): void;
+  /** Per step in the workspace (clone, commit). Default 10 minutes. */
+  stepTimeoutMs?: number;
+  /** Largest pack the control plane takes from the workspace. Default 512 MiB. */
+  maxPackBytes?: number;
 }
 
 /** Where the task's checkout started. */
@@ -75,51 +108,64 @@ export type PullRequestOutcome =
 export const DEFAULT_AUTHOR = { name: "Rakuen", email: "rakuen@noreply.invalid" } as const;
 
 /**
- * The clone. Reads the auth header from stdin into a shell variable, so it
- * is in no argv. User and system git config are ignored, and the header is
- * passed as command-scoped config (`GIT_CONFIG_*`), which git does not write
- * into the clone's `.git/config`. Prints the base commit.
+ * Every script starts like this: a fixed PATH (so nothing the turn put in a
+ * writable directory is run as `git`), no prompts, and no user or system
+ * git config.
  */
-export const CLONE_SCRIPT = `set -eu
+const PRELUDE = `set -eu
+export PATH=/usr/bin:/bin GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null`;
+
+/**
+ * The clone, before any harness turn has run in the workspace. Reads the
+ * auth header from stdin into a shell variable, so it is in no argv, and
+ * passes it as command-scoped config (`GIT_CONFIG_*`), which git does not
+ * write into the clone's `.git/config`. Prints the base commit. This is
+ * the only credential that ever enters a workspace: `contents: read` on one
+ * repository, revoked when the clone ends.
+ */
+export const CLONE_SCRIPT = `${PRELUDE}
 IFS= read -r auth
-export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="$auth" \\
   git clone -q --no-tags --single-branch --branch "$2" -- "$1" "$3" </dev/null
 auth=
 git -C "$3" rev-parse HEAD`;
 
 /**
- * Commits whatever the turn left uncommitted, as the control plane, with
- * hooks off. No credential is involved. Prints the head commit.
+ * After the turn: commit what it left and print a pack, with no credential
+ * anywhere in the workspace. The turn could have changed anything in the
+ * checkout's `.git` (hooks, `core.fsmonitor`, filters, url rewrites), so
+ * nothing runs with that config: the script makes a fresh git directory,
+ * fetches the checkout's `HEAD` into it (that keeps the turn's own commits),
+ * and stages the working tree with the fresh directory's empty config, its
+ * own index, and hooks and fsmonitor off. If the tree differs from `HEAD`'s,
+ * it commits as the control plane.
+ *
+ * Output: one line `<head> <head tree> <base tree or ->`, then, unless the
+ * tree is the base's, a complete pack of everything reachable from the head
+ * and not from the base. yardd pushes that pack itself (`GitPush`).
+ * Args: name, email, message, checkout, base commit.
  */
-export const COMMIT_SCRIPT = `set -eu
-cd -- "$4"
-export GIT_TERMINAL_PROMPT=0
-git -c core.hooksPath=/dev/null add -A
-if ! git diff --cached --quiet; then
-  git -c core.hooksPath=/dev/null -c user.name="$1" -c user.email="$2" commit -q --no-verify -m "$3"
-fi
-git rev-parse HEAD`;
-
-/**
- * The push. The turn could have changed anything in the checkout's
- * \`.git\` (config, hooks, url rewrites), so the push never runs there: it
- * fetches the head into a fresh bare repository the control plane made,
- * checks it is the commit it expects, and pushes from that, with user and
- * system config ignored and hooks off. The auth header comes from stdin into
- * an unexported shell variable, and only the push's environment carries it.
- */
-export const PUSH_SCRIPT = `set -eu
-IFS= read -r auth
-export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+export const COMMIT_SCRIPT = `${PRELUDE}
 d=$(mktemp -d)
 trap 'rm -rf -- "$d"' EXIT
-git init -q --bare "$d" </dev/null
-git --git-dir="$d" fetch -q --no-tags -- "$1" HEAD </dev/null
-test "$(git --git-dir="$d" rev-parse FETCH_HEAD)" = "$2" || { echo "the checkout's HEAD moved before the push" >&2; exit 3; }
-GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="$auth" \\
-  GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null \\
-  git --git-dir="$d" push -q --force -- "$3" "$2:refs/heads/$4" </dev/null`;
+export GIT_DIR="$d/git" GIT_INDEX_FILE="$d/index"
+g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.untrackedCache=false "$@"; }
+exec </dev/null
+git init -q --bare "$GIT_DIR"
+g fetch -q --no-tags -- "$4" HEAD
+head=$(g rev-parse --verify "FETCH_HEAD^{commit}")
+g --work-tree="$4" read-tree "$head"
+g --work-tree="$4" add -A
+tree=$(g write-tree)
+if [ "$tree" != "$(g rev-parse "$head^{tree}")" ]; then
+  head=$(g -c user.name="$1" -c user.email="$2" commit-tree "$tree" -p "$head" -m "$3")
+fi
+base=-
+if g cat-file -e "$5^{commit}" 2>/dev/null; then base=$(g rev-parse "$5^{tree}"); fi
+printf '%s %s %s\\n' "$head" "$tree" "$base"
+[ "$tree" = "$base" ] && exit 0
+if [ "$base" = - ]; then printf '%s\\n' "$head"; else printf '%s\\n^%s\\n' "$head" "$5"; fi |
+  g pack-objects --revs --stdout -q`;
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
@@ -131,10 +177,10 @@ const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
  * the turn left, pushes the head to the task's own branch, and opens a pull
  * request (or finds the one an earlier attempt opened). Each step mints its
  * own one-repository installation token with the least permission it needs
- * and revokes it when the step ends. The two that are used inside the
- * workspace (`contents: read` for the clone, `contents: write` for the push)
- * exist only while no harness turn is running. The pull request itself is
- * opened by the control plane, with a token that never enters the workspace.
+ * and revokes it when the step ends. Only the clone's token (`contents:
+ * read`) enters the workspace, before any harness turn has run there. The
+ * push (`contents: write`) and the pull request calls run in the control
+ * plane: the workspace only hands over a pack.
  */
 export class TaskRepo {
   readonly repo: GitHubRepo;
@@ -150,16 +196,24 @@ export class TaskRepo {
     if (options.baseRef !== undefined) assertRef(options.baseRef);
   }
 
-  /** `rakuen/<task id>`, with anything git would refuse turned into `-`. */
+  /**
+   * `rakuen/<task id>`. When the id has characters git would refuse, they
+   * become `-` and a short hash of the real id is added, so two ids never
+   * share a branch.
+   */
   branchFor(task: Pick<Task, "id">): string {
-    const id = task.id
+    const cleaned = task.id
       .replace(/[^A-Za-z0-9._-]+/g, "-")
       .replace(/\.{2,}/g, "-")
       .replace(/-{2,}/g, "-")
       .replace(/^[-.]+|[-.]+$/g, "")
       .replace(/\.lock$/i, "-lock")
       .slice(0, 100);
-    const branch = `${this.options.branchPrefix ?? "rakuen/"}${id || "task"}`;
+    const id =
+      cleaned === task.id
+        ? cleaned
+        : `${cleaned || "task"}-${createHash("sha256").update(task.id).digest("hex").slice(0, 8)}`;
+    const branch = `${this.options.branchPrefix ?? "rakuen/"}${id}`;
     assertRef(branch);
     return branch;
   }
@@ -171,12 +225,10 @@ export class TaskRepo {
       this.options.baseRef ?? (await this.withToken("api", (t) => host.defaultBranch(repo, t)));
     assertRef(baseRef);
     const result = await this.withToken("clone", (token) =>
-      this.options.run(
-        ws,
-        "sh",
-        ["-c", CLONE_SCRIPT, "sh", host.cloneUrl(repo), baseRef, ws.cwd],
-        `${host.gitAuth(token)}\n`,
-      ),
+      this.options.run(ws, "sh", ["-c", CLONE_SCRIPT, "sh", host.cloneUrl(repo), baseRef, ws.cwd], {
+        input: `${host.gitAuth(token)}\n`,
+        timeoutMs: this.stepTimeout(),
+      }),
     );
     const baseSha = lastLine(checked("clone", result));
     if (!SHA.test(baseSha))
@@ -194,57 +246,76 @@ export class TaskRepo {
     const { host, repo } = this.options;
     const author = this.options.author ?? DEFAULT_AUTHOR;
     const title = pullRequestTitle(task.title, `Rakuen task ${task.id}`);
-    const commit = await this.options.run(ws, "sh", [
-      "-c",
-      COMMIT_SCRIPT,
-      "sh",
-      author.name,
-      author.email,
-      title,
-      ws.cwd,
-    ]);
-    const headSha = lastLine(checked("commit", commit));
-    if (!SHA.test(headSha))
-      throw new Error(`commit printed no commit (got ${JSON.stringify(headSha)})`);
-    if (headSha === base.baseSha) {
+    const maxPackBytes = this.options.maxPackBytes ?? DEFAULT_MAX_PACK_BYTES;
+    const commit = checked(
+      "commit",
+      await this.options.run(
+        ws,
+        "sh",
+        ["-c", COMMIT_SCRIPT, "sh", author.name, author.email, title, ws.cwd, base.baseSha],
+        { timeoutMs: this.stepTimeout(), maxStdoutBytes: maxPackBytes + 512 },
+      ),
+    );
+    const { headSha, tree, baseTree, pack } = readCommitOutput(commit.stdout);
+    if (tree === baseTree) {
       return { kind: "no-changes", baseRef: base.baseRef, baseSha: base.baseSha };
     }
     const branch = this.branchFor(task);
-    const push = await this.withToken("push", (token) =>
-      this.options.run(
-        ws,
-        "sh",
-        ["-c", PUSH_SCRIPT, "sh", ws.cwd, headSha, host.cloneUrl(repo), branch],
-        `${host.gitAuth(token)}\n`,
-      ),
+    await this.withToken("push", (token) =>
+      host.pushPack(repo, token, { branch, newSha: headSha, pack }),
     );
-    checked("push", push);
     return this.withToken("api", async (token) => {
-      const existing = await host.findOpenPull(repo, token, branch);
+      let existing = await host.findOpenPull(repo, token, branch);
+      if (!existing) {
+        try {
+          const created = await host.createPull(repo, token, {
+            title,
+            head: branch,
+            base: base.baseRef,
+            body: pullRequestBody({
+              taskId: task.id,
+              prompt: task.prompt,
+              baseRef: base.baseRef,
+              baseSha: base.baseSha,
+              headSha,
+            }),
+            draft: this.options.draft ?? true,
+          });
+          return this.outcome("opened", created, branch, headSha, base);
+        } catch (error) {
+          // Another attempt of this task opened it between the lookup and the create.
+          if (!isAlreadyExists(error)) throw error;
+          existing = await host.findOpenPull(repo, token, branch);
+          if (!existing) throw error;
+        }
+      }
       const pr =
-        existing ??
-        (await host.createPull(repo, token, {
-          title,
-          head: branch,
-          base: base.baseRef,
-          body: pullRequestBody({
-            taskId: task.id,
-            prompt: task.prompt,
-            baseRef: base.baseRef,
-            baseSha: base.baseSha,
-            headSha,
-          }),
-          draft: this.options.draft ?? true,
-        }));
-      return {
-        kind: existing ? "updated" : "opened",
-        pr,
-        branch,
-        headSha,
-        baseRef: base.baseRef,
-        baseSha: base.baseSha,
-      } as const;
+        existing.base && existing.base !== base.baseRef
+          ? await host.setPullBase(repo, token, existing.number, base.baseRef)
+          : existing;
+      return this.outcome("updated", pr, branch, headSha, base);
     });
+  }
+
+  private outcome(
+    kind: "opened" | "updated",
+    pr: PullRequestRef,
+    branch: string,
+    headSha: string,
+    base: CheckedOut,
+  ): PullRequestOutcome {
+    return {
+      kind,
+      pr: { ...pr, headSha },
+      branch,
+      headSha,
+      baseRef: base.baseRef,
+      baseSha: base.baseSha,
+    };
+  }
+
+  private stepTimeout(): number {
+    return this.options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
   }
 
   /** Mints a token for one step and revokes it when the step ends, however it ends. */
@@ -284,32 +355,98 @@ export function pullRequestPayload(
   };
 }
 
-/** `WorkspaceRun` over the Docker provider's `spawnExec`: stdin goes over `docker exec -i`. */
+/**
+ * `WorkspaceRun` over the Docker provider's `spawnExec`: stdin goes over
+ * `docker exec -i`. A timeout or too much output kills the exec client; the
+ * caller then fails the task, and the turn runner removes the workspace,
+ * which stops anything still running in it.
+ */
 export function dockerRun(provider: DockerWorkspaceProvider): WorkspaceRun {
-  return async (ws, command, args, input) => {
-    const stream = provider.spawnExec(ws.id, command, args, input === undefined ? {} : { input });
-    const [stdout, stderr, exit] = await Promise.all([
-      collect(stream.stdout),
-      collect(stream.stderr),
-      stream.exited,
-    ]);
-    if (exit.error) throw exit.error;
-    return { exitCode: exit.code ?? 1, stdout, stderr };
+  return async (ws, command, args, options = {}) => {
+    const stream = provider.spawnExec(
+      ws.id,
+      command,
+      args,
+      options.input === undefined ? {} : { input: options.input },
+    );
+    let killed: RunResult["killed"];
+    const kill = (why: NonNullable<RunResult["killed"]>) => {
+      if (killed) return;
+      killed = why;
+      stream.kill("SIGKILL");
+    };
+    const timer =
+      options.timeoutMs === undefined
+        ? undefined
+        : setTimeout(() => kill("timeout"), options.timeoutMs);
+    try {
+      const [stdout, stderr, exit] = await Promise.all([
+        collect(stream.stdout, options.maxStdoutBytes, () => kill("output")),
+        collect(stream.stderr, MAX_STDERR_BYTES),
+        stream.exited,
+      ]);
+      if (exit.error) throw exit.error;
+      return {
+        exitCode: exit.code ?? 1,
+        stdout,
+        stderr: stderr.toString("utf8"),
+        ...(killed ? { killed } : {}),
+      };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   };
 }
 
-async function collect(chunks: AsyncIterable<Buffer>): Promise<string> {
+async function collect(
+  chunks: AsyncIterable<Buffer>,
+  limit = Number.POSITIVE_INFINITY,
+  onOver?: () => void,
+): Promise<Buffer> {
   const parts: Buffer[] = [];
-  for await (const chunk of chunks) parts.push(chunk);
-  return Buffer.concat(parts).toString("utf8");
+  let size = 0;
+  for await (const chunk of chunks) {
+    if (size > limit) continue;
+    size += chunk.length;
+    if (size > limit) onOver?.();
+    else parts.push(chunk);
+  }
+  return Buffer.concat(parts);
 }
 
-function checked(step: string, result: ExecResult): ExecResult {
+const DEFAULT_STEP_TIMEOUT_MS = 10 * 60_000;
+const DEFAULT_MAX_PACK_BYTES = 512 * 1024 * 1024;
+const MAX_STDERR_BYTES = 64 * 1024;
+
+/**
+ * Throws for an exec that failed. Keeps git's own error lines and any
+ * `remote:` lines (GitHub's reason), redacted, not only the last few.
+ */
+function checked(step: string, result: RunResult): RunResult {
+  if (result.killed === "timeout") throw new Error(`${step} timed out`);
+  if (result.killed === "output") throw new Error(`${step} printed more than the limit`);
   if (result.exitCode !== 0) {
-    const detail = redactSecrets(result.stderr.trim().split("\n").slice(-3).join(" | "));
+    const lines = result.stderr.trim().split("\n").filter(Boolean);
+    const kept = lines.filter((line) => /^(remote:|fatal:|error:)/.test(line.trim()));
+    const detail = redactSecrets((kept.length > 0 ? kept : lines.slice(-3)).slice(-8).join(" | "));
     throw new Error(`${step} exited ${result.exitCode}${detail ? `: ${detail}` : ""}`);
   }
   return result;
+}
+
+function readCommitOutput(stdout: Buffer): {
+  headSha: string;
+  tree: string;
+  baseTree: string;
+  pack: Uint8Array;
+} {
+  const newline = stdout.indexOf(0x0a);
+  const header = stdout.subarray(0, newline < 0 ? stdout.length : newline).toString("utf8");
+  const [headSha = "", tree = "", baseTree = ""] = header.trim().split(" ");
+  if (!SHA.test(headSha) || !SHA.test(tree) || !(baseTree === "-" || SHA.test(baseTree))) {
+    throw new Error(`commit printed no commit (got ${JSON.stringify(header.slice(0, 200))})`);
+  }
+  return { headSha, tree, baseTree, pack: stdout.subarray(newline + 1) };
 }
 
 /** Throws for a branch name git or this flow would refuse, or one that could read as an option. */
@@ -324,8 +461,8 @@ export function assertRef(ref: string): void {
   }
 }
 
-const lastLine = (result: ExecResult): string =>
-  result.stdout.trim().split("\n").at(-1)?.trim() ?? "";
+const lastLine = (result: RunResult): string =>
+  result.stdout.toString("utf8").trim().split("\n").at(-1)?.trim() ?? "";
 
 const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);

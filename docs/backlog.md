@@ -424,12 +424,13 @@ Follow-ups:
 - [x] The credential used from the workspace cannot act on a second repo. Document the test or the `gh` scope check.
 - [x] Workers do not receive a user OAuth token.
 
-**Status.** Built on a branch for issue #21, not merged. `packages/github` (GitHub App, one-repo installation tokens checked twice, pull request calls) and `TaskRepo` in yardd (clone before the turn, commit and push after it, pull request, `pr.opened`), reached through `createTurnRunner({ repo })` and `yard run --repo`. See [yardd](areas/yardd.md#pull-request-out-b-20).
+**Status.** Built on a branch for issue #21, not merged. `packages/github` (GitHub App, one-repo installation tokens checked twice, pull request calls) and `TaskRepo` in yardd (clone before the turn; after it, commit in the workspace with no credential and push the pack from yardd; pull request, `pr.opened`), reached through `createTurnRunner({ repo })` and `yard run --repo`. See [yardd](areas/yardd.md#pull-request-out-b-20).
 
 Follow-ups:
 
 - Run it from a yardd worker that appends events to the store, and read the repository from the project's `repo_url` (both wait on the B-13 follow-up worker).
-- Kill processes the turn left running before the push, so none can read the push token during the push (B-11 exec timeouts).
+- Don't overwrite commits a person pushed to a task branch on a rerun (today the branch is replaced).
+- Keep the clone token out of the workspace too (fetch the pack in yardd and hand it over), if a pre-turn read token is ever judged too much.
 - A live run against a real App and repository once the `yard-ws` image (B-02) has `git`; CI stays offline.
 - Mark the draft ready and add the evidence check run with B-36.
 

@@ -29,4 +29,12 @@ describe("redactSecrets", () => {
       "fatal: ghs_••••••••• and gho_•••••••••; AUTHORIZATION: basic [REDACTED]; basic configuration",
     );
   });
+
+  it("masks PEM private keys, whole or cut off", () => {
+    const key =
+      "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nSECRETBODY\n-----END RSA PRIVATE KEY-----";
+    expect(redactSecrets(`key: ${key} done`)).toBe("key: [REDACTED PRIVATE KEY] done");
+    expect(redactSecrets("-----BEGIN PRIVATE KEY-----\nSECRETBODY")).toBe("[REDACTED PRIVATE KEY]");
+    expect(redactSecrets("-----BEGIN PUBLIC KEY-----\nabc")).toContain("PUBLIC KEY");
+  });
 });

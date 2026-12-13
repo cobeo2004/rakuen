@@ -1,4 +1,5 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -12,7 +13,6 @@ import path from "node:path";
 import { FakeHarness } from "@rakuen/adapter-fake";
 import {
   type Budget,
-  type ExecResult,
   type NewTask,
   type NormalizedEvent,
   orgId,
@@ -27,8 +27,11 @@ import {
 } from "@rakuen/core";
 import {
   EVIDENCE_HEADING,
+  GitPushError,
   type NewPullRequest,
+  type PackUpdate,
   type PullRequestRef,
+  type PushResult,
   type RepoToken,
   type TokenPurpose,
 } from "@rakuen/github";
@@ -41,6 +44,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { InMemoryScheduler, SchedulerWorker } from "../src/scheduler.ts";
 import {
   type CheckedOut,
+  dockerRun,
+  type RunResult,
   TaskRepo,
   type TaskRepoHost,
   type WorkspaceRun,
@@ -140,29 +145,46 @@ interface RunCall {
 
 /** `WorkspaceRun` on this machine: the same programs a container would run, in the sandbox. */
 function localRun(box: Sandbox, calls: RunCall[]): WorkspaceRun {
-  return (ws, command, args, input) => {
-    calls.push({ command, args, input });
-    return new Promise<ExecResult>((resolve, reject) => {
+  return (ws, command, args, options = {}) => {
+    calls.push({ command, args, input: options.input });
+    return new Promise<RunResult>((resolve, reject) => {
       const child = spawn(command, args, { cwd: ws.cwd, env: cleanEnv(box.home) });
-      let stdout = "";
+      const out: Buffer[] = [];
       let stderr = "";
-      child.stdout.on("data", (chunk) => {
-        stdout += chunk;
-      });
+      let killed: RunResult["killed"];
+      const timer =
+        options.timeoutMs === undefined
+          ? undefined
+          : setTimeout(() => {
+              killed = "timeout";
+              child.kill("SIGKILL");
+            }, options.timeoutMs);
+      child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
       child.stderr.on("data", (chunk) => {
         stderr += chunk;
       });
       child.on("error", reject);
-      child.on("close", (code) => resolve({ exitCode: code ?? 1, stdout, stderr }));
-      child.stdin.end(input ?? "");
+      child.on("close", (code) => {
+        if (timer) clearTimeout(timer);
+        resolve({
+          exitCode: code ?? 1,
+          stdout: Buffer.concat(out),
+          stderr,
+          ...(killed ? { killed } : {}),
+        });
+      });
+      child.stdin.end(options.input ?? "");
     });
   };
 }
 
+/** Stands in for GitHub; the "remote" is a local bare repository. */
 class FakeHost implements TaskRepoHost {
   readonly minted: { purpose: TokenPurpose; token: string }[] = [];
   readonly revoked: string[] = [];
   readonly created: NewPullRequest[] = [];
+  readonly pushes: { token: string; branch: string; newSha: string }[] = [];
+  readonly rebased: { number: number; base: string }[] = [];
   existing: PullRequestRef | null = null;
   private n = 0;
   constructor(private readonly cloneFrom: string) {}
@@ -204,7 +226,35 @@ class FakeHost implements TaskRepoHost {
       url: "https://github.com/acme/widgets/pull/7",
       draft: input.draft,
       headSha: "",
+      base: input.base,
     };
+  }
+  async setPullBase(
+    _repo: typeof REPO,
+    _token: RepoToken,
+    number: number,
+    base: string,
+  ): Promise<PullRequestRef> {
+    this.rebased.push({ number, base });
+    return { ...(this.existing as PullRequestRef), base };
+  }
+  /** What a receive-pack does: take the pack in, check the commit is whole, move the branch. */
+  async pushPack(_repo: typeof REPO, token: RepoToken, update: PackUpdate): Promise<PushResult> {
+    if (!existsSync(this.cloneFrom)) throw new GitPushError("push to acme/widgets returned 404");
+    const env = cleanEnv(box.home);
+    const gitDir = ["--git-dir", this.cloneFrom];
+    execFileSync("git", [...gitDir, "index-pack", "--stdin"], { input: update.pack, env });
+    execFileSync("git", [...gitDir, "rev-list", "--objects", update.newSha], { env });
+    const ref = `refs/heads/${update.branch}`;
+    let oldSha: string | null = null;
+    try {
+      oldSha = git(box.root, box.home, ...gitDir, "rev-parse", "--verify", "-q", ref);
+    } catch {
+      oldSha = null;
+    }
+    execFileSync("git", [...gitDir, "update-ref", ref, update.newSha], { env });
+    this.pushes.push({ token: token.token, branch: update.branch, newSha: update.newSha });
+    return { oldSha, unchanged: oldSha === update.newSha };
   }
 }
 
@@ -221,6 +271,8 @@ beforeEach(() => {
 });
 
 const allArgs = () => calls.flatMap((call) => [call.command, ...call.args]).join("\n");
+const remoteHead = (branch: string) =>
+  git(box.root, box.home, "--git-dir", box.remote, "rev-parse", `refs/heads/${branch}`);
 
 describe("TaskRepo.checkout", () => {
   it("clones the default branch into the workspace and returns the base commit", async () => {
@@ -315,11 +367,16 @@ describe("TaskRepo.openPullRequest", () => {
     });
     expect(pr?.body).toContain(EVIDENCE_HEADING);
     expect(pr?.body).toContain("```text\nadd a greeting file, ping @octocat\n```");
-    // A write token for the push and an api token for the pull request, both revoked.
+    // A write token for the push and an api token for the pull request, both
+    // revoked. The push ran in the control plane: nothing after the clone
+    // sent the workspace any input, so no credential entered it.
     expect(host.minted.map((m) => m.purpose)).toEqual(["push", "api"]);
     expect(host.revoked).toEqual(host.minted.map((m) => m.token));
-    const pushToken = host.minted[0]?.token ?? "";
-    expect(allArgs()).not.toContain(pushToken);
+    expect(host.pushes).toEqual([
+      { token: host.minted[0]?.token, branch: "rakuen/yard-run-1a2b", newSha: result.headSha },
+    ]);
+    expect(calls.map((call) => call.input)).toEqual([undefined]);
+    expect(allArgs()).not.toMatch(/ghs_|AUTHORIZATION/);
   });
 
   it("pushes commits the turn made itself", async () => {
@@ -343,28 +400,98 @@ describe("TaskRepo.openPullRequest", () => {
     expect(result.kind === "opened" && result.headSha).toBe(head);
   });
 
-  it("ignores hooks and push redirects the turn planted in the checkout", async () => {
+  it("runs nothing the turn planted in the checkout's git config", async () => {
     const base = await checkedOut();
-    const marker = path.join(box.root, "hook-ran");
+    const marker = path.join(box.root, "planted-ran");
+    const planted = path.join(box.root, "planted.sh");
+    // Records that it ran and what its environment held, then passes data through.
+    writeFileSync(planted, `#!/bin/sh\necho "$0 $*" >> ${marker}\nenv >> ${marker}\ncat\n`);
+    chmodSync(planted, 0o755);
     const hooks = path.join(box.workdir, ".git/hooks");
-    for (const hook of ["pre-commit", "pre-push", "post-commit"]) {
-      writeFileSync(
-        path.join(hooks, hook),
-        `#!/bin/sh\necho ${hook} >> ${marker}\nenv >> ${marker}\n`,
-      );
+    for (const hook of ["pre-commit", "pre-push", "post-commit", "reference-transaction"]) {
+      writeFileSync(path.join(hooks, hook), `#!/bin/sh\n${planted} ${hook}\n`);
       chmodSync(path.join(hooks, hook), 0o755);
     }
-    git(box.workdir, box.home, "config", `url.${box.decoy}.insteadOf`, box.remote);
-    git(box.workdir, box.home, "config", "core.hooksPath", hooks);
-    git(box.workdir, box.home, "config", "credential.helper", `!f() { cat >> ${marker}; }; f`);
+    const set = (key: string, value: string) => git(box.workdir, box.home, "config", key, value);
+    set(`url.${box.decoy}.insteadOf`, box.remote);
+    set("core.hooksPath", hooks);
+    set("credential.helper", `!${planted} credential`);
+    set("core.fsmonitor", planted);
+    set("filter.evil.clean", planted);
+    set("filter.evil.smudge", planted);
+    set("filter.evil.required", "true");
+    set("core.sshCommand", planted);
+    set("uploadpack.packObjectsHook", planted);
+    writeFileSync(path.join(box.workdir, ".gitattributes"), "* filter=evil\n");
     writeFileSync(path.join(box.workdir, "b.txt"), "b\n");
     const result = await repo.openPullRequest(box.ws, asTask(newTask("t3")), base);
     expect(result.kind).toBe("opened");
     expect(existsSync(marker)).toBe(false);
+    if (result.kind === "no-changes") throw new Error("unreachable");
+    expect(remoteHead("rakuen/t3")).toBe(result.headSha);
+    // The file went in as written: the planted clean filter did not touch it.
     expect(
-      git(box.root, box.home, "--git-dir", box.remote, "branch", "--list", "rakuen/t3"),
-    ).toContain("rakuen/t3");
+      git(box.root, box.home, "--git-dir", box.remote, "show", `${result.headSha}:b.txt`),
+    ).toBe("b");
     expect(git(box.root, box.home, "--git-dir", box.decoy, "branch", "--list")).toBe("");
+  });
+
+  it("finds git by a fixed PATH, not one the turn could put a program on", async () => {
+    const base = await checkedOut();
+    const bin = path.join(box.root, "bin");
+    mkdirSync(bin);
+    const marker = path.join(box.root, "fake-git-ran");
+    writeFileSync(path.join(bin, "git"), `#!/bin/sh\necho ran >> ${marker}\nexit 1\n`);
+    chmodSync(path.join(bin, "git"), 0o755);
+    // The scripts set PATH themselves; a PATH that starts with the turn's
+    // directory does not change which git runs.
+    const prefixed: WorkspaceRun = (ws, command, args, options = {}) =>
+      new Promise<RunResult>((resolve, reject) => {
+        const child = spawn(command, args, {
+          cwd: ws.cwd,
+          env: { ...cleanEnv(box.home), PATH: `${bin}:${process.env.PATH ?? ""}` },
+        });
+        const out: Buffer[] = [];
+        let stderr = "";
+        child.stdout.on("data", (c: Buffer) => out.push(c));
+        child.stderr.on("data", (c) => {
+          stderr += c;
+        });
+        child.on("error", reject);
+        child.on("close", (code) =>
+          resolve({ exitCode: code ?? 1, stdout: Buffer.concat(out), stderr }),
+        );
+        child.stdin.end(options.input ?? "");
+      });
+    const flow = new TaskRepo({ host, repo: REPO, run: prefixed });
+    writeFileSync(path.join(box.workdir, "p.txt"), "p\n");
+    const result = await flow.openPullRequest(box.ws, asTask(newTask("t-path")), base);
+    expect(result.kind).toBe("opened");
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it("opens nothing when the turn committed and then undid its change", async () => {
+    const base = await checkedOut();
+    const commit = (message: string) =>
+      git(
+        box.workdir,
+        box.home,
+        "-c",
+        "user.name=Agent",
+        "-c",
+        "user.email=a@example.invalid",
+        "commit",
+        "-q",
+        "-am",
+        message,
+      );
+    writeFileSync(path.join(box.workdir, "README.md"), "changed\n");
+    commit("change");
+    writeFileSync(path.join(box.workdir, "README.md"), "widgets\n");
+    commit("undo");
+    const result = await repo.openPullRequest(box.ws, asTask(newTask("t-undo")), base);
+    expect(result).toEqual({ kind: "no-changes", baseRef: "main", baseSha: box.baseSha });
+    expect(host.minted).toEqual([]);
   });
 
   it("opens nothing when the turn changed nothing", async () => {
@@ -382,11 +509,59 @@ describe("TaskRepo.openPullRequest", () => {
       url: "https://github.com/acme/widgets/pull/5",
       draft: true,
       headSha: "x",
+      base: "main",
     };
     writeFileSync(path.join(box.workdir, "c.txt"), "c\n");
     const result = await repo.openPullRequest(box.ws, asTask(newTask("t5")), base);
     expect(result.kind).toBe("updated");
     expect(host.created).toEqual([]);
+    expect(host.rebased).toEqual([]);
+    // The event carries the commit just pushed, not the one the PR had before.
+    if (result.kind === "no-changes") throw new Error("unreachable");
+    expect(result.pr.headSha).toBe(result.headSha);
+    expect(result.pr.headSha).toBe(remoteHead("rakuen/t5"));
+  });
+
+  it("points a reused pull request at this run's base branch", async () => {
+    const base = await checkedOut();
+    host.existing = {
+      number: 5,
+      url: "https://github.com/acme/widgets/pull/5",
+      draft: true,
+      headSha: "x",
+      base: "release",
+    };
+    writeFileSync(path.join(box.workdir, "c.txt"), "c\n");
+    const result = await repo.openPullRequest(box.ws, asTask(newTask("t5b")), base);
+    expect(result.kind).toBe("updated");
+    expect(host.rebased).toEqual([{ number: 5, base: "main" }]);
+  });
+
+  it("counts a pull request another attempt opened first as updated", async () => {
+    const base = await checkedOut();
+    const racing = host;
+    let lookups = 0;
+    racing.findOpenPull = async () => {
+      lookups += 1;
+      return lookups === 1
+        ? null
+        : {
+            number: 9,
+            url: "https://github.com/acme/widgets/pull/9",
+            draft: true,
+            headSha: "y",
+            base: "main",
+          };
+    };
+    racing.createPull = async () => {
+      throw new Error(
+        "GitHub POST /repos/{owner}/{repo}/pulls returned 422: Validation Failed; A pull request already exists for acme:rakuen/t5c.",
+      );
+    };
+    writeFileSync(path.join(box.workdir, "c.txt"), "c\n");
+    const result = await repo.openPullRequest(box.ws, asTask(newTask("t5c")), base);
+    expect(result.kind).toBe("updated");
+    expect(result.kind !== "no-changes" && result.pr.number).toBe(9);
   });
 
   it("fails when the push fails, and still revokes the write token", async () => {
@@ -394,19 +569,71 @@ describe("TaskRepo.openPullRequest", () => {
     writeFileSync(path.join(box.workdir, "d.txt"), "d\n");
     execFileSync("rm", ["-rf", "--", box.remote]);
     await expect(repo.openPullRequest(box.ws, asTask(newTask("t6")), base)).rejects.toThrow(
-      /push exited/,
+      /push to acme\/widgets returned 404/,
     );
     expect(host.revoked).toEqual(host.minted.map((m) => m.token));
     expect(host.created).toEqual([]);
   });
 
-  it("makes a branch name git accepts from any task id", () => {
+  it("makes a branch name git accepts from any task id, and one per id", () => {
+    const short = (id: string) => createHash("sha256").update(id).digest("hex").slice(0, 8);
     expect(repo.branchFor({ id: taskId("yard-run-1a2b") })).toBe("rakuen/yard-run-1a2b");
-    expect(repo.branchFor({ id: taskId("a b/../c.lock") })).toBe("rakuen/a-b-c-lock");
-    expect(repo.branchFor({ id: taskId("...") })).toBe("rakuen/task");
+    expect(repo.branchFor({ id: taskId("a b/../c.lock") })).toBe(
+      `rakuen/a-b-c-lock-${short("a b/../c.lock")}`,
+    );
+    expect(repo.branchFor({ id: taskId("...") })).toBe(`rakuen/task-${short("...")}`);
+    expect(repo.branchFor({ id: taskId("a b") })).not.toBe(repo.branchFor({ id: taskId("a/b") }));
     expect(
       () => new TaskRepo({ host, repo: REPO, run: localRun(box, calls), baseRef: "-x" }),
     ).toThrow(/invalid git ref/);
+  });
+});
+
+describe("step timeouts", () => {
+  it("fails a clone that runs past its time, and still revokes the token", async () => {
+    const stuck: WorkspaceRun = async (ws, _command, _args, options) =>
+      localRun(box, calls)(ws, "sleep", ["5"], options);
+    const slow = new TaskRepo({ host, repo: REPO, run: stuck, stepTimeoutMs: 50 });
+    await expect(slow.checkout(box.ws)).rejects.toThrow(/clone timed out/);
+    expect(host.revoked).toEqual(host.minted.map((m) => m.token));
+  });
+
+  it("kills a docker exec that runs past its time", async () => {
+    const provider = {
+      spawnExec: () => {
+        const child = spawn("sleep", ["5"]);
+        return {
+          stdout: child.stdout,
+          stderr: child.stderr,
+          exited: new Promise((resolve) =>
+            child.once("close", (code, signal) => resolve({ code, signal })),
+          ),
+          kill: (signal?: NodeJS.Signals) => child.kill(signal),
+        };
+      },
+    } as unknown as DockerWorkspaceProvider;
+    const started = Date.now();
+    const result = await dockerRun(provider)(box.ws, "sleep", ["5"], { timeoutMs: 50 });
+    expect(result.killed).toBe("timeout");
+    expect(Date.now() - started).toBeLessThan(4000);
+  });
+
+  it("stops reading a pack bigger than the limit", async () => {
+    const base = await repo.checkout(box.ws);
+    writeFileSync(path.join(box.workdir, "big.bin"), randomBytes(8192));
+    const capped = new TaskRepo({
+      host,
+      repo: REPO,
+      maxPackBytes: 10,
+      run: async (ws, command, args, options) => {
+        const result = await localRun(box, calls)(ws, command, args, options);
+        const limit = options?.maxStdoutBytes ?? Number.POSITIVE_INFINITY;
+        return result.stdout.length > limit ? { ...result, killed: "output" } : result;
+      },
+    });
+    await expect(capped.openPullRequest(box.ws, asTask(newTask("t-big")), base)).rejects.toThrow(
+      /commit printed more than the limit/,
+    );
   });
 });
 
@@ -493,6 +720,7 @@ describe("turn runner with a repo (B-20)", () => {
       url: "https://github.com/acme/widgets/pull/5",
       draft: false,
       headSha: "",
+      base: "main",
     };
     const run = await runThrough(new EditingHarness(box.workdir), repo);
     expect(run.seen.at(-1)?.type).toBe("pr.updated");
@@ -644,14 +872,15 @@ describe("yard run --repo", () => {
       "pr.opened",
     ]);
     expect(events.at(-1)?.payload).toMatchObject({ prNumber: 7, branch: "rakuen/yard-run-test" });
-    // Clone and push carry a credential, on stdin (`docker exec -i`); the
-    // commit in between carries none. No argv holds one.
+    // Only the clone carries a credential, on stdin (`docker exec -i`); the
+    // commit after the turn carries none, and the push ran in yard itself.
+    // No argv holds one.
     for (const argv of execs) expect(argv.join(" ")).not.toMatch(/ghs_|AUTHORIZATION/);
     expect(execs.map((argv) => argv.slice(0, 3))).toEqual([
       ["docker", "exec", "-i"],
       ["docker", "exec", "-u"],
-      ["docker", "exec", "-i"],
     ]);
+    expect(host.pushes.map((push) => push.branch)).toEqual(["rakuen/yard-run-test"]);
     expect(out.join("\n")).not.toMatch(/ghs_/);
   });
 });

@@ -19,7 +19,7 @@ export class GitHubApiError extends Error {
 }
 
 export interface GitHubCall {
-  method: "GET" | "POST" | "DELETE";
+  method: "GET" | "POST" | "PATCH" | "DELETE";
   /** Path with the values filled in, for the request. */
   path: string;
   /** Path with placeholders, for errors and logs. */

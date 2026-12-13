@@ -15,6 +15,8 @@ export interface PullRequestRef {
   url: string;
   draft: boolean;
   headSha: string;
+  /** The branch it merges into. */
+  base: string;
 }
 
 export interface NewPullRequest {
@@ -100,6 +102,28 @@ export class GitHubPulls {
     }
     return pullRef(repo, body);
   }
+
+  /** Points an open pull request at another base branch. */
+  async setBase(
+    repo: GitHubRepo,
+    token: string,
+    number: number,
+    base: string,
+  ): Promise<PullRequestRef> {
+    const body = await githubRequest(this.http, {
+      method: "PATCH",
+      path: `/repos/${seg(repo.owner)}/${seg(repo.name)}/pulls/${seg(number)}`,
+      route: "/repos/{owner}/{repo}/pulls/{number}",
+      bearer: token,
+      body: { base },
+    });
+    return pullRef(repo, body);
+  }
+}
+
+/** True for GitHub's 422 when an open pull request from that branch already exists. */
+export function isAlreadyExists(error: unknown): boolean {
+  return error instanceof Error && /a pull request already exists/i.test(error.message);
 }
 
 /**
@@ -116,10 +140,12 @@ export function pullRef(repo: GitHubRepo, raw: unknown): PullRequestRef {
     throw new Error(`GitHub returned an unexpected pull request URL for #${raw.number}`);
   }
   const head = isRecord(raw.head) ? raw.head.sha : undefined;
+  const base = isRecord(raw.base) ? raw.base.ref : undefined;
   return {
     number: raw.number,
     url: raw.html_url,
     draft: raw.draft === true,
     headSha: typeof head === "string" ? head : "",
+    base: typeof base === "string" ? base : "",
   };
 }
