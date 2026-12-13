@@ -45,6 +45,7 @@ const code = await runYard(process.argv.slice(2), {
   out,
   err,
   signal: controller.signal,
+  env: process.env,
   onProvider: (created) => {
     provider = created;
   },

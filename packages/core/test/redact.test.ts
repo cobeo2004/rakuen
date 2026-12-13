@@ -19,4 +19,22 @@ describe("redactSecrets", () => {
     expect(output).toContain("CURSOR_API_KEY=[REDACTED]");
     expect(output).toContain("echo ");
   });
+
+  it("masks GitHub App installation tokens and git basic-auth headers", () => {
+    const output = redactSecrets(
+      "fatal: ghs_16C7e42F292c6912E7710c838347Ae178B4a and gho_abc123def; " +
+        "AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46Z2hzX3NlY3JldA==; basic configuration",
+    );
+    expect(output).toBe(
+      "fatal: ghs_••••••••• and gho_•••••••••; AUTHORIZATION: basic [REDACTED]; basic configuration",
+    );
+  });
+
+  it("masks PEM private keys, whole or cut off", () => {
+    const key =
+      "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nSECRETBODY\n-----END RSA PRIVATE KEY-----";
+    expect(redactSecrets(`key: ${key} done`)).toBe("key: [REDACTED PRIVATE KEY] done");
+    expect(redactSecrets("-----BEGIN PRIVATE KEY-----\nSECRETBODY")).toBe("[REDACTED PRIVATE KEY]");
+    expect(redactSecrets("-----BEGIN PUBLIC KEY-----\nabc")).toContain("PUBLIC KEY");
+  });
 });

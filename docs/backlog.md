@@ -420,10 +420,23 @@ Follow-ups:
 
 **Acceptance criteria**
 
-- [ ] The task gets a branch and a pull request. Opening it appends `pr.opened`.
-- [ ] The PR body has an Evidence heading that B-36 will fill. It can be empty in this PR.
-- [ ] The credential used from the workspace cannot act on a second repo. Document the test or the `gh` scope check.
-- [ ] Workers do not receive a user OAuth token.
+- [x] The task gets a branch and a pull request. Opening it appends `pr.opened`.
+- [x] The PR body has an Evidence heading that B-36 will fill. It can be empty in this PR.
+- [x] The credential used from the workspace cannot act on a second repo. Document the test or the `gh` scope check.
+- [x] Workers do not receive a user OAuth token.
+
+**Status.** Built on a branch for issue #21, not merged. `packages/integrations` (GitHub under `src/github`: the GitHub App, one-repo installation tokens checked twice, pull request calls) and `TaskRepo` in yardd (clone before the turn; after it, commit in the workspace with no credential and push the pack from yardd; pull request, `pr.opened`), reached through `createTurnRunner({ repo })` and `yard run --repo`. See [yardd](areas/yardd.md#pull-request-out-b-20).
+
+Follow-ups:
+
+- Run it from a yardd worker that appends events to the store, and read the repository from the project's `repo_url` (both wait on the B-13 follow-up worker).
+- Don't overwrite commits a person pushed to a task branch on a rerun (today the branch is replaced).
+- Stream the pack to GitHub instead of holding it in yardd's memory (cap is 256 MiB today, and a pack can run a few hundred bytes over it), and update a reused pull request's body to the new head commit.
+- Make branch names collision-proof against crafted ids (an id can be chosen to equal another id's cleaned name plus hash).
+- Pass Ctrl-C into the pull request calls; today one that lands after the lookup starts does not stop the create.
+- Keep the clone token out of the workspace too (fetch the pack in yardd and hand it over), if a pre-turn read token is ever judged too much.
+- A live run against a real App and repository once the `yard-ws` image (B-02) has `git`; CI stays offline.
+- Mark the draft ready and add the evidence check run with B-36.
 
 ---
 
