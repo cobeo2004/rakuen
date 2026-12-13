@@ -621,6 +621,10 @@ describe("sticky switches", () => {
     await pushed.router.latestLoadPromise;
     expect(pushed.router.history.location.search).toBe("?kind=screenshot");
     expect(pushed.router.history.length).toBe(length);
+    // It stepped back: the item is still the entry ahead. Clearing in place would have replaced it.
+    pushed.router.history.forward();
+    await pushed.router.latestLoadPromise;
+    expect(pushed.router.history.location.search).toContain("item=shot_31");
     const direct = await open(`/o/${O}/evidence?item=shot_31`);
     closeEvidenceItem();
     await direct.router.latestLoadPromise;
