@@ -5,6 +5,9 @@ import { createYardMcpServer, type YardMcpServerOptions } from "./server.js";
  * Streamable HTTP in stateless mode: each POST gets its own server and
  * transport, so the handler works the same behind Node (Hono) and on
  * Cloudflare later. GET and DELETE are not used without sessions.
+ *
+ * With no `checkToken`, every tool call is refused ("token check not
+ * configured"). Pass the real check (B-31) before mounting it anywhere.
  */
 export function createYardMcpFetchHandler(
   options: YardMcpServerOptions = {},

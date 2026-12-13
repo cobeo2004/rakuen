@@ -15,5 +15,17 @@ export type TokenDecision = { ok: true } | { ok: false; reason: string };
  */
 export type TokenCheck = (request: TokenCheckRequest) => TokenDecision | Promise<TokenDecision>;
 
-/** Default until B-31: every call passes. Nothing behind it is implemented yet. */
+/**
+ * Stdio default until B-31: every call passes. A stdio server is only reachable
+ * by the process that spawned it, and nothing behind the tools is built yet.
+ */
 export const allowAllTokens: TokenCheck = () => ({ ok: true });
+
+/**
+ * HTTP default: every call is refused until the caller passes a real
+ * `checkToken`, so a handler mounted without one never serves tools.
+ */
+export const denyUnconfiguredTokens: TokenCheck = () => ({
+  ok: false,
+  reason: "token check not configured",
+});

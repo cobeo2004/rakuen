@@ -6,11 +6,13 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  allowAllTokens,
   createYardMcpFetchHandler,
   serveYardMcpStdio,
   type TokenCheck,
   YARD_TOOLS,
   type YardMcpServerOptions,
+  YardToolPublicError,
   YardToolRegistry,
 } from "../src/index.ts";
 
@@ -49,10 +51,17 @@ afterEach(async () => {
   while (open.length) await open.pop()?.();
 });
 
+const quiet = { onError: () => {} };
+
 async function stdioClient(options: YardMcpServerOptions & { token?: string } = {}) {
   const toServer = new PassThrough();
   const toClient = new PassThrough();
-  const server = await serveYardMcpStdio({ ...options, stdin: toServer, stdout: toClient });
+  const server = await serveYardMcpStdio({
+    ...quiet,
+    ...options,
+    stdin: toServer,
+    stdout: toClient,
+  });
   const client = new Client({ name: "test", version: "0" });
   await client.connect(new PipeClientTransport(toClient, toServer));
   open.push(async () => {
@@ -62,8 +71,12 @@ async function stdioClient(options: YardMcpServerOptions & { token?: string } = 
   return client;
 }
 
-async function httpClient(options: YardMcpServerOptions = {}, token?: string) {
-  const handler = createYardMcpFetchHandler(options);
+/** HTTP denies by default, so these tests pass a check unless they test the default. */
+async function httpClient(
+  options: YardMcpServerOptions = { checkToken: allowAllTokens },
+  token?: string,
+) {
+  const handler = createYardMcpFetchHandler({ ...quiet, ...options });
   const client = new Client({ name: "test", version: "0" });
   await client.connect(
     new StreamableHTTPClientTransport(new URL("http://yardd.test/mcp"), {
@@ -116,25 +129,67 @@ describe.each(transports)("yard-mcp over %s", (_name, connect) => {
       echoed: args.status,
       transport: context.transport,
     }));
-    const client = await connect({ registry });
+    const client = await connect({ registry, checkToken: allowAllTokens });
     const result = await client.callTool({ name: "report_status", arguments: { status: "green" } });
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent).toMatchObject({ ok: true, echoed: "green" });
   });
 
-  it("turns a throwing handler into a structured error", async () => {
+  it("turns a throwing handler into a generic error and logs the real one", async () => {
+    const logged: unknown[] = [];
     const registry = new YardToolRegistry().register("ask_user", () => {
-      throw new Error("no question");
+      throw new Error("db password is hunter2");
     });
-    const client = await connect({ registry });
+    const client = await connect({
+      registry,
+      checkToken: allowAllTokens,
+      onError: (error) => logged.push(error),
+    });
     const result = await client.callTool({ name: "ask_user", arguments: {} });
     expect(result.isError).toBe(true);
     expect(result.structuredContent).toEqual({
       ok: false,
       error: "handler_failed",
       tool: "ask_user",
-      message: "no question",
+      message: "handler failed",
     });
+    expect(JSON.stringify(result)).not.toContain("hunter2");
+    expect(logged).toHaveLength(1);
+  });
+
+  it("passes on the message of a YardToolPublicError", async () => {
+    const registry = new YardToolRegistry().register("ask_user", () => {
+      throw new YardToolPublicError("question is empty");
+    });
+    const client = await connect({ registry, checkToken: allowAllTokens });
+    const result = await client.callTool({ name: "ask_user", arguments: {} });
+    expect(result.structuredContent).toMatchObject({ message: "question is empty" });
+  });
+
+  it("refuses the call when the token check throws, without leaking its error", async () => {
+    const logged: string[] = [];
+    let ran = false;
+    const registry = new YardToolRegistry().register("report_status", () => {
+      ran = true;
+      return { ok: true };
+    });
+    const client = await connect({
+      registry,
+      checkToken: () => {
+        throw new Error("signing key /etc/yard/key missing");
+      },
+      onError: (_error, context) => logged.push(context.stage),
+    });
+    const result = await client.callTool({ name: "report_status", arguments: {} });
+    expect(result.structuredContent).toEqual({
+      ok: false,
+      error: "unauthorized",
+      tool: "report_status",
+      reason: "token check failed",
+    });
+    expect(JSON.stringify(result)).not.toContain("signing key");
+    expect(ran).toBe(false);
+    expect(logged).toEqual(["token_check"]);
   });
 });
 
@@ -182,6 +237,42 @@ describe("token check hook", () => {
     const client = await httpClient({ registry, checkToken: onlySecret });
     await client.callTool({ name: "message_parent", arguments: {} });
     expect(ran).toBe(false);
+  });
+});
+
+describe("defaults", () => {
+  it("refuses every HTTP tool call when no token check is configured", async () => {
+    const registry = new YardToolRegistry().register("report_status", () => ({ ok: true }));
+    const client = await httpClient({ registry }, "any-token");
+    const result = await client.callTool({ name: "report_status", arguments: {} });
+    expect(result.structuredContent).toEqual({
+      ok: false,
+      error: "unauthorized",
+      tool: "report_status",
+      reason: "token check not configured",
+    });
+  });
+
+  it("refuses an HTTP call from a handler made with no options at all", async () => {
+    const handler = createYardMcpFetchHandler();
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("http://yardd.test/mcp"), {
+        fetch: (url, init) => handler(new Request(url, init)),
+      }),
+    );
+    open.push(() => client.close());
+    const result = await client.callTool({ name: "spawn_subtasks", arguments: {} });
+    expect(result.structuredContent).toMatchObject({
+      error: "unauthorized",
+      reason: "token check not configured",
+    });
+  });
+
+  it("lets stdio calls through with no token check, for the spawning process", async () => {
+    const client = await stdioClient();
+    const result = await client.callTool({ name: "spawn_subtasks", arguments: {} });
+    expect(result.structuredContent).toMatchObject({ error: "not_implemented" });
   });
 });
 

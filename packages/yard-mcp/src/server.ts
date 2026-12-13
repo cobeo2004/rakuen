@@ -8,14 +8,28 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { toolByName, YARD_TOOLS } from "./catalogue.js";
 import { type ToolCallContext, YardToolRegistry, type YardTransport } from "./registry.js";
-import { allowAllTokens, type TokenCheck } from "./token-check.js";
+import { allowAllTokens, denyUnconfiguredTokens, type TokenCheck } from "./token-check.js";
 
 export const YARD_MCP_SERVER_NAME = "rakuen-yard";
 export const YARD_MCP_SERVER_VERSION = "0.0.0";
 
 export interface YardMcpServerOptions {
   registry?: YardToolRegistry;
+  /**
+   * Runs before every tool call. Defaults to `allowAllTokens` on stdio and
+   * `denyUnconfiguredTokens` on HTTP.
+   */
   checkToken?: TokenCheck;
+  /** Server-side log for a token check or handler that throws. Defaults to `console.error`. */
+  onError?: (error: unknown, context: { tool: string; stage: "token_check" | "handler" }) => void;
+}
+
+/**
+ * Throw this from a handler when the message is safe for the agent to read.
+ * Any other error reaches the agent as a generic "handler failed".
+ */
+export class YardToolPublicError extends Error {
+  override name = "YardToolPublicError";
 }
 
 export interface YardMcpSessionOptions extends YardMcpServerOptions {
@@ -74,7 +88,13 @@ function bearerToken(headers: Record<string, string | string[] | undefined> | un
 /** One MCP server for one connection (stdio) or one request (stateless HTTP). */
 export function createYardMcpServer(options: YardMcpSessionOptions): Server {
   const registry = options.registry ?? new YardToolRegistry();
-  const checkToken = options.checkToken ?? allowAllTokens;
+  const checkToken =
+    options.checkToken ?? (options.transport === "http" ? denyUnconfiguredTokens : allowAllTokens);
+  const onError =
+    options.onError ??
+    ((error, context) => {
+      console.error(`yard-mcp ${context.stage} failed for ${context.tool}`, error);
+    });
   const server = new Server(
     { name: YARD_MCP_SERVER_NAME, version: YARD_MCP_SERVER_VERSION },
     { capabilities: { tools: {} } },
@@ -96,7 +116,13 @@ export function createYardMcpServer(options: YardMcpSessionOptions): Server {
     }
     const token =
       options.transport === "http" ? bearerToken(extra.requestInfo?.headers) : options.token;
-    const decision = await checkToken({ token, tool, transport: options.transport });
+    let decision: Awaited<ReturnType<TokenCheck>>;
+    try {
+      decision = await checkToken({ token, tool, transport: options.transport });
+    } catch (error) {
+      onError(error, { tool: name, stage: "token_check" });
+      decision = { ok: false, reason: "token check failed" };
+    }
     if (!decision.ok) {
       return errorResult({ ok: false, error: "unauthorized", tool: name, reason: decision.reason });
     }
@@ -108,8 +134,21 @@ export function createYardMcpServer(options: YardMcpSessionOptions): Server {
     try {
       return okResult(await handler(request.params.arguments ?? {}, context));
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return errorResult({ ok: false, error: "handler_failed", tool: name, message });
+      if (error instanceof YardToolPublicError) {
+        return errorResult({
+          ok: false,
+          error: "handler_failed",
+          tool: name,
+          message: error.message,
+        });
+      }
+      onError(error, { tool: name, stage: "handler" });
+      return errorResult({
+        ok: false,
+        error: "handler_failed",
+        tool: name,
+        message: "handler failed",
+      });
     }
   });
 

@@ -22,10 +22,12 @@ export {
   type YardMcpServerOptions,
   type YardMcpSessionOptions,
   type YardToolError,
+  YardToolPublicError,
 } from "./server.js";
 export { serveYardMcpStdio, type YardMcpStdioOptions } from "./stdio.js";
 export {
   allowAllTokens,
+  denyUnconfiguredTokens,
   type TokenCheck,
   type TokenCheckRequest,
   type TokenDecision,

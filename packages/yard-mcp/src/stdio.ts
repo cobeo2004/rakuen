@@ -15,6 +15,7 @@ export async function serveYardMcpStdio(options: YardMcpStdioOptions = {}): Prom
   const server = createYardMcpServer({
     registry: options.registry,
     checkToken: options.checkToken,
+    onError: options.onError,
     transport: "stdio",
     token: options.token ?? process.env.YARD_TASK_TOKEN,
   });
