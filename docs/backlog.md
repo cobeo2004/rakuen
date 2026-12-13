@@ -899,6 +899,7 @@ Follow-ups:
 - **Milestone:** MVP W5: evidence
 - **Labels:** `lane:design`
 - **Dependencies:** B-52
+- **Status:** built on branch `claude/project-thread-h08xfr`, waiting for review and QA; see [Web](areas/web.md#task-trees-and-evidence-b-52). The crumb overlap is gone on phones since #74 (the top bar replaces the crumbs); the tag no longer wraps beside long crumbs on tablets.
 
 **Goal.** Close the small items QA and review left open when the trees and evidence screens merged in #75.
 

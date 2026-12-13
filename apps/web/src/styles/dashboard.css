@@ -414,10 +414,16 @@
   text-transform: uppercase;
   color: var(--fg-tertiary);
 }
+/*
+ * flex: none and nowrap so a row of long crumbs can't squeeze it to "EXAMPLE"
+ * with "DATA" spilling onto a second line over the crumbs (B-53).
+ */
 .example-tag {
   display: inline-flex;
+  flex: none;
   align-items: center;
   height: 20px;
+  white-space: nowrap;
   padding: 0 var(--space-2);
   border-radius: var(--radius-full);
   border: 1px dashed var(--border-strong);

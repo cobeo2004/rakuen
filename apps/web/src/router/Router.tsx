@@ -163,10 +163,25 @@ export function searchHas(search: string, key: string): boolean {
  * one today. Kept here, not in the screen, so the phone top bar's Back can step
  * back to the same entry the screen's own close does.
  */
-let pushedView: { key: string; from: { pathname: string; search: string } } | null = null;
+let pushedView: {
+  key: string;
+  from: { pathname: string; search: string };
+  /** The canonical path of the entry it was pushed from, when `from` is an alias. */
+  path: string;
+} | null = null;
 
-export function rememberPushedView(key: string, from: { pathname: string; search: string }): void {
-  pushedView = { key, from };
+/**
+ * Remember the view just pushed. `path` is the canonical path of the page it
+ * was pushed from, for pages that a short alias also shows: `/evidence` is the
+ * org's `/o/:org/evidence`, and the phone top bar's Back names the canonical
+ * path (B-53). It defaults to `from.pathname`.
+ */
+export function rememberPushedView(
+  key: string,
+  from: { pathname: string; search: string },
+  path: string = from.pathname,
+): void {
+  pushedView = { key, from, path };
 }
 
 export function forgetPushedView(key: string): void {
@@ -175,7 +190,8 @@ export function forgetPushedView(key: string): void {
 
 /**
  * Close the pushed view by stepping Back, when `closeStepsBack` allows it and,
- * if `targetPath` is given, Back would land on that path. Returns whether it
+ * if `targetPath` is given, Back would land on that path (the entry's own path
+ * or its canonical one). Returns whether it
  * stepped back; otherwise the caller clears the view or navigates itself. The
  * view is forgotten either way, except when `key` names another view.
  */
@@ -185,7 +201,12 @@ export function stepBackFromPushedView(
   const view = pushedView;
   if (!view || (options.key !== undefined && view.key !== options.key)) return false;
   pushedView = null;
-  if (options.targetPath !== undefined && options.targetPath !== view.from.pathname) return false;
+  if (
+    options.targetPath !== undefined &&
+    options.targetPath !== view.path &&
+    options.targetPath !== view.from.pathname
+  )
+    return false;
   if (!closeStepsBack(view.from, currentLocation(), view.key)) return false;
   goBack();
   return true;

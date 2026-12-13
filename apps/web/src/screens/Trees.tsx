@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useTreeList } from "../data/DashboardData";
+import { isNoAccess } from "../data/errors";
 import {
   ago,
   agoText,
@@ -19,6 +20,7 @@ import { enc, listPath, type Route, type TreeSort, type TreeState } from "../rou
 import { AppShell, type Crumb } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
 import { MenuButton } from "../ui/MenuButton";
+import { NoAccessState } from "../ui/NoAccess";
 import { Banner, HarnessLogo, PageHeader, Segmented, Skeleton, StatusPill } from "../ui/primitives";
 import { Icon } from "../workspace/icons";
 
@@ -372,6 +374,7 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
 
   const summary = first?.summary;
   const emptyOrg = first !== undefined && first.counts.all === 0 && !filtered;
+  const denied = isNoAccess(list.error) ? list.error : null;
   const caption = emptyOrg
     ? "Every issue you hand Rakuen becomes a tree: one Captain and the workers it spawns."
     : summary
@@ -415,9 +418,19 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
   return (
     <AppShell org={route.org} project={route.project ?? undefined} crumbs={crumbs}>
       <div className="lst-page">
-        <PageHeader title="Task trees" sub={caption} actions={emptyOrg ? null : newTask} />
+        <PageHeader
+          title="Task trees"
+          sub={denied ? null : caption}
+          actions={emptyOrg || denied ? null : newTask}
+        />
         <section className="lst-card flex-1" aria-label="Task trees">
-          {emptyOrg ? (
+          {denied ? (
+            <NoAccessState
+              project={denied.project}
+              what="task trees"
+              allHref={listPath(route.org, null, "trees")}
+            />
+          ) : emptyOrg ? (
             <div className="lst-empty">
               <span className="tile">
                 <Icon name="tree" />
@@ -519,7 +532,7 @@ export function TreesScreen({ route }: { route: TreesRoute }) {
                   />
                 </div>
               </div>
-              {list.isError ? (
+              {list.isError && !denied ? (
                 <div className="p-4">
                   <Banner onRetry={() => void list.refetch()}>
                     Couldn't load task trees. {list.error.message}

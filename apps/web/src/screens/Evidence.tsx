@@ -6,6 +6,7 @@ import {
   useEvidenceItem,
   useRecaptureEvidence,
 } from "../data/DashboardData";
+import { isNoAccess } from "../data/errors";
 import {
   agoText,
   canCopyEvidenceLink,
@@ -15,6 +16,7 @@ import {
   duration,
   evidenceBucket,
   httpsUrl,
+  nextAfterDelete,
   shortSha256,
 } from "../data/lists";
 import type { EvidenceGroup, EvidenceKind, EvidenceSummary, PrState } from "../data/types";
@@ -33,6 +35,7 @@ import { type EvidenceKindFilter, enc, listPath, type Role, type Route } from ".
 import { AppShell, type Crumb } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
 import { MenuButton } from "../ui/MenuButton";
+import { NoAccessState } from "../ui/NoAccess";
 import {
   Banner,
   HarnessBadge,
@@ -235,7 +238,9 @@ function Thumb({
       </span>
       <span className="ev-lbl">
         <Icon name={KIND[item.kind].icon} className="icon icon-sm" />
-        <span className="name">{item.label}</span>
+        <span className="name" title={item.label}>
+          {item.label}
+        </span>
         <span className="claims">{claimText(item)}</span>
       </span>
     </button>
@@ -850,6 +855,12 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
   const role = principal.role;
   const [filterOpen, setFilterOpen] = useState(false);
   const [message, toast] = useToast();
+  // After a delete, focus moves to the next item once the gallery has dropped
+  // the deleted one, or to the gallery when nothing is left (B-53).
+  const [afterDelete, setAfterDelete] = useState<{ deleted: string; next: string | null } | null>(
+    null,
+  );
+  const list = useRef<HTMLElement>(null);
   const [text, setText] = useState(route.q ?? "");
   useEffect(() => setText(route.q ?? ""), [route.q]);
 
@@ -895,12 +906,33 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
       setQuery("item", id);
       return;
     }
-    rememberPushedView("item", now);
+    // The gallery's canonical path, so the top bar's Back (which names
+    // `/o/:org/evidence`) can step back from the short `/evidence` alias too.
+    rememberPushedView("item", now, listPath(route.org, route.project, "evidence"));
     setQueries({ item: id }, { push: true });
   };
   const closeItem = () => {
     if (!stepBackFromPushedView({ key: "item" })) setQuery("item", null);
   };
+
+  useEffect(() => {
+    if (!afterDelete || route.item !== null || index.isFetching) return;
+    const ids = groups.flatMap((group) => group.items.map((item) => item.id));
+    if (ids.includes(afterDelete.deleted)) return;
+    setAfterDelete(null);
+    const next =
+      afterDelete.next && ids.includes(afterDelete.next)
+        ? list.current?.querySelector<HTMLButtonElement>(
+            `[data-thumb="${CSS.escape(afterDelete.next)}"]`,
+          )
+        : null;
+    if (next) {
+      for (const thumb of list.current?.querySelectorAll<HTMLButtonElement>("[data-thumb]") ?? []) {
+        thumb.tabIndex = thumb === next ? 0 : -1;
+      }
+      next.focus();
+    } else list.current?.focus();
+  }, [afterDelete, route.item, index.isFetching, groups]);
 
   const unavailable =
     route.item !== null && !onPage && lookup.isSuccess && lookup.data === null && index.isSuccess;
@@ -914,6 +946,7 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
     route.task !== null ||
     route.projectFilter !== null;
   const emptyOrg = first !== undefined && first.counts.all === 0 && !filtered;
+  const denied = isNoAccess(index.error) ? index.error : null;
 
   const crumbs: Crumb[] = [{ label: "Acme Labs", to: `/o/${enc(route.org)}` }];
   if (route.project)
@@ -987,11 +1020,19 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
         <PageHeader
           title="Evidence"
           sub="Screenshots, recordings and test logs that workers attach to prove acceptance criteria, grouped by pull request."
-          actions={emptyOrg ? null : <div className="ev-scope-lg">{scope}</div>}
+          actions={emptyOrg || denied ? null : <div className="ev-scope-lg">{scope}</div>}
         />
         {unavailable ? <Banner tone="info">That evidence isn't available to you.</Banner> : null}
-        {emptyOrg ? (
+        {denied ? (
           <section className="lst-card flex-1" aria-label="Evidence">
+            <NoAccessState
+              project={denied.project}
+              what="evidence"
+              allHref={listPath(route.org, null, "evidence")}
+            />
+          </section>
+        ) : emptyOrg ? (
+          <section className="lst-card flex-1" aria-label="Evidence" ref={list} tabIndex={-1}>
             <div className="lst-empty">
               <span className="tile">
                 <Icon name="camera" />
@@ -1010,7 +1051,12 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
           </section>
         ) : (
           <div className={`ev-layout ${selected ? "has-item" : ""}`}>
-            <section className="lst-card ev-gallery" aria-label="Evidence gallery">
+            <section
+              className="lst-card ev-gallery"
+              aria-label="Evidence gallery"
+              ref={list}
+              tabIndex={-1}
+            >
               <div className="lst-tbar">
                 <div className="ev-kind">
                   <Segmented<EvidenceKindFilter>
@@ -1159,6 +1205,11 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
                   userName={principal.name}
                   onClose={closeItem}
                   onDeleted={() => {
+                    const ids = groups.flatMap((group) => group.items.map((item) => item.id));
+                    setAfterDelete({
+                      deleted: selected.item.id,
+                      next: nextAfterDelete(ids, selected.item.id),
+                    });
                     closeItem();
                     toast("Evidence deleted");
                   }}

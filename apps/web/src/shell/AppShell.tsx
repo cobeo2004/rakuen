@@ -8,7 +8,7 @@ import { RAIL_QUERY, Sheet, useMediaQuery } from "../ui/responsive";
 import { Icon, type IconName } from "../workspace/icons";
 import { useBackTarget } from "./back";
 import { BottomNav, PhoneTopBar, SearchSheet } from "./PhoneChrome";
-import { principalFrom } from "./principal";
+import { orgRoleFor, principalFrom, roleName } from "./principal";
 import { applyTheme, useTheme } from "./theme";
 
 export interface Crumb {
@@ -57,6 +57,7 @@ function OrgSwitcher({ org, compact }: { org: string; compact: boolean }) {
   const [open, setOpen] = useState(false);
   const orgs = me.data?.orgs ?? [];
   const current = orgs.find((item) => item.slug === org) ?? orgs[0];
+  const { search } = useLocationState();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -73,7 +74,7 @@ function OrgSwitcher({ org, compact }: { org: string; compact: boolean }) {
       window.removeEventListener("keydown", esc);
     };
   }, [open]);
-  const role = current?.role ?? "owner";
+  const role = current ? orgRoleFor(current, current.slug, search) : principalFrom(search).role;
   return (
     <div className="relative" ref={ref}>
       <button
@@ -98,7 +99,7 @@ function OrgSwitcher({ org, compact }: { org: string; compact: boolean }) {
                 {current?.name ?? "…"}
               </span>
               <span className="truncate text-caption text-fg-tertiary">
-                Example org · {role.charAt(0).toUpperCase() + role.slice(1)}
+                Example org · {roleName(role)}
               </span>
             </span>
             <Icon name="chevron" className="icon icon-sm text-fg-tertiary" />
@@ -125,7 +126,9 @@ function OrgSwitcher({ org, compact }: { org: string; compact: boolean }) {
             >
               <span className="org-tile sm">{item.initials}</span>
               <span className="flex-1">{item.name}</span>
-              <span className="text-caption text-fg-tertiary">{item.role}</span>
+              <span className="text-caption text-fg-tertiary">
+                {roleName(orgRoleFor(item, current?.slug, search))}
+              </span>
               {item.slug === current?.slug ? (
                 <Icon name="check" className="icon icon-sm text-accent-text" />
               ) : null}

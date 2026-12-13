@@ -7,7 +7,7 @@ import { Avatar, ExampleTag, ToneDot } from "../ui/primitives";
 import { Sheet } from "../ui/responsive";
 import { Icon } from "../workspace/icons";
 import { type BackTarget, bottomKeyFor } from "./back";
-import { principalFrom } from "./principal";
+import { orgRoleFor, principalFrom, roleName } from "./principal";
 import { applyTheme, useTheme } from "./theme";
 
 /**
@@ -29,6 +29,24 @@ export function SearchSheet({ open, onClose }: { open: boolean; onClose: () => v
       </label>
     </Sheet>
   );
+}
+
+/** The parts of a click that decide whether Back may step history back. */
+export type BackClick = Pick<MouseEvent, "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">;
+
+/**
+ * What the top bar's Back asks of `stepBackFromPushedView`: Back from a view
+ * this page pushed (an evidence item) steps the history back to the entry it
+ * came from, so the phone's own back gesture doesn't reopen it, but only when
+ * it would land on the path the link goes to. `null` for a click that isn't a
+ * plain left click (a new tab or window), which the link handles as usual.
+ */
+export function backStepFor(click: BackClick, href: string): { targetPath?: string } | null {
+  if (click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) {
+    return null;
+  }
+  const targetPath = href.split(/[?#]/, 1)[0];
+  return targetPath ? { targetPath } : {};
 }
 
 /** Top bar: Back (or the brand), the page title, then Search and Notifications. */
@@ -53,19 +71,8 @@ export function PhoneTopBar({
           className="ibtn"
           aria-label={`Back to ${back.label}`}
           onClick={(event) => {
-            // Back from a view this page pushed (an evidence item) steps the
-            // history back to the entry it came from, so the phone's own back
-            // gesture doesn't reopen it. Otherwise the link navigates as usual.
-            if (
-              event.button !== 0 ||
-              event.metaKey ||
-              event.ctrlKey ||
-              event.shiftKey ||
-              event.altKey
-            )
-              return;
-            const targetPath = back.href.split(/[?#]/, 1)[0];
-            if (stepBackFromPushedView(targetPath ? { targetPath } : {})) event.preventDefault();
+            const step = backStepFor(event, back.href);
+            if (step && stepBackFromPushedView(step)) event.preventDefault();
           }}
         >
           <Icon name="back" />
@@ -157,7 +164,7 @@ function MoreSheet({
           <span className="truncate font-medium">{current?.name ?? org}</span>
           <span className="truncate text-caption text-fg-tertiary">
             {fixtures ? "Example org · " : ""}
-            {current?.role ?? ""}
+            {roleName(current ? orgRoleFor(current, current.slug, search) : principal.role)}
           </span>
         </span>
         <Icon
@@ -177,7 +184,9 @@ function MoreSheet({
               >
                 <span className="org-tile sm">{item.initials}</span>
                 <span className="flex-1 truncate">{item.name}</span>
-                <span className="text-caption text-fg-tertiary">{item.role}</span>
+                <span className="text-caption text-fg-tertiary">
+                  {roleName(orgRoleFor(item, current?.slug, search))}
+                </span>
               </button>
             ))
         : null}

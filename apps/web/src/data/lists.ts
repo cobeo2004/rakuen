@@ -399,3 +399,14 @@ export function treeGroupTotals(
     finished: needs ? 0 : counts.finished,
   };
 }
+
+/**
+ * Where focus goes after deleting evidence (B-53): the item after it in the
+ * gallery's order, else the one before it, else null for the list itself.
+ * `ids` is the gallery as it was before the delete.
+ */
+export function nextAfterDelete(ids: readonly string[], deleted: string): string | null {
+  const at = ids.indexOf(deleted);
+  if (at < 0) return null;
+  return ids[at + 1] ?? ids[at - 1] ?? null;
+}

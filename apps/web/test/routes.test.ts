@@ -555,6 +555,32 @@ describe("sticky switches", () => {
     expect(router.history.location.search).toBe("?item=log_8");
   });
 
+  it("top-bar Back steps back from an item opened on the short /evidence alias (B-53)", async () => {
+    const { router } = await open("/evidence?kind=test-log");
+    const none: ParentLookup = { treeKeyOf: () => undefined };
+    // What openItem stores: where it was pushed from, and the gallery's canonical path.
+    rememberPushedView("item", currentLocation(), `/o/${O}/evidence`);
+    setQueries({ item: "log_8" }, { push: true });
+    await router.latestLoadPromise;
+    const pushed = router.history.length;
+    // The top bar's Back names the canonical gallery, not the alias it is on.
+    const href = parentPath(router, "/evidence", "?kind=test-log&item=log_8", none);
+    expect(href).toBe(`/o/${O}/evidence?kind=test-log`);
+    expect(stepBackFromPushedView({ targetPath: `/o/${O}/evidence` })).toBe(true);
+    expect(router.history.location.pathname).toBe("/evidence");
+    expect(router.history.location.search).toBe("?kind=test-log");
+    expect(router.history.length).toBe(pushed);
+  });
+
+  it("without the canonical path, Back from the alias navigates instead (the #75 gap)", async () => {
+    await open("/evidence?item=log_8");
+    rememberPushedView("item", { pathname: "/evidence", search: "" });
+    expect(stepBackFromPushedView({ targetPath: `/o/${O}/evidence` })).toBe(false);
+    // The alias path itself still matches, and an unrelated path still doesn't.
+    rememberPushedView("item", { pathname: "/evidence", search: "" }, `/o/${O}/evidence`);
+    expect(stepBackFromPushedView({ targetPath: `/o/${O}` })).toBe(false);
+  });
+
   it("compare search strings without one key", () => {
     expect(sameSearchExcept("?a=1&b=2", "?b=2&a=1&item=x", "item")).toBe(true);
     expect(sameSearchExcept("a=1", "?a=1", "item")).toBe(true);

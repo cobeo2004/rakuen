@@ -959,6 +959,30 @@
   .ev-layout.has-item .ev-back {
     display: none;
   }
+  /*
+   * Two columns at 390 leave the name about 80px beside the criteria, which cut
+   * "recovery-code-flow" to "recovery-c…" (B-53). The name keeps the first line
+   * to itself and wraps to a second before it truncates; the criteria go under it.
+   */
+  .ev-lbl {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: var(--space-0-5);
+  }
+  .ev-lbl .name {
+    display: -webkit-box;
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .ev-lbl .claims {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
 }
 /* At 1024 and up a list page fills the main area and its cards scroll inside. */
 @media (min-width: 1024px) {
