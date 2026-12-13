@@ -19,6 +19,7 @@ export default defineConfig({
       "@rakuen/memory": path.join(root, "packages/memory/src/index.ts"),
       "@rakuen/store-pg": path.join(root, "packages/store-pg/src/index.ts"),
       "@rakuen/yard-mcp": path.join(root, "packages/yard-mcp/src/index.ts"),
+      "@rakuen/integrations": path.join(root, "packages/integrations/src/index.ts"),
     },
   },
 });

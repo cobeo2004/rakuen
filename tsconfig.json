@@ -18,6 +18,7 @@
     { "path": "packages/store-d1" },
     { "path": "packages/bus-pg" },
     { "path": "packages/bus-cf" },
+    { "path": "packages/integrations" },
     { "path": "packages/workspaces/docker" },
     { "path": "packages/workspaces/cua" },
     { "path": "packages/workspaces/cf-container" },

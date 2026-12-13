@@ -14,6 +14,7 @@
     { "glob": "packages/auth/**", "page": "docs/areas/auth.md" },
     { "glob": "packages/store-pg/**", "page": "docs/areas/yardd.md" },
     { "glob": "packages/bus-pg/**", "page": "docs/areas/yardd.md" },
+    { "glob": "packages/integrations/**", "page": "docs/areas/yardd.md" },
     { "glob": "packages/store-d1/**", "page": "docs/areas/deployment.md" },
     { "glob": "packages/bus-cf/**", "page": "docs/areas/deployment.md" },
     { "glob": "docker-compose.yml", "page": "docs/areas/deployment.md" },
