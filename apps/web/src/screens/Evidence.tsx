@@ -1,4 +1,12 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   useDashboardData,
   useDeleteEvidence,
@@ -861,6 +869,9 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
     null,
   );
   const list = useRef<HTMLElement>(null);
+  const clearLanded = (event: FocusEvent<HTMLElement>) => {
+    if (event.target === event.currentTarget) delete event.currentTarget.dataset.landed;
+  };
   const [text, setText] = useState(route.q ?? "");
   useEffect(() => setText(route.q ?? ""), [route.q]);
 
@@ -931,7 +942,12 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
         thumb.tabIndex = thumb === next ? 0 : -1;
       }
       next.focus();
-    } else list.current?.focus();
+    } else if (list.current) {
+      // Mark it so the ring shows after a mouse delete too (`:focus-visible`
+      // may not match a programmatic focus); cleared on blur.
+      list.current.dataset.landed = "";
+      list.current.focus();
+    }
   }, [afterDelete, route.item, index.isFetching, groups]);
 
   const unavailable =
@@ -1032,7 +1048,13 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
             />
           </section>
         ) : emptyOrg ? (
-          <section className="lst-card flex-1" aria-label="Evidence" ref={list} tabIndex={-1}>
+          <section
+            className="lst-card flex-1"
+            aria-label="Evidence"
+            ref={list}
+            tabIndex={-1}
+            onBlur={clearLanded}
+          >
             <div className="lst-empty">
               <span className="tile">
                 <Icon name="camera" />
@@ -1056,6 +1078,7 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
               aria-label="Evidence gallery"
               ref={list}
               tabIndex={-1}
+              onBlur={clearLanded}
             >
               <div className="lst-tbar">
                 <div className="ev-kind">

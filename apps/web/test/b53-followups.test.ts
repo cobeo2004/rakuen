@@ -7,7 +7,7 @@ import { fakeDashboardData } from "../src/data/fake.ts";
 import { nextAfterDelete } from "../src/data/lists.ts";
 import { MEMBER_PROJECTS } from "../src/fixtures/lists.ts";
 import { backStepFor } from "../src/shell/PhoneChrome.tsx";
-import { orgRoleFor, roleName } from "../src/shell/principal.ts";
+import { principalFrom, roleName } from "../src/shell/principal.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const lists = readFileSync(path.join(here, "../src/styles/lists.css"), "utf8");
@@ -39,24 +39,16 @@ describe("PhoneChrome top-bar Back click (B-53)", () => {
 });
 
 describe("org switcher role caption (B-53)", () => {
-  const acme = { slug: "acme-labs", role: "owner" as const };
-  const side = { slug: "side-studio", role: "member" as const };
-
-  it("follows the dev role on every org once ?role= is set", () => {
-    expect(orgRoleFor(acme, "acme-labs", "?role=member")).toBe("member");
-    expect(orgRoleFor(side, "acme-labs", "role=viewer")).toBe("viewer");
-    expect(orgRoleFor(acme, "acme-labs", "?role=admin&theme=dark")).toBe("admin");
-  });
-
-  it("without ?role=, shows the principal's role on the org on show and the list's elsewhere", () => {
-    expect(orgRoleFor(acme, "acme-labs", "")).toBe("owner");
-    expect(orgRoleFor(side, "side-studio", "")).toBe("owner");
-    expect(orgRoleFor(side, "acme-labs", "")).toBe("member");
+  it("is the dev principal's role, the one every screen checks, whichever org is on show", () => {
+    // The menu and the caption both read it, so they agree before and after a switch.
+    expect(principalFrom("").role).toBe("owner");
+    expect(principalFrom("?role=member").role).toBe("member");
+    expect(principalFrom("role=viewer&theme=dark").role).toBe("viewer");
   });
 
   it("reads as a caption", () => {
     expect(roleName("owner")).toBe("Owner");
-    expect(roleName("viewer")).toBe("Viewer");
+    expect(roleName("member")).toBe("Member");
   });
 });
 
@@ -139,6 +131,12 @@ describe("narrow layout fixes (B-53)", () => {
     expect(name).toContain("-webkit-line-clamp: 2");
     expect(phone).toMatch(/\.ev-lbl \{[^}]*flex-wrap: wrap/);
     expect(phone).toMatch(/\.ev-lbl \.claims \{[^}]*flex-basis: 100%/);
+  });
+
+  it("the gallery shows a focus ring when focus lands on it after a delete", () => {
+    expect(lists).toMatch(
+      /\.lst-card\[data-landed\]:focus[^{]*\{[^}]*outline: 2px solid var\(--accent\)/,
+    );
   });
 
   it("the Example data tag keeps its size beside long crumbs", () => {

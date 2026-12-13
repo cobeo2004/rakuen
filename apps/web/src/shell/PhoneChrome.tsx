@@ -7,7 +7,7 @@ import { Avatar, ExampleTag, ToneDot } from "../ui/primitives";
 import { Sheet } from "../ui/responsive";
 import { Icon } from "../workspace/icons";
 import { type BackTarget, bottomKeyFor } from "./back";
-import { orgRoleFor, principalFrom, roleName } from "./principal";
+import { principalFrom, roleName } from "./principal";
 import { applyTheme, useTheme } from "./theme";
 
 /**
@@ -163,8 +163,8 @@ function MoreSheet({
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate font-medium">{current?.name ?? org}</span>
           <span className="truncate text-caption text-fg-tertiary">
-            {fixtures ? "Example org · " : ""}
-            {roleName(current ? orgRoleFor(current, current.slug, search) : principal.role)}
+            {roleName(principal.role)}
+            {fixtures ? " · Example org" : ""}
           </span>
         </span>
         <Icon
@@ -184,9 +184,7 @@ function MoreSheet({
               >
                 <span className="org-tile sm">{item.initials}</span>
                 <span className="flex-1 truncate">{item.name}</span>
-                <span className="text-caption text-fg-tertiary">
-                  {roleName(orgRoleFor(item, current?.slug, search))}
-                </span>
+                <span className="text-caption text-fg-tertiary">{roleName(principal.role)}</span>
               </button>
             ))
         : null}

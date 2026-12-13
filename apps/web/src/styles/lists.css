@@ -431,6 +431,12 @@
   text-align: left;
   cursor: pointer;
 }
+/* The gallery takes focus after its last item is deleted (B-53). */
+.lst-card[data-landed]:focus,
+.lst-card[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .ev-thumb:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

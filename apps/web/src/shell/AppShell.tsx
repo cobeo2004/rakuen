@@ -8,7 +8,7 @@ import { RAIL_QUERY, Sheet, useMediaQuery } from "../ui/responsive";
 import { Icon, type IconName } from "../workspace/icons";
 import { useBackTarget } from "./back";
 import { BottomNav, PhoneTopBar, SearchSheet } from "./PhoneChrome";
-import { orgRoleFor, principalFrom, roleName } from "./principal";
+import { principalFrom, roleName } from "./principal";
 import { applyTheme, useTheme } from "./theme";
 
 export interface Crumb {
@@ -74,7 +74,7 @@ function OrgSwitcher({ org, compact }: { org: string; compact: boolean }) {
       window.removeEventListener("keydown", esc);
     };
   }, [open]);
-  const role = current ? orgRoleFor(current, current.slug, search) : principalFrom(search).role;
+  const role = roleName(principalFrom(search).role);
   return (
     <div className="relative" ref={ref}>
       <button
@@ -99,7 +99,8 @@ function OrgSwitcher({ org, compact }: { org: string; compact: boolean }) {
                 {current?.name ?? "…"}
               </span>
               <span className="truncate text-caption text-fg-tertiary">
-                Example org · {roleName(role)}
+                {/* Role first, so a narrow sidebar cuts "Example org", not the role. */}
+                {role} · Example org
               </span>
             </span>
             <Icon name="chevron" className="icon icon-sm text-fg-tertiary" />
@@ -126,9 +127,7 @@ function OrgSwitcher({ org, compact }: { org: string; compact: boolean }) {
             >
               <span className="org-tile sm">{item.initials}</span>
               <span className="flex-1">{item.name}</span>
-              <span className="text-caption text-fg-tertiary">
-                {roleName(orgRoleFor(item, current?.slug, search))}
-              </span>
+              <span className="text-caption text-fg-tertiary">{role}</span>
               {item.slug === current?.slug ? (
                 <Icon name="check" className="icon icon-sm text-accent-text" />
               ) : null}
