@@ -26,7 +26,7 @@ export {
   toMicroUsd,
 } from "./budget.js";
 export { type Bus, type BusFilter, type BusSubscription, UnimplementedBus } from "./bus.js";
-export { BudgetError, NotImplementedError } from "./errors.js";
+export { BudgetError, NotImplementedError, TaskStateError } from "./errors.js";
 export {
   dedupeBySeq,
   EVENT_TYPES,
@@ -82,11 +82,14 @@ export {
 } from "./spawn.js";
 export { type TerminalMode, terminalMode } from "./steer.js";
 export {
+  type AppendGuard,
   DEFAULT_TASK_LEASE_MS,
   DEFAULT_TASK_MAX_ATTEMPTS,
   type Evidence,
   type EvidenceKind,
+  FINISHED_TASK_STATUSES,
   type FinishedTaskStatus,
+  isFinishedTaskStatus,
   type NewTask,
   type Note,
   type Org,

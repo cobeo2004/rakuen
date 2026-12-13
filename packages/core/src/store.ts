@@ -10,6 +10,28 @@ export type TaskStatus = "queued" | "running" | "waiting" | "succeeded" | "faile
 /** The statuses a claimed (`running`) task can end in. */
 export type FinishedTaskStatus = Extract<TaskStatus, "succeeded" | "failed" | "cancelled">;
 
+export const FINISHED_TASK_STATUSES: readonly FinishedTaskStatus[] = [
+  "succeeded",
+  "failed",
+  "cancelled",
+];
+
+export function isFinishedTaskStatus(status: TaskStatus): status is FinishedTaskStatus {
+  return (FINISHED_TASK_STATUSES as readonly TaskStatus[]).includes(status);
+}
+
+/**
+ * State checks `appendNextEvent` makes under its row locks, so a task that is
+ * cancelled or finishes while a tool call is in flight gets nothing written
+ * after that change commits (B-16).
+ */
+export interface AppendGuard {
+  /** The task that has to be `running` when the event is written: the tool's caller. */
+  whileRunning?: TaskId;
+  /** Refuse when the event's own task has finished (succeeded, failed or cancelled). */
+  unlessFinished?: boolean;
+}
+
 export type TaskRole = "captain" | "worker";
 
 /** Default length of a task claim's lease (B-50): 5 minutes. */
@@ -166,9 +188,11 @@ export interface Store {
   /**
    * Append with the task's next free `seq` (`max + 1`, or 0 for the first
    * event), so callers that are not the turn's own event stream (yard-mcp
-   * tools, B-16) never pick a seq themselves.
+   * tools, B-16) never pick a seq themselves. With a `guard`, the states it
+   * names are read under the same locks as the write; a failed check throws
+   * `TaskStateError` and writes nothing.
    */
-  appendNextEvent(event: NewTaskEvent): Promise<TaskEvent>;
+  appendNextEvent(event: NewTaskEvent, guard?: AppendGuard): Promise<TaskEvent>;
   /**
    * `ask_user` (B-16): move a `running` task to `waiting` and append its
    * `question` event, together. Returns null and writes nothing when the
@@ -243,7 +267,7 @@ export abstract class UnimplementedStore implements Store {
     throw new NotImplementedError(`${this.id}.appendEvent`);
   }
 
-  async appendNextEvent(_event: NewTaskEvent): Promise<TaskEvent> {
+  async appendNextEvent(_event: NewTaskEvent, _guard?: AppendGuard): Promise<TaskEvent> {
     throw new NotImplementedError(`${this.id}.appendNextEvent`);
   }
 

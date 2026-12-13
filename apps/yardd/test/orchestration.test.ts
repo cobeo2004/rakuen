@@ -421,6 +421,45 @@ describe("message_parent, ask_user, report_status (B-16)", () => {
     expect(await store.listEvents(taskId("sibling"))).toEqual([]);
   });
 
+  // The tool's first read can be stale: the cancel commits after it and before
+  // the write. The store's own check under its lock is what refuses then.
+  function staleRunning(...stale: string[]) {
+    const real = store.getTask.bind(store);
+    return vi.spyOn(store, "getTask").mockImplementation(async (id) => {
+      const task = await real(id);
+      return task && stale.includes(id) ? { ...task, status: "running" } : task;
+    });
+  }
+
+  it.each([
+    ["message_parent", { body: "hi" }],
+    ["report_status", { message: "hi" }],
+  ])(
+    "%s is refused when the caller is cancelled after the tool's first read",
+    async (tool, args) => {
+      await store.updateTaskStatus(taskId("leaf"), "cancelled");
+      staleRunning("leaf");
+      const result = await call(tool, args, "leaf");
+      expect(result.structuredContent).toMatchObject({
+        error: "refused",
+        message: `${tool}: task is cancelled, not running`,
+      });
+      expect(await store.listEvents(taskId("leaf"))).toEqual([]);
+      expect(await store.listEvents(taskId("sibling"))).toEqual([]);
+    },
+  );
+
+  it("message_parent is refused when the parent finishes after the tool's first read", async () => {
+    await store.updateTaskStatus(taskId("sibling"), "succeeded");
+    staleRunning("sibling");
+    const result = await call("message_parent", { body: "hi" }, "leaf");
+    expect(result.structuredContent).toMatchObject({
+      error: "refused",
+      message: "message_parent: parent task is succeeded",
+    });
+    expect(await store.listEvents(taskId("sibling"))).toEqual([]);
+  });
+
   it("message_parent to a waiting parent is kept, so the answer to its question can use it", async () => {
     await call("ask_user", { question: "which?" }, "sibling");
     const result = await call("message_parent", { body: "done" }, "leaf");

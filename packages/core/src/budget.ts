@@ -64,7 +64,8 @@ export function handDownBudget(parent: Budget, requested: Budget): Budget {
   if (requested.maxFanout > parent.maxFanout) {
     throw new BudgetError("child maxFanout exceeds the parent maxFanout");
   }
-  return { ...requested };
+  // Grant the cost the checks above compared, so the child holds no fraction of a micro-dollar.
+  return { ...requested, costUsd: toMicroUsd(requested.costUsd) / 1_000_000 };
 }
 
 /** Subtract a granted child budget from the parent remainder. */

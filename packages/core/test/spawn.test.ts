@@ -160,6 +160,21 @@ describe("planChildSpawn (B-15)", () => {
     ).toThrow(new BudgetError("child costUsd exceeds the parent remainder"));
   });
 
+  it("compares cost in micro-dollars: one child asking 0.1 + 0.2 fits a $0.30 parent", () => {
+    expect(0.1 + 0.2).toBeGreaterThan(0.3);
+    const parent = parentAt(0, { budget: { ...budget, costUsd: 0.3 } });
+    const plan = planChildSpawn(parent, 0, [child("c1", { costUsd: 0.1 + 0.2 })]);
+    expect(plan.children[0]?.budget.costUsd).toBe(0.3);
+    expect(plan.parentBudget.costUsd).toBe(0);
+  });
+
+  it("stores the granted cost rounded to micro-dollars", () => {
+    const parent = parentAt(0, { budget: { ...budget, costUsd: 0.000001 } });
+    const plan = planChildSpawn(parent, 0, [child("c1", { costUsd: 0.0000014 })]);
+    expect(plan.children[0]?.budget.costUsd).toBe(0.000001);
+    expect(plan.parentBudget.costUsd).toBe(0);
+  });
+
   it("does not change the parent it was given", () => {
     const parent = parentAt(0);
     planChildSpawn(parent, 0, [child("c1")]);

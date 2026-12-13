@@ -1,15 +1,18 @@
 import { randomUUID } from "node:crypto";
 import {
+  type AppendGuard,
   type Budget,
   BudgetError,
   type Bus,
   type ChildTaskRequest,
   HARNESS_IDS,
+  isFinishedTaskStatus,
   type NewTaskEvent,
   type Store,
   type Task,
   type TaskEvent,
   type TaskId,
+  TaskStateError,
   taskId,
 } from "@rakuen/core";
 import { z } from "zod";
@@ -81,9 +84,6 @@ const spawnSchema = z.strictObject({
     ),
 });
 
-/** Statuses after which a task takes no more messages. */
-const FINISHED = new Set<Task["status"]>(["succeeded", "failed", "cancelled"]);
-
 const messageSchema = z.strictObject({ body: text(MAX_MESSAGE_LENGTH) });
 
 const askSchema = z.strictObject({
@@ -129,9 +129,9 @@ export function registerOrchestrationTools(
 
   /**
    * The calling task, which has to be `running`: a cancelled, finished or
-   * waiting worker has no turn to speak from. `spawn_subtasks` and `ask_user`
-   * check this again inside the store's lock; for `message_parent` and
-   * `report_status` this read is the check.
+   * waiting worker has no turn to speak from. This read gives the early,
+   * readable refusal; every tool checks again inside the store's lock, so a
+   * cancel that commits mid-call still stops the write.
    */
   async function caller(context: ToolCallContext, tool: string): Promise<Task> {
     const id = await options.resolveCaller(context);
@@ -143,6 +143,24 @@ export function registerOrchestrationTools(
       });
     }
     return task;
+  }
+
+  /** `appendNextEvent` with its state checks, a failed check refused like the early read. */
+  async function appendGuarded(
+    tool: string,
+    event: NewTaskEvent,
+    guard: AppendGuard,
+  ): Promise<TaskEvent> {
+    try {
+      return await store.appendNextEvent(event, guard);
+    } catch (error) {
+      if (!(error instanceof TaskStateError)) throw error;
+      const message =
+        error.role === "caller"
+          ? `${tool}: task is ${error.status}, not running`
+          : `${tool}: parent task is ${error.status}`;
+      throw new YardToolPublicError(message, { code: "refused" });
+    }
   }
 
   async function publish(events: readonly TaskEvent[]): Promise<void> {
@@ -231,13 +249,15 @@ export function registerOrchestrationTools(
     if (!parent) {
       throw new YardToolPublicError("message_parent: parent task not found", { code: "refused" });
     }
-    if (FINISHED.has(parent.status)) {
+    if (isFinishedTaskStatus(parent.status)) {
       throw new YardToolPublicError(`message_parent: parent task is ${parent.status}`, {
         code: "refused",
       });
     }
-    const event = await store.appendNextEvent(
+    const event = await appendGuarded(
+      "message_parent",
       draft(parent, "subtask.message", { fromTaskId: child.id, body: input.body }),
+      { whileRunning: child.id, unlessFinished: true },
     );
     await publish([event]);
     return { ok: true, parentId: parent.id, seq: event.seq };
@@ -263,7 +283,9 @@ export function registerOrchestrationTools(
     const task = await caller(context, "report_status");
     const payload: Record<string, unknown> = { source: "worker", message: input.message };
     if (input.state) payload.state = input.state;
-    const event = await store.appendNextEvent(draft(task, "status", payload));
+    const event = await appendGuarded("report_status", draft(task, "status", payload), {
+      whileRunning: task.id,
+    });
     await publish([event]);
     return { ok: true, seq: event.seq };
   });

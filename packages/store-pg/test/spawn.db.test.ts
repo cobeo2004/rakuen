@@ -7,11 +7,12 @@ import {
   type NewTaskEvent,
   orgId,
   projectId,
+  TaskStateError,
   taskId,
 } from "@rakuen/core";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { PgStore } from "../src/index.js";
+import { createDb, lockSpawnParentQuery, PgStore } from "../src/index.js";
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -163,11 +164,11 @@ describe.skipIf(!url)("PgStore spawn, next-seq events and ask_user (B-15, B-16)"
   });
 
   it("a spawn under the root does not block a spawn in another subtree", async () => {
-    // Hold the root's row with the lock a spawn under the captain takes, mid-transaction.
-    const client = await admin.connect();
-    try {
-      await client.query("BEGIN");
-      await client.query(`SELECT id FROM "${schema}".task WHERE id = 'cap' FOR NO KEY UPDATE`);
+    // Hold the root's row with the same lock a spawn under the captain takes, mid-transaction.
+    // Taking it through lockSpawnParentQuery means a switch back to FOR UPDATE fails this test.
+    const holder = createDb(pool());
+    await holder.transaction().execute(async (trx) => {
+      await lockSpawnParentQuery(trx, taskId("cap")).execute();
       const spawn = store.spawnChildTasks(taskId("w1"), [child("c1")]);
       const timeout = new Promise((_, reject) =>
         setTimeout(() => reject(new Error("spawn waited on the root lock")), 2_000),
@@ -175,10 +176,7 @@ describe.skipIf(!url)("PgStore spawn, next-seq events and ask_user (B-15, B-16)"
       await expect(Promise.race([spawn, timeout])).resolves.toMatchObject({
         children: [{ id: "c1", rootId: "cap" }],
       });
-    } finally {
-      await client.query("ROLLBACK");
-      client.release();
-    }
+    });
   });
 
   it("appendNextEvent numbers a task's events from 0 even when writers race", async () => {
@@ -203,6 +201,107 @@ describe.skipIf(!url)("PgStore spawn, next-seq events and ask_user (B-15, B-16)"
     expect(spawn.children).toHaveLength(1);
     const seqs = (await store.listEvents(taskId("w1"))).map((e) => e.seq);
     expect(seqs).toEqual(Array.from({ length: 11 }, (_, i) => i));
+  });
+
+  // A cancel that is mid-commit when a tool call writes: the write waits on
+  // the row lock, then sees the cancel and writes nothing. Without the check
+  // under the lock, these writes land after the cancel commits.
+  async function whileUncommitted(
+    update: string,
+    write: () => Promise<unknown>,
+  ): Promise<PromiseSettledResult<unknown>> {
+    const client = await admin.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(update);
+      const pending = write();
+      // Long enough for the write to reach the lock and wait on it.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await client.query("COMMIT");
+      const [settled] = await Promise.allSettled([pending]);
+      return settled as PromiseSettledResult<unknown>;
+    } finally {
+      client.release();
+    }
+  }
+
+  it("a status note from a task being cancelled waits for the cancel and is refused", async () => {
+    const settled = await whileUncommitted(
+      `UPDATE "${schema}".task SET status = 'cancelled' WHERE id = 'w1'`,
+      () => store.appendNextEvent(note("w1", "status", "late"), { whileRunning: taskId("w1") }),
+    );
+    expect(settled.status).toBe("rejected");
+    expect((settled as PromiseRejectedResult).reason).toBeInstanceOf(TaskStateError);
+    expect((settled as PromiseRejectedResult).reason).toMatchObject({
+      role: "caller",
+      status: "cancelled",
+    });
+    expect(await store.listEvents(taskId("w1"))).toEqual([]);
+  });
+
+  it("a message from a child being cancelled waits for the cancel and is refused", async () => {
+    await running(task("c1", { id: "w1", depth: 1 }));
+    const settled = await whileUncommitted(
+      `UPDATE "${schema}".task SET status = 'cancelled' WHERE id = 'c1'`,
+      () =>
+        store.appendNextEvent(note("w1", "subtask.message", "late"), {
+          whileRunning: taskId("c1"),
+          unlessFinished: true,
+        }),
+    );
+    expect(settled.status).toBe("rejected");
+    expect((settled as PromiseRejectedResult).reason).toMatchObject({
+      role: "caller",
+      status: "cancelled",
+    });
+    expect(await store.listEvents(taskId("w1"))).toEqual([]);
+  });
+
+  it("a message to a parent that is finishing waits for it and is refused", async () => {
+    await running(task("c1", { id: "w1", depth: 1 }));
+    const settled = await whileUncommitted(
+      `UPDATE "${schema}".task SET status = 'failed' WHERE id = 'w1'`,
+      () =>
+        store.appendNextEvent(note("w1", "subtask.message", "late"), {
+          whileRunning: taskId("c1"),
+          unlessFinished: true,
+        }),
+    );
+    expect(settled.status).toBe("rejected");
+    expect((settled as PromiseRejectedResult).reason).toMatchObject({
+      role: "target",
+      status: "failed",
+    });
+    expect(await store.listEvents(taskId("w1"))).toEqual([]);
+  });
+
+  it("racing a cancel, no guarded write commits after it", async () => {
+    await running(task("c1", { id: "w1", depth: 1 }));
+    const writes = Array.from({ length: 100 }, (_, i) =>
+      store
+        .appendNextEvent(note("w1", "subtask.message", `m${i}`), {
+          whileRunning: taskId("c1"),
+          unlessFinished: true,
+        })
+        .then(
+          () => "written",
+          (error: unknown) => {
+            if (error instanceof TaskStateError) return "refused";
+            throw error;
+          },
+        ),
+    );
+    const cancel = (async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await store.updateTaskStatus(taskId("c1"), "cancelled");
+      return (await store.listEvents(taskId("w1"))).length;
+    })();
+    const [outcomes, countAtCancel] = await Promise.all([Promise.all(writes), cancel]);
+    const written = outcomes.filter((o) => o === "written").length;
+    expect(written + outcomes.filter((o) => o === "refused").length).toBe(100);
+    // Every write that went through was committed before the cancel.
+    expect((await store.listEvents(taskId("w1"))).length).toBe(written);
+    expect(written).toBeLessThanOrEqual(countAtCancel);
   });
 
   it("setTaskWaiting moves running to waiting with its question, once", async () => {

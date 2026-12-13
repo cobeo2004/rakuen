@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
+  type AppendGuard,
   type ChildTaskRequest,
   DEFAULT_TASK_LEASE_MS,
   type Evidence,
   type FinishedTaskStatus,
+  isFinishedTaskStatus,
   type NewTask,
   type NewTaskEvent,
   type Note,
@@ -20,6 +22,7 @@ import {
   type TaskClaim,
   type TaskEvent,
   type TaskId,
+  TaskStateError,
   type TaskStatus,
 } from "@rakuen/core";
 import { type InsertObject, Kysely, PostgresDialect, sql, type Transaction } from "kysely";
@@ -507,16 +510,39 @@ export class PgStore implements Store {
    * other instead of racing on `max(seq) + 1`. The retry is a backstop for a
    * writer that picks its own seq with `appendEvent`.
    */
-  async appendNextEvent(event: NewTaskEvent): Promise<TaskEvent> {
+  async appendNextEvent(event: NewTaskEvent, guard: AppendGuard = {}): Promise<TaskEvent> {
+    const callerId = guard.whileRunning;
     return retryOnSeqConflict(() =>
       this.db.transaction().execute(async (trx) => {
+        // B-16: the caller's row FOR SHARE, so a cancel (an UPDATE) on it
+        // either commits first and is seen here, or waits for this write.
+        // Lock order is caller, then target, the same for every tool call.
+        if (callerId !== undefined && callerId !== event.taskId) {
+          const caller = await trx
+            .selectFrom("task")
+            .select(["id", "status"])
+            .where("id", "=", callerId)
+            .forShare()
+            .executeTakeFirst();
+          if (!caller) throw new Error(`task ${callerId} not found`);
+          if (caller.status !== "running") {
+            throw new TaskStateError(callerId, caller.status, "caller");
+          }
+        }
         const locked = await trx
           .selectFrom("task")
-          .select("id")
+          .select(["id", "status"])
           .where("id", "=", event.taskId)
           .forNoKeyUpdate()
           .executeTakeFirst();
         if (!locked) throw new Error(`task ${event.taskId} not found`);
+        const status = locked.status as TaskStatus;
+        if (callerId === event.taskId && status !== "running") {
+          throw new TaskStateError(event.taskId, status, "caller");
+        }
+        if (guard.unlessFinished && isFinishedTaskStatus(status)) {
+          throw new TaskStateError(event.taskId, status, "target");
+        }
         return this.#insertNextEvent(trx, event);
       }),
     );

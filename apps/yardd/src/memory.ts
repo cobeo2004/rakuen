@@ -1,10 +1,12 @@
 import {
+  type AppendGuard,
   type Bus,
   type BusFilter,
   type BusSubscription,
   type ChildTaskRequest,
   type Evidence,
   type FinishedTaskStatus,
+  isFinishedTaskStatus,
   type NewTask,
   type NewTaskEvent,
   type Note,
@@ -22,6 +24,7 @@ import {
   type TaskClaim,
   type TaskEvent,
   type TaskId,
+  TaskStateError,
   type TaskStatus,
 } from "@rakuen/core";
 
@@ -145,7 +148,20 @@ export class MemoryStore implements Store {
     return { parent: updated, children, events };
   }
 
-  async appendNextEvent(event: NewTaskEvent): Promise<TaskEvent> {
+  async appendNextEvent(event: NewTaskEvent, guard: AppendGuard = {}): Promise<TaskEvent> {
+    // Synchronous from the reads to the write, so no other call lands in between.
+    if (guard.whileRunning !== undefined) {
+      const caller = this.tasks.get(guard.whileRunning);
+      if (!caller) throw new Error(`task ${guard.whileRunning} not found`);
+      if (caller.status !== "running") {
+        throw new TaskStateError(caller.id, caller.status, "caller");
+      }
+    }
+    const target = this.tasks.get(event.taskId);
+    if (!target) throw new Error(`task ${event.taskId} not found`);
+    if (guard.unlessFinished && isFinishedTaskStatus(target.status)) {
+      throw new TaskStateError(target.id, target.status, "target");
+    }
     return this.#appendNext(event);
   }
 
