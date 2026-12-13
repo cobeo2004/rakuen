@@ -419,10 +419,19 @@ Follow-ups:
 
 **Acceptance criteria**
 
-- [ ] The task gets a branch and a pull request. Opening it appends `pr.opened`.
-- [ ] The PR body has an Evidence heading that B-36 will fill. It can be empty in this PR.
-- [ ] The credential used from the workspace cannot act on a second repo. Document the test or the `gh` scope check.
-- [ ] Workers do not receive a user OAuth token.
+- [x] The task gets a branch and a pull request. Opening it appends `pr.opened`.
+- [x] The PR body has an Evidence heading that B-36 will fill. It can be empty in this PR.
+- [x] The credential used from the workspace cannot act on a second repo. Document the test or the `gh` scope check.
+- [x] Workers do not receive a user OAuth token.
+
+**Status.** Built on a branch for issue #21, not merged. `packages/github` (GitHub App, one-repo installation tokens checked twice, pull request calls) and `TaskRepo` in yardd (clone before the turn, commit and push after it, pull request, `pr.opened`), reached through `createTurnRunner({ repo })` and `yard run --repo`. See [yardd](areas/yardd.md#pull-request-out-b-20).
+
+Follow-ups:
+
+- Run it from a yardd worker that appends events to the store, and read the repository from the project's `repo_url` (both wait on the B-13 follow-up worker).
+- Kill processes the turn left running before the push, so none can read the push token during the push (B-11 exec timeouts).
+- A live run against a real App and repository once the `yard-ws` image (B-02) has `git`; CI stays offline.
+- Mark the draft ready and add the evidence check run with B-36.
 
 ---
 

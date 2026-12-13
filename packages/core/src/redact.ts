@@ -5,6 +5,8 @@
  */
 const REPLACEMENTS: readonly { pattern: RegExp; replacement: string }[] = [
   { pattern: /ghp_[A-Za-z0-9]+/g, replacement: "ghp_•••••••••" },
+  // GitHub App installation (ghs_), OAuth (gho_), user-to-server (ghu_), and refresh (ghr_) tokens.
+  { pattern: /\b(gh[osur])_[A-Za-z0-9]+/g, replacement: "$1_•••••••••" },
   { pattern: /github_pat_[A-Za-z0-9_]+/g, replacement: "github_pat_•••••••••" },
   { pattern: /sk-ant-[A-Za-z0-9_-]+/g, replacement: "sk-ant-•••••••••" },
   { pattern: /sk-[A-Za-z0-9]{16,}/g, replacement: "sk-•••••••••" },
@@ -16,6 +18,8 @@ const REPLACEMENTS: readonly { pattern: RegExp; replacement: string }[] = [
     replacement: "$1=[REDACTED]",
   },
   { pattern: /Bearer\s+[A-Za-z0-9._~+/-]+=*/g, replacement: "Bearer [REDACTED]" },
+  // git's http.extraheader with HTTP basic (B-20 pushes with one).
+  { pattern: /(authorization:\s*basic)\s+[A-Za-z0-9+/]+=*/gi, replacement: "$1 [REDACTED]" },
   {
     pattern: /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
     replacement: "[REDACTED]",

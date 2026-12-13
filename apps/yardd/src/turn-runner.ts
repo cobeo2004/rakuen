@@ -7,6 +7,7 @@ import type {
   WorkspaceProvider,
 } from "@rakuen/core";
 import { type ClaimHandler, LeftForSweepError, type Scheduler } from "./scheduler.js";
+import { type CheckedOut, pullRequestPayload, type TaskRepo } from "./task-repo.js";
 
 /** How one claimed task ended, as `yard run` reports it. */
 export interface TurnOutcome {
@@ -40,6 +41,14 @@ export interface TurnRunnerOptions {
   signal?: AbortSignal;
   /** Problems that do not change the outcome, such as a workspace that would not go away. */
   onWarning?(message: string): void;
+  /**
+   * The project's repository (B-20). When set, the runner clones it into the
+   * workspace before the turn and, after a turn that succeeded, commits,
+   * pushes the task branch, opens a pull request, and emits `pr.opened`
+   * (or `pr.updated` when an earlier attempt already opened it). A checkout
+   * or pull request that fails makes the task `failed`.
+   */
+  repo?: Pick<TaskRepo, "checkout" | "openPullRequest" | "repo">;
   /** Tries for recording a Ctrl-C as `cancelled`. Default 3. */
   cancelAttempts?: number;
   /** Wait before the second such try, doubled for each later one. Default 200ms. */
@@ -158,14 +167,27 @@ async function runTask(options: TurnRunnerOptions, task: Task): Promise<TurnOutc
     if (adapter && runId) void adapter.interrupt(runId).catch(() => undefined);
     else void remove().catch(() => undefined);
   };
+  let checkedOut: CheckedOut | undefined;
+  let lastSeq = 0;
   try {
-    adapter = options.adapterFor(task, ws);
     options.signal?.addEventListener("abort", onAbort, { once: true });
+    if (options.repo) {
+      // Before the harness starts, so the clone's read token is gone by the
+      // time any harness process runs.
+      try {
+        checkedOut = await options.repo.checkout(ws);
+      } catch (error) {
+        if (options.signal?.aborted) return { status: "cancelled", reason: "interrupted" };
+        return { status: "failed", reason: `checkout: ${message(error)}` };
+      }
+    }
+    adapter = options.adapterFor(task, ws);
     if (options.signal?.aborted) {
       return { status: "cancelled", reason: "interrupted" };
     }
     for await (const event of adapter.startTurn(ws, { prompt: task.prompt, mcp: [], env: {} })) {
       options.onEvent(event);
+      lastSeq = Math.max(lastSeq, event.seq);
       if (event.type === "turn.started") {
         runId = str(event.payload.runId);
         if (options.signal?.aborted) onAbort();
@@ -178,6 +200,19 @@ async function runTask(options: TurnRunnerOptions, task: Task): Promise<TurnOutc
           reason,
           ...(runId ? { runId } : {}),
         };
+      }
+    }
+    if (options.repo && checkedOut && outcome.status === "succeeded") {
+      if (options.signal?.aborted) {
+        // The turn finished, but the user stopped the run before anything
+        // left the workspace: no push, no pull request.
+        outcome = {
+          status: "cancelled",
+          reason: "interrupted before the pull request",
+          ...(runId ? { runId } : {}),
+        };
+      } else {
+        outcome = await openPullRequest(options, task, ws, checkedOut, lastSeq, outcome);
       }
     }
   } catch (error) {
@@ -196,6 +231,43 @@ async function runTask(options: TurnRunnerOptions, task: Task): Promise<TurnOutc
     return { status: "cancelled", reason: "interrupted", ...(runId ? { runId } : {}) };
   }
   return outcome;
+}
+
+/**
+ * B-20's last step for a turn that succeeded. Runs after the harness has
+ * ended and before the workspace is removed. Emits `pr.opened` (or
+ * `pr.updated`) as the next event in the turn's stream. A pull request that
+ * cannot be opened fails the task.
+ */
+async function openPullRequest(
+  options: TurnRunnerOptions,
+  task: Task,
+  ws: Workspace,
+  checkedOut: CheckedOut,
+  lastSeq: number,
+  outcome: TurnOutcome,
+): Promise<TurnOutcome> {
+  const repo = options.repo;
+  if (!repo) return outcome;
+  try {
+    const result = await repo.openPullRequest(ws, task, checkedOut);
+    if (result.kind === "no-changes") {
+      options.onWarning?.(
+        `task ${task.id} changed nothing in ${checkedOut.baseRef}; no pull request opened`,
+      );
+      return outcome;
+    }
+    options.onEvent({
+      seq: lastSeq + 1,
+      type: result.kind === "opened" ? "pr.opened" : "pr.updated",
+      ts: new Date().toISOString(),
+      taskId: task.id,
+      payload: pullRequestPayload(repo.repo, result),
+    });
+    return outcome;
+  } catch (error) {
+    return { ...outcome, status: "failed", reason: `pull request: ${message(error)}` };
+  }
 }
 
 const message = (error: unknown): string =>
