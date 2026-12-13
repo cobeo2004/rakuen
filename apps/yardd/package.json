@@ -17,6 +17,7 @@
     "@rakuen/adapter-cli-base": "workspace:*",
     "@rakuen/adapter-fake": "workspace:*",
     "@rakuen/core": "workspace:*",
+    "@rakuen/integrations": "workspace:*",
     "@rakuen/memory": "workspace:*",
     "@rakuen/store-pg": "workspace:*",
     "@rakuen/workspace-docker": "workspace:*",

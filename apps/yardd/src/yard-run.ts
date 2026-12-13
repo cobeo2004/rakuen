@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { ClaudeCodeAdapter } from "@rakuen/adapter-claude";
 import type { Spawner } from "@rakuen/adapter-cli-base";
@@ -15,8 +16,10 @@ import {
   taskId,
   type Workspace,
 } from "@rakuen/core";
+import { GitHubAppHost, type GitHubRepo, parseGitHubRepo } from "@rakuen/integrations";
 import { type DockerWorkspaceOptions, DockerWorkspaceProvider } from "@rakuen/workspace-docker";
 import { InMemoryScheduler, LeftForSweepError, SchedulerWorker } from "./scheduler.js";
+import { assertRef, dockerRun, TaskRepo, type TaskRepoHost } from "./task-repo.js";
 import { createTurnRunner, TurnFailedError, type TurnOutcome } from "./turn-runner.js";
 
 /** Harnesses `yard run` can start today. The other three CLIs are not wired yet. */
@@ -49,10 +52,18 @@ Options:
   --network <n>    Docker network for the workspace (default none)
   --user <u>       non-root workspace user (default yard)
   --project <id>   project id for the task (default local)
+  --repo <r>       GitHub repo (owner/name or https URL) to clone before the
+                   turn and open a pull request on after it. Needs --network
+                   with egress to github.com and a GitHub App: set
+                   RAKUEN_GITHUB_APP_ID and RAKUEN_GITHUB_APP_PRIVATE_KEY_PATH
+  --base <branch>  branch to start from and target (default: the repo's default)
+  --ready          open the pull request ready for review, not as a draft
   -h, --help       show this help
 
 Exit status: 0 completed, 1 failed, 2 bad usage, 130 interrupted.
-yard run does not read or forward any harness key or token from your shell.`;
+yard run does not read or forward any harness key or token from your shell.
+With --repo, only yard itself reads the GitHub App key. The workspace gets a
+one-repo read token for the clone only; yard pushes and opens the PR itself.`;
 
 export interface YardRunOptions {
   harness: YardRunHarness;
@@ -62,7 +73,18 @@ export interface YardRunOptions {
   network: string;
   user?: string;
   project: string;
+  /** B-20: the repository to check out and open a pull request on. */
+  repo?: GitHubRepo;
+  base?: string;
+  /** With `repo`: open the pull request as a draft (default) or ready (`--ready`). */
+  draft?: boolean;
 }
+
+/** Env names `yard run --repo` reads for the GitHub App. Nothing else from the shell. */
+export const GITHUB_APP_ENV = {
+  appId: "RAKUEN_GITHUB_APP_ID",
+  keyPath: "RAKUEN_GITHUB_APP_PRIVATE_KEY_PATH",
+} as const;
 
 export class UsageError extends Error {
   constructor(message: string) {
@@ -98,6 +120,30 @@ export function parseRunArgs(argv: readonly string[]): YardRunOptions | "help" {
   };
   if (values.image !== undefined) out.image = values.image;
   if (values.user !== undefined) out.user = values.user;
+  if (values.repo !== undefined) {
+    try {
+      out.repo = parseGitHubRepo(values.repo);
+    } catch (error) {
+      throw new UsageError(error instanceof Error ? error.message : String(error));
+    }
+    out.draft = !values.ready;
+    if (out.network === "none") {
+      throw new UsageError(
+        "--repo needs --network with egress to github.com; the workspace clones over https",
+      );
+    }
+  }
+  if (values.base !== undefined) {
+    if (out.repo === undefined) throw new UsageError("--base only applies with --repo");
+    try {
+      assertRef(values.base);
+    } catch (error) {
+      throw new UsageError(error instanceof Error ? error.message : String(error));
+    }
+    out.base = values.base;
+  }
+  if (values.ready && out.repo === undefined)
+    throw new UsageError("--ready only applies with --repo");
   return out;
 }
 
@@ -113,6 +159,9 @@ function parseRunArgsRaw(argv: readonly string[]) {
       network: { type: "string" },
       user: { type: "string" },
       project: { type: "string" },
+      repo: { type: "string" },
+      base: { type: "string" },
+      ready: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -147,6 +196,12 @@ export interface YardRunDeps {
   /** Called with the provider once it exists, so a forced exit can clean up after it. */
   onProvider?(provider: DockerWorkspaceProvider): void;
   newTaskId?(): string;
+  /** Where `--repo` reads the GitHub App settings. Default: none, so `--repo` is refused. */
+  env?: Readonly<Record<string, string | undefined>>;
+  /** Builds the GitHub side of `--repo`. Default: a `GitHubAppHost` from the App settings. */
+  createRepoHost?(app: { appId: string; privateKey: string }): TaskRepoHost;
+  /** Reads the App's private key file. Tests inject one. */
+  readKey?(path: string): string;
 }
 
 /** `yard <command> …`. Resolves to the process exit code. */
@@ -177,6 +232,28 @@ export async function runYard(argv: readonly string[], deps: YardRunDeps): Promi
 }
 
 async function runOnce(options: YardRunOptions, deps: YardRunDeps): Promise<number> {
+  let repoHost: TaskRepoHost | undefined;
+  if (options.repo !== undefined) {
+    const env = deps.env ?? {};
+    const appId = env[GITHUB_APP_ENV.appId]?.trim();
+    const keyPath = env[GITHUB_APP_ENV.keyPath]?.trim();
+    if (!appId || !keyPath) {
+      deps.err(
+        `yard run: --repo needs a GitHub App; set ${GITHUB_APP_ENV.appId} and ${GITHUB_APP_ENV.keyPath}`,
+      );
+      return EXIT.usage;
+    }
+    try {
+      const privateKey = (deps.readKey ?? ((p) => readFileSync(p, "utf8")))(keyPath);
+      repoHost = (deps.createRepoHost ?? ((app) => new GitHubAppHost(app)))({ appId, privateKey });
+    } catch (error) {
+      // Never print the key: only the reason the file or the key was refused.
+      deps.err(
+        `yard run: cannot use the GitHub App key at ${keyPath}: ${error instanceof Error ? error.message.split("\n")[0] : "unreadable"}`,
+      );
+      return EXIT.usage;
+    }
+  }
   let provider: DockerWorkspaceProvider;
   try {
     const providerOptions: DockerWorkspaceOptions = {
@@ -232,16 +309,29 @@ async function runOnce(options: YardRunOptions, deps: YardRunDeps): Promise<numb
   const done = new Promise<void>((resolve) => {
     settle = resolve;
   });
+  const onWarning = (line: string) => deps.err(`yard run: ${redactSecrets(line)}`);
+  const repo =
+    options.repo && repoHost
+      ? new TaskRepo({
+          host: repoHost,
+          repo: options.repo,
+          run: dockerRun(provider),
+          draft: options.draft ?? true,
+          onWarning,
+          ...(options.base === undefined ? {} : { baseRef: options.base }),
+        })
+      : undefined;
   const runner = createTurnRunner({
     scheduler,
     provider,
+    ...(repo ? { repo } : {}),
     adapterFor,
     onEvent: (event) => deps.out(redactSecrets(JSON.stringify(event))),
     onOutcome: (_task, result) => {
       outcome = result;
       settle();
     },
-    onWarning: (line) => deps.err(`yard run: ${redactSecrets(line)}`),
+    onWarning,
     ...(options.image === undefined ? {} : { image: options.image }),
     ...(deps.signal === undefined ? {} : { signal: deps.signal }),
   });

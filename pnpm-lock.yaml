@@ -84,6 +84,9 @@ importers:
       '@rakuen/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@rakuen/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
       '@rakuen/memory':
         specifier: workspace:*
         version: link:../../packages/memory
@@ -209,6 +212,8 @@ importers:
         version: link:../core
 
   packages/core: {}
+
+  packages/integrations: {}
 
   packages/memory:
     dependencies:
