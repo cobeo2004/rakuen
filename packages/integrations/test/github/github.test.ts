@@ -19,7 +19,7 @@ import {
   pullRequestTitle,
   repoCloneUrl,
   TokenScopeError,
-} from "../src/index.js";
+} from "../../src/index.js";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();

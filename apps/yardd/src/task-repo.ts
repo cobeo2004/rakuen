@@ -12,11 +12,11 @@ import {
   type RepoToken,
   repoSlug,
   type TokenPurpose,
-} from "@rakuen/github";
+} from "@rakuen/integrations";
 import type { DockerWorkspaceProvider } from "@rakuen/workspace-docker";
 
 /**
- * What the B-20 flow needs from GitHub. `GitHubAppHost` from `@rakuen/github`
+ * What the B-20 flow needs from GitHub. `GitHubAppHost` from `@rakuen/integrations`
  * is the real one; tests script it. Every token is an installation token for
  * one repository; none is a user's OAuth token.
  */

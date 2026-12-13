@@ -12,7 +12,7 @@
     { "path": "../../packages/adapters/claude" },
     { "path": "../../packages/adapters/cli-base" },
     { "path": "../../packages/adapters/fake" },
-    { "path": "../../packages/github" },
+    { "path": "../../packages/integrations" },
     { "path": "../../packages/memory" },
     { "path": "../../packages/store-pg" },
     { "path": "../../packages/workspaces/docker" }

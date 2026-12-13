@@ -424,7 +424,7 @@ Follow-ups:
 - [x] The credential used from the workspace cannot act on a second repo. Document the test or the `gh` scope check.
 - [x] Workers do not receive a user OAuth token.
 
-**Status.** Built on a branch for issue #21, not merged. `packages/github` (GitHub App, one-repo installation tokens checked twice, pull request calls) and `TaskRepo` in yardd (clone before the turn; after it, commit in the workspace with no credential and push the pack from yardd; pull request, `pr.opened`), reached through `createTurnRunner({ repo })` and `yard run --repo`. See [yardd](areas/yardd.md#pull-request-out-b-20).
+**Status.** Built on a branch for issue #21, not merged. `packages/integrations` (GitHub under `src/github`: the GitHub App, one-repo installation tokens checked twice, pull request calls) and `TaskRepo` in yardd (clone before the turn; after it, commit in the workspace with no credential and push the pack from yardd; pull request, `pr.opened`), reached through `createTurnRunner({ repo })` and `yard run --repo`. See [yardd](areas/yardd.md#pull-request-out-b-20).
 
 Follow-ups:
 

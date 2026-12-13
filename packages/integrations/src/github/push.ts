@@ -1,4 +1,4 @@
-import { type FetchLike, isRecord } from "./http.js";
+import type { FetchLike } from "./http.js";
 import { type GitHubRepo, repoSlug } from "./repo.js";
 
 /** Where `git` talks to GitHub over smart HTTP. Tests point it at a local `git http-backend`. */

@@ -34,7 +34,7 @@ import {
   type PushResult,
   type RepoToken,
   type TokenPurpose,
-} from "@rakuen/github";
+} from "@rakuen/integrations";
 import {
   type DockerCallResult,
   type DockerRunner,

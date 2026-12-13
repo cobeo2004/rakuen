@@ -16,7 +16,7 @@ import {
   taskId,
   type Workspace,
 } from "@rakuen/core";
-import { GitHubAppHost, type GitHubRepo, parseGitHubRepo } from "@rakuen/github";
+import { GitHubAppHost, type GitHubRepo, parseGitHubRepo } from "@rakuen/integrations";
 import { type DockerWorkspaceOptions, DockerWorkspaceProvider } from "@rakuen/workspace-docker";
 import { InMemoryScheduler, LeftForSweepError, SchedulerWorker } from "./scheduler.js";
 import { assertRef, dockerRun, TaskRepo, type TaskRepoHost } from "./task-repo.js";
