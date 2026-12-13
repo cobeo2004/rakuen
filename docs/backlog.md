@@ -278,7 +278,7 @@ Follow-ups:
 - [x] `--harness claude-code` reaches `ClaudeCodeAdapter`.
 - [x] The README documents the command and the keys it does not embed.
 
-**Status.** Built on a branch for issue #14, not merged. `apps/yardd` has the `yard` bin (`pnpm yard run …`), `createTurnRunner` (create a workspace, run one turn, stream events, destroy, record the status), and `DockerWorkspaceProvider.spawnExec`, the streaming `docker exec` that `ClaudeCodeAdapter` runs through. See [yardd](areas/yardd.md#yard-run-b-13).
+**Status.** Merged on main in PR #70 (issue #14). `apps/yardd` has the `yard` bin (`pnpm yard run …`), `createTurnRunner` (create a workspace, run one turn, stream events, destroy, record the status), and `DockerWorkspaceProvider.spawnExec`, the streaming `docker exec` that `ClaudeCodeAdapter` runs through. See [yardd](areas/yardd.md#yard-run-b-13).
 
 Follow-ups:
 
@@ -325,15 +325,16 @@ Follow-ups:
 - **Milestone:** MVP W2: yard-mcp + Captain
 - **Labels:** `lane:platform`
 - **Dependencies:** none
+- **Status:** built in `packages/yard-mcp` on `@modelcontextprotocol/sdk`: `serveYardMcpStdio`, `createYardMcpFetchHandler` (stateless streamable HTTP), `YardToolRegistry`, and the `checkToken` hook. Until B-31, stdio allows every call and HTTP refuses every call unless a check is passed in. yardd does not mount the HTTP handler until B-31 brings the real token check. See [yard-mcp](areas/yard-mcp.md#transport).
 
 **Goal.** Serve the existing tool catalogue over MCP, stdio and streamable HTTP, with a hook where B-31 will check the per-task token.
 
 **Acceptance criteria**
 
-- [ ] An MCP client can list tools and sees every name in `YARD_TOOLS`.
-- [ ] Calling a catalogue tool that has no handler returns a structured not-implemented error, not a transport failure.
-- [ ] An unknown tool name is an error.
-- [ ] A handler can be registered without editing the transport.
+- [x] An MCP client can list tools and sees every name in `YARD_TOOLS`.
+- [x] Calling a catalogue tool that has no handler returns a structured not-implemented error, not a transport failure.
+- [x] An unknown tool name is an error.
+- [x] A handler can be registered without editing the transport.
 
 ### B-15 — `spawn_subtasks`
 
@@ -646,6 +647,10 @@ Follow-ups:
 - [ ] A child token whose groups omit `codegraph` cannot call `cg.*`.
 - [ ] An expired token is rejected.
 - [ ] The signing key is a yardd secret, not a harness API key, and it is not written into the workspace image.
+- [ ] `tools/list` also checks the token, or the PR says why listing stays open.
+- [ ] Where yardd mounts `createYardMcpFetchHandler`, it caps the request body size and listens on an internal address only.
+- [ ] A request with two `Authorization` headers (joined into one value) is rejected.
+- [ ] The token check's errors and refusal reasons never contain the token, since they reach the server log and the agent.
 
 ### B-42 — Harness onboarding page in the web app
 
@@ -854,7 +859,7 @@ Follow-ups:
 - **Milestone:** MVP W5: evidence
 - **Labels:** `lane:design`, `lane:platform`
 - **Dependencies:** B-38
-- **Status:** built on branch `claude/project-thread-yfbedh` (no PR yet), from the [B-51 handoff](design/B-51-responsive-handoff.md) with mockups in `docs/design/responsive/`. QA renders of the mockups are in `docs/design/responsive/screens/`; the built screens still need QA's browser pass. Simon decided full parity on 12 Dec: everything desktop can do works on phones and tablets (handoff §6). Open: the approve-merge 2FA step-up sheet and touch Take control (touchpad mode, input bar, Release control) are not built, because desktop has no step-up and its Take control is a placeholder until B-40. Also follow-ups: long-press Save as memory in the terminal, the PTY width rule, the Notifications pip, and pinch zoom on the code graph (see docs/areas/web.md).
+- **Status:** merged in #74, from the [B-51 handoff](design/B-51-responsive-handoff.md) with mockups in `docs/design/responsive/`. QA renders of the mockups are in `docs/design/responsive/screens/`, and QA's browser pass at 390, 768 and 1280 passed before the merge. Simon decided full parity on 12 Dec: everything desktop can do works on phones and tablets (handoff §6). Open: the approve-merge 2FA step-up sheet and touch Take control (touchpad mode, input bar, Release control) are not built, because desktop has no step-up and its Take control is a placeholder until B-40. Also follow-ups: long-press Save as memory in the terminal, the PTY width rule, the Notifications pip, and pinch zoom on the code graph (see docs/areas/web.md).
 
 **Goal.** The B-38 screens were designed at 1440 only, and the rules below 1024 were derived. At 390 they don't hold: the task tree table overprints, task detail loses its log, titles wrap word by word, the rail takes a quarter of the width, and controls are mouse-sized. Replace the derived rules with a designed phone and tablet layout.
 
@@ -888,6 +893,40 @@ Follow-ups:
 - [ ] yardd serves `GET /api/orgs/:org/trees` and `GET /api/orgs/:org/evidence` from the store (root-task and evidence listings by org and project, `createdAt` on tasks and evidence). Until then the screens run on fixtures behind `DashboardData`.
 - [x] Each live tree row has `id="task-<taskId>"`, and the task page's link to its row expands its ancestors, scrolls it into view, selects it and focuses it, as the handoff's §3b says. This fixes the known bug under B-38.
 - [ ] Dark and light screenshots at 1440, 1100 and 390 are the PR evidence, and `docs/areas/web.md` lists the routes.
+
+### B-53 — Follow-ups from the B-52 screens (#75)
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:design`
+- **Dependencies:** B-52
+
+**Goal.** Close the small items QA and review left open when the trees and evidence screens merged in #75.
+
+**Acceptance criteria**
+
+- [ ] Evidence thumbnail labels at 390 px wide no longer cut off the part that tells two items apart.
+- [ ] After a delete, focus moves to the next item in the evidence list, or to the list when it is empty.
+- [ ] The org switcher shows the person's role under each org.
+- [ ] A member with no access to a project sees a message that says so, not an empty list.
+- [ ] The crumb overlap QA saw is checked on main and fixed if it is still there.
+- [ ] The top-bar Back on the short `/evidence` alias URLs steps back in history like the long URLs.
+- [ ] A test covers the `PhoneChrome` top-bar click handler.
+
+### B-54 — Server side for task trees and evidence
+
+- **Milestone:** MVP W5: evidence
+- **Labels:** `lane:platform`
+- **Dependencies:** B-08, B-09, B-28, B-52
+
+**Goal.** Give the B-52 screens real data. Today they run on fixtures behind `DashboardData`.
+
+**Acceptance criteria**
+
+- [ ] yardd serves `GET /api/orgs/:org/trees` and `GET /api/orgs/:org/evidence` (and the project-scoped forms) from the store, scoped to the projects the caller can see.
+- [ ] Trees and evidence update live over the event stream.
+- [ ] Re-capture of a stale item is an endpoint that members, owners and admins can call. It stores a pending re-capture record, which needs a migration and the owner's approval.
+- [ ] Delete is an endpoint only owners and admins can call. It removes the file and keeps a tombstone with an audit event, which needs a migration and the owner's approval.
+- [ ] Signed links are built in B-33 and the pull request join in B-36. This item wires both into the two routes.
 
 ---
 

@@ -12,7 +12,7 @@ owner / Grok Bot
         │
         ├── HarnessAdapter (claude, codex, cursor, gemini, opencode, fake)
         ├── WorkspaceProvider (docker, cua, cf-container, e2b)
-        └── yard-mcp  (tools listed, not implemented)
+        └── yard-mcp  (tools served over stdio and HTTP, handlers not implemented)
                 │
                 web (placeholder)
 ```
