@@ -91,6 +91,8 @@ export interface TaskRepoOptions {
 export interface CheckedOut {
   baseRef: string;
   baseSha: string;
+  /** The repository's default branch when the checkout ran. A task never pushes over it. */
+  defaultBranch: string;
 }
 
 export type PullRequestOutcome =
@@ -223,8 +225,8 @@ export class TaskRepo {
   /** Clones the repository at the base ref into the workspace's working directory. */
   async checkout(ws: Workspace): Promise<CheckedOut> {
     const { host, repo } = this.options;
-    const baseRef =
-      this.options.baseRef ?? (await this.withToken("api", (t) => host.defaultBranch(repo, t)));
+    const defaultBranch = await this.withToken("api", (t) => host.defaultBranch(repo, t));
+    const baseRef = this.options.baseRef ?? defaultBranch;
     assertRef(baseRef);
     const result = await this.withToken("clone", (token) =>
       this.options.run(ws, "sh", ["-c", CLONE_SCRIPT, "sh", host.cloneUrl(repo), baseRef, ws.cwd], {
@@ -235,7 +237,7 @@ export class TaskRepo {
     const baseSha = lastLine(checked("clone", result));
     if (!SHA.test(baseSha))
       throw new Error(`clone printed no commit (got ${JSON.stringify(baseSha)})`);
-    return { baseRef, baseSha };
+    return { baseRef, baseSha, defaultBranch };
   }
 
   /**
@@ -268,8 +270,14 @@ export class TaskRepo {
       return { kind: "no-changes", baseRef: base.baseRef, baseSha: base.baseSha };
     }
     const branch = this.branchFor(task);
-    if (branch === base.baseRef) {
-      throw new Error(`task branch ${branch} is the base branch; refusing to push over it`);
+    for (const [name, other] of [
+      ["base", base.baseRef],
+      ["default", base.defaultBranch],
+    ] as const) {
+      // GitHub treats branch names that differ only in case as one on some systems.
+      if (branch.toLowerCase() === other.toLowerCase()) {
+        throw new Error(`task branch ${branch} is the ${name} branch; refusing to push over it`);
+      }
     }
     interrupted(signal, "before the push");
     await this.withToken("push", (token) =>

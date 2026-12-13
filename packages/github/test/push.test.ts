@@ -40,6 +40,7 @@ function gitServer(root: string, home: string): Promise<{ server: Server; url: s
         REMOTE_ADDR: "127.0.0.1",
       },
     });
+    cgi.stdin.on("error", () => {});
     req.pipe(cgi.stdin);
     const chunks: Buffer[] = [];
     cgi.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));

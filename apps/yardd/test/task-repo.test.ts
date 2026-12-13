@@ -173,6 +173,8 @@ function localRun(box: Sandbox, calls: RunCall[]): WorkspaceRun {
           ...(killed ? { killed } : {}),
         });
       });
+      // The program may exit without reading stdin; that is not a test failure.
+      child.stdin.on("error", () => {});
       child.stdin.end(options.input ?? "");
     });
   };
@@ -186,6 +188,7 @@ class FakeHost implements TaskRepoHost {
   readonly pushes: { token: string; branch: string; newSha: string }[] = [];
   readonly rebased: { number: number; base: string }[] = [];
   existing: PullRequestRef | null = null;
+  defaultName = "main";
   private n = 0;
   constructor(private readonly cloneFrom: string) {}
 
@@ -210,7 +213,7 @@ class FakeHost implements TaskRepoHost {
     return `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token.token}`).toString("base64")}`;
   }
   async defaultBranch(): Promise<string> {
-    return "main";
+    return this.defaultName;
   }
   async findOpenPull(): Promise<PullRequestRef | null> {
     return this.existing;
@@ -277,7 +280,7 @@ const remoteHead = (branch: string) =>
 describe("TaskRepo.checkout", () => {
   it("clones the default branch into the workspace and returns the base commit", async () => {
     const out = await repo.checkout(box.ws);
-    expect(out).toEqual({ baseRef: "main", baseSha: box.baseSha });
+    expect(out).toEqual({ baseRef: "main", baseSha: box.baseSha, defaultBranch: "main" });
     expect(readFileSync(path.join(box.workdir, "README.md"), "utf8")).toBe("widgets\n");
     // One api token for the default branch, one read token for the clone; both revoked.
     expect(host.minted.map((m) => m.purpose)).toEqual(["api", "clone"]);
@@ -296,7 +299,7 @@ describe("TaskRepo.checkout", () => {
     expect(config).toContain(box.remote);
   });
 
-  it("uses a base branch it was given without asking GitHub for the default", async () => {
+  it("clones a base branch it was given, and still notes the default branch", async () => {
     const seed = path.join(box.root, "seed");
     git(seed, box.home, "checkout", "-q", "-b", "release");
     git(seed, box.home, "push", "-q", box.remote, "release");
@@ -306,8 +309,11 @@ describe("TaskRepo.checkout", () => {
       run: localRun(box, calls),
       baseRef: "release",
     });
-    await expect(onRelease.checkout(box.ws)).resolves.toMatchObject({ baseRef: "release" });
-    expect(host.minted.map((m) => m.purpose)).toEqual(["clone"]);
+    await expect(onRelease.checkout(box.ws)).resolves.toMatchObject({
+      baseRef: "release",
+      defaultBranch: "main",
+    });
+    expect(host.minted.map((m) => m.purpose)).toEqual(["api", "clone"]);
   });
 
   it("fails with git's reason and still revokes the token", async () => {
@@ -461,6 +467,8 @@ describe("TaskRepo.openPullRequest", () => {
         child.on("close", (code) =>
           resolve({ exitCode: code ?? 1, stdout: Buffer.concat(out), stderr }),
         );
+        // The program may exit without reading stdin; that is not a test failure.
+        child.stdin.on("error", () => {});
         child.stdin.end(options.input ?? "");
       });
     const flow = new TaskRepo({ host, repo: REPO, run: prefixed });
@@ -589,6 +597,25 @@ describe("TaskRepo.openPullRequest", () => {
     writeFileSync(path.join(box.workdir, "x.txt"), "x\n");
     await expect(onIt.openPullRequest(box.ws, asTask(newTask("main")), base)).rejects.toThrow(
       /is the base branch/,
+    );
+    expect(host.pushes).toEqual([]);
+  });
+
+  it("refuses to push over the default branch when the base is another one", async () => {
+    const seed = path.join(box.root, "seed");
+    git(seed, box.home, "checkout", "-q", "-b", "release");
+    git(seed, box.home, "push", "-q", box.remote, "release");
+    host.defaultName = "Rakuen/Main";
+    const onRelease = new TaskRepo({
+      host,
+      repo: REPO,
+      run: localRun(box, calls),
+      baseRef: "release",
+    });
+    const base = await onRelease.checkout(box.ws);
+    writeFileSync(path.join(box.workdir, "x.txt"), "x\n");
+    await expect(onRelease.openPullRequest(box.ws, asTask(newTask("main")), base)).rejects.toThrow(
+      /is the default branch/,
     );
     expect(host.pushes).toEqual([]);
   });

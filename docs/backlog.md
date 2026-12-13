@@ -430,7 +430,9 @@ Follow-ups:
 
 - Run it from a yardd worker that appends events to the store, and read the repository from the project's `repo_url` (both wait on the B-13 follow-up worker).
 - Don't overwrite commits a person pushed to a task branch on a rerun (today the branch is replaced).
-- Stream the pack to GitHub instead of holding it in yardd's memory (cap is 256 MiB today), and update a reused pull request's body to the new head commit.
+- Stream the pack to GitHub instead of holding it in yardd's memory (cap is 256 MiB today, and a pack can run a few hundred bytes over it), and update a reused pull request's body to the new head commit.
+- Make branch names collision-proof against crafted ids (an id can be chosen to equal another id's cleaned name plus hash).
+- Pass Ctrl-C into the pull request calls; today one that lands after the lookup starts does not stop the create.
 - Keep the clone token out of the workspace too (fetch the pack in yardd and hand it over), if a pre-turn read token is ever judged too much.
 - A live run against a real App and repository once the `yard-ws` image (B-02) has `git`; CI stays offline.
 - Mark the draft ready and add the evidence check run with B-36.
