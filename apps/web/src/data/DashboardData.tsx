@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useReducer } from "react";
+import { retryUnlessNoAccess } from "./errors";
 import { applyTreeEvents, initialLiveState, type TreeLiveState } from "./events";
 import type { DashboardData, EvidenceQuery, TreeEvent, TreeListQuery, TreeSnapshot } from "./types";
 
@@ -85,6 +86,7 @@ export function useTreeList(org: string, query: Omit<TreeListQuery, "cursor">, e
   return useInfiniteQuery({
     enabled,
     queryKey: ["dash", data.state, "trees", org, query],
+    retry: retryUnlessNoAccess,
     queryFn: ({ pageParam }) => data.trees(org, { ...query, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
@@ -95,6 +97,7 @@ export function useEvidence(org: string, query: Omit<EvidenceQuery, "cursor">) {
   const data = useDashboardData();
   return useInfiniteQuery({
     queryKey: ["dash", data.state, "evidence", org, query],
+    retry: retryUnlessNoAccess,
     queryFn: ({ pageParam }) => data.evidence(org, { ...query, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,

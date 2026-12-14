@@ -1,4 +1,12 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   useDashboardData,
   useDeleteEvidence,
@@ -6,6 +14,7 @@ import {
   useEvidenceItem,
   useRecaptureEvidence,
 } from "../data/DashboardData";
+import { isNoAccess } from "../data/errors";
 import {
   agoText,
   canCopyEvidenceLink,
@@ -15,24 +24,16 @@ import {
   duration,
   evidenceBucket,
   httpsUrl,
+  nextAfterDelete,
   shortSha256,
 } from "../data/lists";
 import type { EvidenceGroup, EvidenceKind, EvidenceSummary, PrState } from "../data/types";
-import {
-  currentLocation,
-  forgetPushedView,
-  Link,
-  rememberPushedView,
-  searchHas,
-  setQueries,
-  setQuery,
-  stepBackFromPushedView,
-  useLocationState,
-} from "../router/Router";
+import { forgetPushedView, Link, setQueries, setQuery, useLocationState } from "../router/Router";
 import { type EvidenceKindFilter, enc, listPath, type Role, type Route } from "../router/routes";
 import { AppShell, type Crumb } from "../shell/AppShell";
 import { principalFrom } from "../shell/principal";
 import { MenuButton } from "../ui/MenuButton";
+import { NoAccessState } from "../ui/NoAccess";
 import {
   Banner,
   HarnessBadge,
@@ -42,6 +43,13 @@ import {
   StatusPill,
 } from "../ui/primitives";
 import { Icon, type IconName } from "../workspace/icons";
+import {
+  type AfterDelete,
+  afterDeleteLanding,
+  closeEvidenceItem,
+  focusThumb,
+  openEvidenceItem,
+} from "./evidenceNav";
 
 type EvidenceRoute = Extract<Route, { name: "evidence" }>;
 
@@ -235,7 +243,9 @@ function Thumb({
       </span>
       <span className="ev-lbl">
         <Icon name={KIND[item.kind].icon} className="icon icon-sm" />
-        <span className="name">{item.label}</span>
+        <span className="name" title={item.label}>
+          {item.label}
+        </span>
         <span className="claims">{claimText(item)}</span>
       </span>
     </button>
@@ -260,12 +270,8 @@ function onThumbKey(event: KeyboardEvent<HTMLDivElement>) {
   if (event.key === "End") next = thumbs.length - 1;
   if (next === index || next < 0 || next >= thumbs.length) return;
   event.preventDefault();
-  for (const thumb of thumbs) thumb.tabIndex = -1;
   const target = thumbs[next];
-  if (target) {
-    target.tabIndex = 0;
-    target.focus();
-  }
+  if (target) focusThumb(target);
 }
 
 function GroupHeader({ group }: { group: EvidenceGroup }) {
@@ -850,6 +856,13 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
   const role = principal.role;
   const [filterOpen, setFilterOpen] = useState(false);
   const [message, toast] = useToast();
+  // After a delete, focus moves to the next item once the gallery has dropped
+  // the deleted one, or to the gallery when nothing is left (B-53).
+  const [afterDelete, setAfterDelete] = useState<AfterDelete | null>(null);
+  const list = useRef<HTMLElement>(null);
+  const clearLanded = (event: FocusEvent<HTMLElement>) => {
+    if (event.target === event.currentTarget) delete event.currentTarget.dataset.landed;
+  };
   const [text, setText] = useState(route.q ?? "");
   useEffect(() => setText(route.q ?? ""), [route.q]);
 
@@ -887,20 +900,30 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
     if (route.item === null) forgetPushedView("item");
   }, [route.item]);
   useEffect(() => () => forgetPushedView("item"), []);
-  const openItem = (id: string) => {
-    // Read the router's latest location, not `route`: a fast double-click
-    // lands before React re-renders, and must not push a second entry.
-    const now = currentLocation();
-    if (searchHas(now.search, "item")) {
-      setQuery("item", id);
-      return;
+  const openItem = (id: string) => openEvidenceItem(id, route);
+  const closeItem = closeEvidenceItem;
+
+  useEffect(() => {
+    if (!afterDelete) return;
+    const landing = afterDeleteLanding(afterDelete, {
+      itemOpen: route.item !== null,
+      fetching: index.isFetching,
+      ids: groups.flatMap((group) => group.items.map((item) => item.id)),
+    });
+    if (landing === "wait") return;
+    setAfterDelete(null);
+    const thumb =
+      landing === "list"
+        ? null
+        : list.current?.querySelector<HTMLElement>(`[data-thumb="${CSS.escape(landing.thumb)}"]`);
+    if (thumb) focusThumb(thumb);
+    else if (list.current) {
+      // Mark it so the ring shows after a mouse delete too (`:focus-visible`
+      // may not match a programmatic focus); cleared on blur.
+      list.current.dataset.landed = "";
+      list.current.focus();
     }
-    rememberPushedView("item", now);
-    setQueries({ item: id }, { push: true });
-  };
-  const closeItem = () => {
-    if (!stepBackFromPushedView({ key: "item" })) setQuery("item", null);
-  };
+  }, [afterDelete, route.item, index.isFetching, groups]);
 
   const unavailable =
     route.item !== null && !onPage && lookup.isSuccess && lookup.data === null && index.isSuccess;
@@ -914,6 +937,7 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
     route.task !== null ||
     route.projectFilter !== null;
   const emptyOrg = first !== undefined && first.counts.all === 0 && !filtered;
+  const denied = isNoAccess(index.error) ? index.error : null;
 
   const crumbs: Crumb[] = [{ label: "Acme Labs", to: `/o/${enc(route.org)}` }];
   if (route.project)
@@ -987,11 +1011,25 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
         <PageHeader
           title="Evidence"
           sub="Screenshots, recordings and test logs that workers attach to prove acceptance criteria, grouped by pull request."
-          actions={emptyOrg ? null : <div className="ev-scope-lg">{scope}</div>}
+          actions={emptyOrg || denied ? null : <div className="ev-scope-lg">{scope}</div>}
         />
         {unavailable ? <Banner tone="info">That evidence isn't available to you.</Banner> : null}
-        {emptyOrg ? (
+        {denied ? (
           <section className="lst-card flex-1" aria-label="Evidence">
+            <NoAccessState
+              project={denied.project}
+              what="evidence"
+              allHref={listPath(route.org, null, "evidence")}
+            />
+          </section>
+        ) : emptyOrg ? (
+          <section
+            className="lst-card flex-1"
+            aria-label="Evidence"
+            ref={list}
+            tabIndex={-1}
+            onBlur={clearLanded}
+          >
             <div className="lst-empty">
               <span className="tile">
                 <Icon name="camera" />
@@ -1010,7 +1048,13 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
           </section>
         ) : (
           <div className={`ev-layout ${selected ? "has-item" : ""}`}>
-            <section className="lst-card ev-gallery" aria-label="Evidence gallery">
+            <section
+              className="lst-card ev-gallery"
+              aria-label="Evidence gallery"
+              ref={list}
+              tabIndex={-1}
+              onBlur={clearLanded}
+            >
               <div className="lst-tbar">
                 <div className="ev-kind">
                   <Segmented<EvidenceKindFilter>
@@ -1159,6 +1203,11 @@ export function EvidenceScreen({ route }: { route: EvidenceRoute }) {
                   userName={principal.name}
                   onClose={closeItem}
                   onDeleted={() => {
+                    const ids = groups.flatMap((group) => group.items.map((item) => item.id));
+                    setAfterDelete({
+                      deleted: selected.item.id,
+                      next: nextAfterDelete(ids, selected.item.id),
+                    });
                     closeItem();
                     toast("Evidence deleted");
                   }}

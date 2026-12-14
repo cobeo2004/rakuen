@@ -17,6 +17,7 @@ import {
   visibleProjects,
 } from "../fixtures/lists";
 import type { DemoState } from "../router/routes";
+import { noAccessTo } from "./errors";
 import {
   applyEvidenceChanges,
   canDeleteEvidence,
@@ -106,12 +107,17 @@ export function fakeDashboardData(
     recordingSettings: () => resolve(fixtureRecordingSettings()),
     trees: (_org, query) => {
       const now = Date.now();
-      return resolve(
-        queryTrees(fixtureTreeList(state, now), query, visibleProjects(query.viewer.role), now),
-      );
+      const visible = visibleProjects(query.viewer.role);
+      const denied = noAccessTo(query.project, visible);
+      if (denied) return Promise.reject(denied);
+      return resolve(queryTrees(fixtureTreeList(state, now), query, visible, now));
     },
-    evidence: (_org, query) =>
-      resolve(queryEvidence(evidenceNow(), query, visibleProjects(query.viewer.role))),
+    evidence: (_org, query) => {
+      const visible = visibleProjects(query.viewer.role);
+      const denied = noAccessTo(query.project, visible);
+      if (denied) return Promise.reject(denied);
+      return resolve(queryEvidence(evidenceNow(), query, visible));
+    },
     evidenceItem: (_org, id, viewer) =>
       resolve(findEvidence(evidenceNow(), id, visibleProjects(viewer.role))),
     // Example data has no artifact store, so no signed links.

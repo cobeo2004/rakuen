@@ -17,3 +17,13 @@ export function principalFrom(search: string): Principal {
     name: query.name ?? (query.role === "viewer" ? "Avery Q." : "Simon N."),
   };
 }
+
+/**
+ * A role as a caption reads it: "owner" is "Owner". The org switcher shows the
+ * dev principal's role under every org (B-53): until sign-in lands that one
+ * role is what every screen checks, in whichever org is on show, so the menu
+ * and the caption after a switch agree. Per-org roles come with B-27.
+ */
+export function roleName(role: Role): string {
+  return role.charAt(0).toUpperCase() + role.slice(1);
+}
