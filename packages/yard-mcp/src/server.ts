@@ -26,12 +26,24 @@ export interface YardMcpServerOptions {
   onError?: (error: unknown, context: { tool: string; stage: "token_check" | "handler" }) => void;
 }
 
+/** The `error` code a `YardToolPublicError` reaches the agent with. */
+export type YardToolPublicCode = "handler_failed" | "invalid_arguments" | "refused";
+
 /**
  * Throw this from a handler when the message is safe for the agent to read.
- * Any other error reaches the agent as a generic "handler failed".
+ * Any other error reaches the agent as a generic "handler failed". `code`
+ * tells the agent what kind of failure it was: `invalid_arguments` (fix the
+ * call), `refused` (a rule said no, such as budget or depth) or the default
+ * `handler_failed`.
  */
 export class YardToolPublicError extends Error {
   override name = "YardToolPublicError";
+  readonly code: YardToolPublicCode;
+
+  constructor(message: string, options: { code?: YardToolPublicCode } = {}) {
+    super(message);
+    this.code = options.code ?? "handler_failed";
+  }
 }
 
 export interface YardMcpSessionOptions extends YardMcpServerOptions {
@@ -48,7 +60,7 @@ export interface YardMcpSessionOptions extends YardMcpServerOptions {
 export type YardToolError =
   | { ok: false; error: "not_implemented"; tool: string }
   | { ok: false; error: "unauthorized"; tool: string; reason: string }
-  | { ok: false; error: "handler_failed"; tool: string; message: string };
+  | { ok: false; error: YardToolPublicCode; tool: string; message: string };
 
 export function toMcpTool(name: string): Tool {
   const tool = toolByName(name);
@@ -167,7 +179,7 @@ export function createYardMcpServer(options: YardMcpSessionOptions): Server {
       if (error instanceof YardToolPublicError) {
         return errorResult({
           ok: false,
-          error: "handler_failed",
+          error: error.code,
           tool: name,
           message: error.message,
         });

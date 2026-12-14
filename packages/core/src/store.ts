@@ -3,11 +3,34 @@ import { NotImplementedError } from "./errors.js";
 import type { TaskEvent } from "./events.js";
 import type { HarnessId } from "./harness.js";
 import type { OrgId, ProjectId, TaskId } from "./ids.js";
+import type { ChildTaskRequest, NewTaskEvent, SpawnedChildren } from "./spawn.js";
 
 export type TaskStatus = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled";
 
 /** The statuses a claimed (`running`) task can end in. */
 export type FinishedTaskStatus = Extract<TaskStatus, "succeeded" | "failed" | "cancelled">;
+
+export const FINISHED_TASK_STATUSES: readonly FinishedTaskStatus[] = [
+  "succeeded",
+  "failed",
+  "cancelled",
+];
+
+export function isFinishedTaskStatus(status: TaskStatus): status is FinishedTaskStatus {
+  return (FINISHED_TASK_STATUSES as readonly TaskStatus[]).includes(status);
+}
+
+/**
+ * State checks `appendNextEvent` makes under its row locks, so a task that is
+ * cancelled or finishes while a tool call is in flight gets nothing written
+ * after that change commits (B-16).
+ */
+export interface AppendGuard {
+  /** The task that has to be `running` when the event is written: the tool's caller. */
+  whileRunning?: TaskId;
+  /** Refuse when the event's own task has finished (succeeded, failed or cancelled). */
+  unlessFinished?: boolean;
+}
 
 export type TaskRole = "captain" | "worker";
 
@@ -150,7 +173,32 @@ export interface Store {
    */
   reclaimExpiredTasks(options: { maxAttempts: number; limit?: number }): Promise<ReclaimedTasks>;
   listChildTasks(parentId: TaskId): Promise<Task[]>;
+  /**
+   * Create children under a running parent in one step (B-15). Under a lock
+   * on the parent row it counts existing children, runs `planChildSpawn`,
+   * takes the grants out of the parent's `budget`, inserts the children and
+   * appends one `subtask.spawned` event per child on the parent. When the
+   * plan throws (`BudgetError`), nothing is written.
+   */
+  spawnChildTasks(
+    parentId: TaskId,
+    requests: readonly ChildTaskRequest[],
+  ): Promise<SpawnedChildren>;
   appendEvent(event: TaskEvent): Promise<TaskEvent>;
+  /**
+   * Append with the task's next free `seq` (`max + 1`, or 0 for the first
+   * event), so callers that are not the turn's own event stream (yard-mcp
+   * tools, B-16) never pick a seq themselves. With a `guard`, the states it
+   * names are read under the same locks as the write; a failed check throws
+   * `TaskStateError` and writes nothing.
+   */
+  appendNextEvent(event: NewTaskEvent, guard?: AppendGuard): Promise<TaskEvent>;
+  /**
+   * `ask_user` (B-16): move a `running` task to `waiting` and append its
+   * `question` event, together. Returns null and writes nothing when the
+   * task is not running.
+   */
+  setTaskWaiting(id: TaskId, question: NewTaskEvent): Promise<TaskEvent | null>;
   listEvents(taskId: TaskId, afterSeq?: number): Promise<TaskEvent[]>;
   insertEvidence(input: Evidence): Promise<Evidence>;
   listEvidence(taskId: TaskId): Promise<Evidence[]>;
@@ -208,8 +256,23 @@ export abstract class UnimplementedStore implements Store {
     throw new NotImplementedError(`${this.id}.listChildTasks`);
   }
 
+  async spawnChildTasks(
+    _parentId: TaskId,
+    _requests: readonly ChildTaskRequest[],
+  ): Promise<SpawnedChildren> {
+    throw new NotImplementedError(`${this.id}.spawnChildTasks`);
+  }
+
   async appendEvent(_event: TaskEvent): Promise<TaskEvent> {
     throw new NotImplementedError(`${this.id}.appendEvent`);
+  }
+
+  async appendNextEvent(_event: NewTaskEvent, _guard?: AppendGuard): Promise<TaskEvent> {
+    throw new NotImplementedError(`${this.id}.appendNextEvent`);
+  }
+
+  async setTaskWaiting(_id: TaskId, _question: NewTaskEvent): Promise<TaskEvent | null> {
+    throw new NotImplementedError(`${this.id}.setTaskWaiting`);
   }
 
   async listEvents(_taskId: TaskId, _afterSeq?: number): Promise<TaskEvent[]> {

@@ -7,6 +7,7 @@ import {
   handDownBudget,
   MVP_MAX_DEPTH,
   taskId,
+  toMicroUsd,
 } from "../src/index.ts";
 
 const parent: Budget = {
@@ -73,5 +74,15 @@ describe("assertCanSpawn", () => {
 describe("ids", () => {
   it("rejects an empty id", () => {
     expect(() => taskId("  ")).toThrow(/TaskId/);
+  });
+});
+
+describe("cost in micro-dollars", () => {
+  it("debits cost without float drift", () => {
+    let left = { ...parent, costUsd: 0.3 };
+    left = debitBudget(left, { ...parent, costUsd: 0.1 });
+    left = debitBudget(left, { ...parent, costUsd: 0.2 });
+    expect(left.costUsd).toBe(0);
+    expect(toMicroUsd(0.1 + 0.2)).toBe(300_000);
   });
 });

@@ -9,6 +9,7 @@ export const EVENT_TYPES = [
   "tool.result",
   "subtask.spawned",
   "subtask.finished",
+  "subtask.message",
   "question",
   "evidence",
   "pr.opened",
